@@ -1,12 +1,21 @@
+import fs from 'fs'
 import { ServiceBroker } from 'moleculer'
+
+jest.mock('../../../src/common', () => ({
+  ...jest.requireActual('../../../src/common'),
+  getHttpBatchClient: jest.fn(),
+}))
+
+import { getHttpBatchClient } from '../../../src/common'
 import knex from '../../../src/common/utils/db_connection'
 import { getModuleParams } from '../../../src/common/utils/params_service'
+import { Network } from '../../../src/network'
 import GenesisParamsService from '../../../src/services/params/params.service'
 
-describe('GenesisParamsService.handleUpdateParams', () => {
+describe('GenesisParamsService', () => {
   const broker = new ServiceBroker({ logger: false })
   const service: any = broker.createService(GenesisParamsService)
-  const modules = ['cs', 'xr']
+  const modules = ['cs', 'xr', 'td', 'gf']
   let saved: { params: Array<Record<string, unknown>>; history: Array<Record<string, unknown>> } = {
     params: [],
     history: [],
@@ -69,6 +78,99 @@ describe('GenesisParamsService.handleUpdateParams', () => {
     const row = await knex('module_params').where({ module: 'xr' }).first()
     expect(typeof row.params === 'string' ? JSON.parse(row.params) : row.params).toEqual({
       max_validity_duration: '7200s',
+    })
+  })
+
+  describe('seed from the chain genesis', () => {
+    const seedModules = ['td', 'gf']
+    const chainGenesis = {
+      initial_height: '1',
+      app_state: {
+        td: { params: { trust_deposit_rate: '0.05', user_agent_reward_rate: '0.1' } },
+        gf: { params: { max_documents: '5' } },
+        bank: { balances: [] },
+      },
+    }
+    const staleDiskGenesis = {
+      initial_height: '1',
+      app_state: {
+        td: { params: { trust_deposit_rate: '0.2', user_agent_reward_rate: '0.2' } },
+        gf: { params: { max_documents: '99' } },
+      },
+    }
+    const execute = jest.fn()
+    const storedParams = async (module: string) => {
+      const row = await knex('module_params').where({ module }).first()
+      if (!row) return undefined
+      return typeof row.params === 'string' ? JSON.parse(row.params) : row.params
+    }
+
+    beforeAll(() => {
+      Network.RPC = Network.RPC || 'http://chain.test'
+      ;(getHttpBatchClient as jest.Mock).mockReturnValue({ execute })
+    })
+
+    beforeEach(async () => {
+      execute.mockReset()
+      await knex('module_params_history').whereIn('module', seedModules).delete()
+      await knex('module_params').whereIn('module', seedModules).delete()
+    })
+
+    afterEach(async () => {
+      jest.restoreAllMocks()
+      await service.stopped()
+    })
+
+    it('seeds from the genesis of the chain, not from the genesis.json on disk', async () => {
+      const realReadFileSync = fs.readFileSync
+      jest.spyOn(fs, 'existsSync').mockReturnValue(true)
+      jest
+        .spyOn(fs, 'readFileSync')
+        .mockImplementation(((file: fs.PathOrFileDescriptor, options?: unknown) =>
+          String(file).endsWith('genesis.json')
+            ? JSON.stringify(staleDiskGenesis)
+            : realReadFileSync(file, options as BufferEncoding)) as typeof fs.readFileSync)
+      execute.mockResolvedValue({ result: { genesis: chainGenesis } })
+
+      const result = await service.syncParams({})
+
+      expect(result.success).toBe(true)
+      expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
+      expect(await storedParams('gf')).toEqual(chainGenesis.app_state.gf)
+    })
+
+    it('does not overwrite the params a module already has', async () => {
+      const current = { params: { trust_deposit_rate: '0.07', user_agent_reward_rate: '0.1' } }
+      await knex('module_params').insert({ module: 'td', params: JSON.stringify(current), updated_at: new Date() })
+      execute.mockResolvedValue({ result: { genesis: chainGenesis } })
+
+      await service.syncParams({})
+
+      expect(await storedParams('td')).toEqual(current)
+      expect(await storedParams('gf')).toEqual(chainGenesis.app_state.gf)
+    })
+
+    it('seeds nothing while the chain is unreachable and seeds on the next attempt', async () => {
+      const realSetTimeout = global.setTimeout
+      let retry: (() => Promise<void>) | undefined
+      jest.spyOn(global, 'setTimeout').mockImplementation(((callback: () => Promise<void>, delay?: number) => {
+        if (delay === 30_000) {
+          retry = callback
+          return realSetTimeout(() => undefined, 0)
+        }
+        return realSetTimeout(callback, delay)
+      }) as typeof setTimeout)
+      execute.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+
+      await service.started()
+
+      expect(await storedParams('td')).toBeUndefined()
+      expect(retry).toBeDefined()
+
+      execute.mockResolvedValue({ result: { genesis: chainGenesis } })
+      await retry?.()
+
+      expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
     })
   })
 })
