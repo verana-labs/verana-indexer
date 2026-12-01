@@ -20,6 +20,7 @@ jest.mock('../../../../src/common/utils/db_connection', () => {
 const fetchJsonMock = jest.fn()
 jest.mock('@verana-labs/verre', () => ({
   fetchJson: (...args: unknown[]) => fetchJsonMock(...args),
+  fetchSchemaCredential: (...args: unknown[]) => fetchJsonMock(...args),
 }))
 
 jest.mock('../../../../src/services/resolver/ecs-allowlist', () => ({
