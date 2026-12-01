@@ -101,9 +101,6 @@ temp/
 ehthumbs.db
 Thumbs.db
 
-# Docker
-.dockerignore
-
 # Test coverage
 coverage/
 *.lcov
