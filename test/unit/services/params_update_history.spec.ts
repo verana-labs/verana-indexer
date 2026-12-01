@@ -1,3 +1,4 @@
+import { toBase64, toUtf8 } from '@cosmjs/encoding'
 import fs from 'fs'
 import { ServiceBroker } from 'moleculer'
 
@@ -86,7 +87,14 @@ describe('GenesisParamsService', () => {
     const chainGenesis = {
       initial_height: '1',
       app_state: {
-        td: { params: { trust_deposit_rate: '0.05', user_agent_reward_rate: '0.1' } },
+        td: {
+          params: {
+            trust_deposit_rate: '0.05',
+            user_agent_reward_rate: '0.1',
+            trust_deposit_max_yield_rate: '0.15',
+            trust_deposit_block_reward_share: '0.2',
+          },
+        },
         gf: { params: { max_documents: '5' } },
         bank: { balances: [] },
       },
@@ -135,7 +143,10 @@ describe('GenesisParamsService', () => {
       const result = await service.syncParams({})
 
       expect(result.success).toBe(true)
-      expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
+      const td = await storedParams('td')
+      expect(td).toEqual(chainGenesis.app_state.td)
+      expect(td.params.trust_deposit_max_yield_rate).toBe('0.15')
+      expect(td.params.trust_deposit_block_reward_share).toBe('0.2')
       expect(await storedParams('gf')).toEqual(chainGenesis.app_state.gf)
     })
 
@@ -171,6 +182,46 @@ describe('GenesisParamsService', () => {
       await retry?.()
 
       expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
+    })
+
+    describe('when the genesis is too large for a single response', () => {
+      const internalError = () => new Error(JSON.stringify({ code: -32603, message: 'Internal error' }))
+      const serialized = JSON.stringify(chainGenesis)
+      const middle = Math.floor(serialized.length / 2)
+      const chunk = (part: string) => ({ result: { data: toBase64(toUtf8(part)) } })
+
+      it('seeds the genesis combined from genesis_chunked', async () => {
+        execute
+          .mockRejectedValueOnce(internalError())
+          .mockResolvedValueOnce(chunk(serialized.slice(0, middle)))
+          .mockResolvedValueOnce(chunk(serialized.slice(middle)))
+          .mockRejectedValueOnce(internalError())
+
+        const result = await service.syncParams({})
+
+        expect(result.success).toBe(true)
+        expect(execute.mock.calls.map(([request]) => [request.method, request.params?.chunk])).toEqual([
+          ['genesis', undefined],
+          ['genesis_chunked', '0'],
+          ['genesis_chunked', '1'],
+          ['genesis_chunked', '2'],
+        ])
+        expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
+        expect(await storedParams('gf')).toEqual(chainGenesis.app_state.gf)
+      })
+
+      it('seeds nothing when a chunk fails with an unparseable error', async () => {
+        execute
+          .mockRejectedValueOnce(internalError())
+          .mockResolvedValueOnce(chunk(serialized))
+          .mockRejectedValueOnce(new Error('socket hang up'))
+
+        const result = await service.syncParams({})
+
+        expect(result.success).toBe(false)
+        expect(await storedParams('td')).toBeUndefined()
+        expect(await storedParams('gf')).toBeUndefined()
+      })
     })
   })
 })

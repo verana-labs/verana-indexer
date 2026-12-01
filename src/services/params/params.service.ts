@@ -1,9 +1,7 @@
-import { fromBase64, fromUtf8 } from '@cosmjs/encoding'
-import { createJsonRpcRequest } from '@cosmjs/tendermint-rpc/build/jsonrpc'
 import { Action, Service } from '@ourparentcenter/moleculer-decorators-extended'
 import { Context, ServiceBroker } from 'moleculer'
 import BullableService from '../../base/bullable.service'
-import { getHttpBatchClient, ModulesParamsNamesTypes, SERVICE } from '../../common'
+import { fetchChainGenesis, getHttpBatchClient, ModulesParamsNamesTypes, SERVICE } from '../../common'
 import knex from '../../common/utils/db_connection'
 import { clearParamsCache } from '../../common/utils/params_service'
 import { hasMeaningfulChanges, recordModuleParamsHistorySafe } from '../../common/utils/params_utils'
@@ -20,23 +18,9 @@ import {
 } from '../../common/verana-message-types'
 import { Network } from '../../network'
 
-const RPC_INTERNAL_ERROR_CODE = -32603
-
 interface ChainGenesis {
   app_state?: Record<string, unknown>
   initial_height?: string
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function rpcErrorCode(error: unknown): number {
-  try {
-    return JSON.parse(errorMessage(error)).code
-  } catch {
-    return 0
-  }
 }
 
 @Service({
@@ -106,44 +90,14 @@ export default class GenesisParamsService extends BullableService {
     }, this.seedRetrySeconds * 1000)
   }
 
-  private async fetchGenesisFromChain(): Promise<ChainGenesis> {
-    if (!Network?.RPC) {
-      throw new Error('RPC endpoint not configured')
-    }
-
-    const httpBatchClient = getHttpBatchClient()
-
-    try {
-      const genesisResponse = await httpBatchClient.execute(createJsonRpcRequest('genesis'))
-      return genesisResponse.result.genesis
-    } catch (error) {
-      if (rpcErrorCode(error) !== RPC_INTERNAL_ERROR_CODE) throw error
-    }
-
-    this.logger.warn('Falling back to chunked genesis fetch...')
-    const chunks: string[] = []
-    for (;;) {
-      try {
-        const resultChunk = await httpBatchClient.execute(
-          createJsonRpcRequest('genesis_chunked', { chunk: chunks.length.toString() })
-        )
-        chunks.push(fromUtf8(fromBase64(resultChunk.result.data)))
-      } catch (chunkError) {
-        if (rpcErrorCode(chunkError) !== RPC_INTERNAL_ERROR_CODE) throw chunkError
-        break
-      }
-    }
-
-    this.logger.info(`Retrieved ${chunks.length} genesis chunks. Combining...`)
-    return JSON.parse(chunks.join(''))
-  }
-
   private async seedParamsFromChain() {
     let genesis: ChainGenesis
     try {
-      genesis = await this.fetchGenesisFromChain()
+      if (!Network?.RPC) throw new Error('RPC endpoint not configured')
+      genesis = (await fetchChainGenesis(getHttpBatchClient())) as ChainGenesis
     } catch (err) {
-      this.logger.warn(`Cannot fetch genesis from the chain. Params not seeded: ${errorMessage(err)}`)
+      const reason = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`Cannot fetch genesis from the chain. Params not seeded: ${reason}`)
       return { success: false, message: 'Genesis not available from the chain' }
     }
 

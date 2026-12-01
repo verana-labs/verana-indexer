@@ -19,6 +19,7 @@ import {
   ABCI_QUERY_PATH,
   AccountType,
   BULL_JOB_NAME,
+  fetchChainGenesis,
   getHttpBatchClient,
   ICoin,
   MSG_TYPE,
@@ -85,63 +86,12 @@ export default class CrawlGenesisService extends BullableService {
     if (fs.existsSync(genesisPath)) fs.unlinkSync(genesisPath)
 
     try {
-      const genesisResponse = await this._httpBatchClient.execute(createJsonRpcRequest('genesis'))
-
-      fs.writeFileSync(genesisPath, JSON.stringify(genesisResponse.result.genesis, null, 2), 'utf-8')
-      this.logger.info('✅ Full genesis fetched successfully (no chunks).')
-    } catch (error: any) {
-      let errCode = 0
-      try {
-        errCode = JSON.parse(error.message).code
-      } catch {
-        errCode = 0
-      }
-
-      if (errCode !== -32603) {
-        this.logger.error('❌ Unexpected error while fetching genesis:', error)
-        return
-      }
-
-      this.logger.warn('⚙️ Falling back to chunked genesis fetch...')
-      let index = 0
-      let done = false
-      const chunks: string[] = []
-
-      while (!done) {
-        try {
-          this.logger.info(`📦 Fetching genesis_chunked: chunk ${index}`)
-          const resultChunk = await this._httpBatchClient.execute(
-            createJsonRpcRequest('genesis_chunked', { chunk: index.toString() })
-          )
-
-          const decoded = fromUtf8(fromBase64(resultChunk.result.data))
-          chunks.push(decoded)
-          index += 1
-        } catch (chunkError: any) {
-          try {
-            const parsed = JSON.parse(chunkError.message || '{}')
-            if (parsed.code !== -32603) {
-              this.logger.error('❌ Chunk fetch failed:', chunkError)
-              return
-            }
-          } catch {
-            this.logger.error('❌ Unknown error while parsing chunk error:', chunkError)
-          }
-          done = true
-        }
-      }
-
-      this.logger.info(`✅ Retrieved ${chunks.length} genesis chunks. Combining...`)
-      const combinedData = chunks.join('')
-
-      try {
-        const parsedGenesis = JSON.parse(combinedData)
-        fs.writeFileSync(genesisPath, JSON.stringify(parsedGenesis, null, 2), 'utf-8')
-        this.logger.info('✅ Chunked genesis combined & saved successfully.')
-      } catch (parseErr) {
-        this.logger.error('❌ Failed to parse combined genesis data. Possibly corrupted chunks.', parseErr)
-        return
-      }
+      const genesis = await fetchChainGenesis(this._httpBatchClient)
+      fs.writeFileSync(genesisPath, JSON.stringify(genesis, null, 2), 'utf-8')
+      this.logger.info('Genesis fetched and saved successfully.')
+    } catch (error) {
+      this.logger.error('Failed to fetch genesis:', error)
+      return
     }
 
     const updateBlkCheck =
