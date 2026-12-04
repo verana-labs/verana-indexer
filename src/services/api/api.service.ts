@@ -317,6 +317,7 @@ function createRoute(path: string, aliases: Record<string, string>, requireBlock
   mixins: [ApiGateway, OpenApiMixin],
   settings: {
     port: process.env.PORT || 3001,
+    cors: { origin: '*', methods: ['GET', 'POST', 'OPTIONS'] },
 
     routes: [
       createRoute('/v4/credential-schema', {
