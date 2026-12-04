@@ -94,6 +94,12 @@ ingress:
     tlsSecret: "private.{{ .Values.name }}.{{ .Values.global.domain }}-cert"
     host: ""
 
+# CORS answered by the indexer itself, whatever the route type.
+cors:
+  enabled: true
+  origins: "*" # comma separated, e.g. "https://app.example,https://*.verana.network"
+  methods: "GET,POST,OPTIONS" # comma separated
+
 # Reindex configuration
 # When enabled, a pre-upgrade Job runs `pnpm reindex:prepare` to reset module
 # tables and checkpoints before the indexer starts. The indexer (pnpm start)

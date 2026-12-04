@@ -197,6 +197,12 @@ spec:
                 value: "true"
               - name: USE_HEIGHT_SYNC_TD
                 value: "true"
+              - name: CORS_ENABLED
+                value: {{ .Values.cors.enabled | quote }}
+              - name: CORS_ORIGINS
+                value: {{ .Values.cors.origins | quote }}
+              - name: CORS_METHODS
+                value: {{ .Values.cors.methods | quote }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 14 }}
 {{- end }}

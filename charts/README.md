@@ -90,7 +90,19 @@ See [Storage sizing](#storage-sizing) for how to pick `database.storage.size`.
 | `ingress.gateway.namespace`    | Namespace of the Gateway, when it is another one | `""`     |
 | `ingress.gateway.sectionName`  | HTTPS listener of the Gateway; empty attaches the route to every one | `""`   |
 
-With type `gateway` the Gateway listener terminates TLS and holds the certificate, so `ingress.tlsSecret` and the CORS annotation take no part; the indexer answers CORS itself, so browser clients work with both types. Leave `ingress.gateway.sectionName` empty only when the Gateway has a single HTTPS listener: a `parentRef` without it attaches the route to every listener, so a plain HTTP one would serve the app with no redirect.
+With type `gateway` the Gateway listener terminates TLS and holds the certificate, so `ingress.tlsSecret` and the CORS annotation take no part; the indexer answers CORS itself (see [CORS](#cors)), so browser clients work with both types. Leave `ingress.gateway.sectionName` empty only when the Gateway has a single HTTPS listener: a `parentRef` without it attaches the route to every listener, so a plain HTTP one would serve the app with no redirect.
+
+### CORS
+
+The indexer answers CORS itself, so it works behind an Ingress, an HTTPRoute or no proxy at all.
+
+| Parameter       | Description                                                            | Default            |
+| --------------- | ---------------------------------------------------------------------- | ------------------ |
+| `cors.enabled`  | Let the indexer send CORS headers and answer preflight requests        | `true`             |
+| `cors.origins`  | Allowed origins, comma separated. `*` allows every origin              | `*`                |
+| `cors.methods`  | Allowed methods, comma separated                                       | `GET,POST,OPTIONS` |
+
+Set `cors.enabled: false` when the proxy in front already adds the CORS headers, so they are not sent twice.
 
 ### Extra Environment Variables
 
