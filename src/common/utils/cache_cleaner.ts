@@ -1,4 +1,5 @@
 import Redis from 'ioredis'
+import { decodeUrlCredential } from '../queue/redis-connector'
 
 let cacheCleared = false
 
@@ -31,7 +32,8 @@ export async function clearRedisCache(logger?: any): Promise<CacheCleanResult> {
     redis = new Redis({
       host: url.hostname,
       port: parseInt(url.port, 10) || 6379,
-      password: url.password || undefined,
+      username: decodeUrlCredential(url.username) || undefined,
+      password: decodeUrlCredential(url.password) || undefined,
       db,
       maxRetriesPerRequest: 3,
       retryStrategy: (times) => {

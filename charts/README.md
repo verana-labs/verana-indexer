@@ -102,6 +102,8 @@ redis:
 
 With `enabled: false` the chart creates no sidecar, PVC or Service port for that component, and the reindex Job connects to the same external host. TLS connections (`rediss://`, PostgreSQL `sslmode`) are not supported by the indexer.
 
+On a fresh start and on reindex the indexer runs `FLUSHDB` on its Redis DB, so an external Redis must give it a logical DB (`redis.db`) that no other application uses.
+
 ### Persistent Storage
 
 | Parameter                           | Description                                          | Default              |
