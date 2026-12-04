@@ -14,14 +14,18 @@ spec:
     port: {{ .Values.apiPort }}
     targetPort: {{ .Values.apiPort }}
     protocol: TCP
+{{- if .Values.database.enabled }}
   - name: db
     port: 5432
     targetPort: 5432
     protocol: TCP
+{{- end }}
+{{- if .Values.redis.enabled }}
   - name: redis
     port: 6379
     targetPort: 6379
     protocol: TCP
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -126,12 +130,15 @@ spec:
             env:
               - name: NODE_OPTIONS
                 value: {{ .Values.nodeOptions | default "--max-old-space-size=1536" | quote }}
+{{- with include "indexer.redisPasswordEnv" . }}
+{{ . | indent 14 }}
+{{- end }}
               - name: TRANSPORTER
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: CACHER
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: QUEUE_JOB_REDIS
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: SERVICEDIR
                 value: dist/src/services
               - name: SERVICES
@@ -154,6 +161,8 @@ spec:
 {{- end }}
               - name: POSTGRES_HOST
                 value: {{ .Values.database.host }}
+              - name: POSTGRES_PORT
+                value: {{ .Values.database.port | default 5432 | quote }}
               - name: POSTGRES_DB
                 value: {{ .Values.database.db }}
               - name: USE_HEIGHT_SYNC_CS
