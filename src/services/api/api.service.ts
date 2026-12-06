@@ -9,6 +9,7 @@ import { BULL_JOB_NAME, SERVICE } from '../../common'
 import knex from '../../common/utils/db_connection'
 import { indexerStatusManager } from '../manager/indexer_status.manager'
 import { isUnknownMessageError, parseAtBlockHeightHeader, validateAtBlockHeightCeiling } from './api_shared'
+import { buildCorsSettings } from './cors_settings'
 import { subscribeBroadcaster } from './subscribe_broadcaster'
 import { swaggerUiComponent } from './swagger_ui'
 import { vtSubscribeBroadcaster } from './vt_subscribe_broadcaster'
@@ -317,6 +318,7 @@ function createRoute(path: string, aliases: Record<string, string>, requireBlock
   mixins: [ApiGateway, OpenApiMixin],
   settings: {
     port: process.env.PORT || 3001,
+    cors: buildCorsSettings(),
 
     routes: [
       createRoute('/v4/credential-schema', {
