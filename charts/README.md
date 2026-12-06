@@ -45,7 +45,9 @@ This Helm chart deploys **Verana Indexer** application with a StatefulSet, suppo
 
 | Parameter                    | Description                                                         | Default             |
 | ---------------------------- | ------------------------------------------------------------------- | ------------------- |
-| `database.enabled`           | Enable PostgreSQL database                                          | `false`             |
+| `database.enabled`           | Run PostgreSQL as a sidecar. Set `false` to use an external instance | `true`             |
+| `database.host`              | PostgreSQL host. Keep `localhost` with the sidecar                  | `localhost`         |
+| `database.port`              | PostgreSQL port. Keep `5432` with the sidecar                       | `5432`              |
 | `database.user`              | PostgreSQL username                                                 | `verana_testnet1`   |
 | `database.pwd`               | PostgreSQL password (plain text). If set, takes precedence over `pwdSecret`. Leave empty to use `pwdSecret`. | `pass` |
 | `database.pwdSecret.name`    | Name of the Kubernetes Secret containing the DB password            | `""`                |
@@ -66,9 +68,40 @@ database:
 
 | Parameter                  | Description                                      | Default                          |
 | -------------------------- | ------------------------------------------------ | -------------------------------- |
-| `redis.enabled`            | Enable Redis                                     | `false`                         |
-| `redis.host`               | Redis host                                       | `your-redis-host`               |
-| `redis.password`           | Redis password                                   | `myRedisPass123`                |
+| `redis.enabled`            | Run Redis as a sidecar. Set `false` to use an external instance | `true`           |
+| `redis.host`               | Redis host. Keep `localhost` with the sidecar    | `localhost`                      |
+| `redis.port`               | Redis port. Keep `6379` with the sidecar         | `6379`                           |
+| `redis.db`                 | Logical DB index                                 | `""` (0)                         |
+| `redis.username`           | Redis ACL username                               | `""`                             |
+| `redis.password`           | Redis password (plain text, percent-encoded). Takes precedence over `passwordSecret` | `""` |
+| `redis.passwordSecret.name`| Name of the Kubernetes Secret with the Redis password | `""`                        |
+| `redis.passwordSecret.key` | Key inside the Secret                            | `""`                             |
+
+**External PostgreSQL and Redis:**
+
+```yaml
+database:
+  enabled: false
+  host: pg.example.internal
+  port: 5432
+  user: indexer
+  db: verana
+  pwd: ""
+  pwdSecret:
+    name: my-db-secret
+    key: password
+redis:
+  enabled: false
+  host: redis.example.internal
+  port: 6379
+  passwordSecret:
+    name: my-redis-secret
+    key: password
+```
+
+With `enabled: false` the chart creates no sidecar, PVC or Service port for that component, and the reindex Job connects to the same external host. TLS connections (`rediss://`, PostgreSQL `sslmode`) are not supported by the indexer.
+
+On a fresh start and on reindex the indexer runs `FLUSHDB` on its Redis DB, so an external Redis must give it a logical DB (`redis.db`) that no other application uses.
 
 ### Persistent Storage
 
