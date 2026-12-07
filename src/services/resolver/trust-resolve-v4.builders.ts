@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { fetchJson, type ResolvedCredential, type TrustResolution } from '@verana-labs/verre'
+import { fetchJson, fetchSchemaCredential, type ResolvedCredential, type TrustResolution } from '@verana-labs/verre'
 import { canonicalizeJson, toCoin } from '../../common'
 import { ALL_PARTICIPANT_ROLES, type ParticipantRole, type ParticipantState } from '../../common/types/types'
 import { toIso } from '../../common/utils/date_utils'
@@ -485,7 +485,7 @@ function schemaRefNumericId(ref: string): number | null {
 
 async function dereferenceSchemaRef(csId: string): Promise<string | null> {
   try {
-    const jsc = await fetchJson<Record<string, unknown>>(csId)
+    const jsc = await fetchSchemaCredential<Record<string, unknown>>(csId)
     const subject = (Array.isArray(jsc?.credentialSubject) ? jsc.credentialSubject[0] : jsc?.credentialSubject) as
       | { jsonSchema?: { $ref?: unknown }; id?: unknown }
       | undefined
