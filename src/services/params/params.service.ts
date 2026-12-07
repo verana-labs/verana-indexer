@@ -1,4 +1,5 @@
 import { Action, Service } from '@ourparentcenter/moleculer-decorators-extended'
+import type { Knex } from 'knex'
 import { Context, ServiceBroker } from 'moleculer'
 import BullableService from '../../base/bullable.service'
 import { fetchChainGenesis, getHttpBatchClient, ModulesParamsNamesTypes, SERVICE } from '../../common'
@@ -104,9 +105,10 @@ export default class GenesisParamsService extends BullableService {
     const appState = genesis.app_state ?? {}
     const genesisHeight = genesis.initial_height ? Number(genesis.initial_height) : 0
     let updatedModules = 0
-    const trx = await knex.transaction()
+    let trx: Knex.Transaction | undefined
 
     try {
+      trx = await knex.transaction()
       for (const [module, data] of Object.entries(appState)) {
         if (data && typeof data === 'object' && 'params' in data) {
           // Genesis seeds only a module that has no params. Do not revert the later changes from the chain.
@@ -130,7 +132,7 @@ export default class GenesisParamsService extends BullableService {
       this.logger.info(`Genesis params seeded from the chain. Modules updated: ${updatedModules}`)
       return { success: true, updatedModules }
     } catch (err) {
-      await trx.rollback()
+      await trx?.rollback()
       this.logger.error('DB transaction failed during genesis params seed', err)
       return { success: false, message: 'DB transaction failed', error: err }
     }

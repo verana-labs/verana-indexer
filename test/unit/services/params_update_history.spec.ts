@@ -161,25 +161,49 @@ describe('GenesisParamsService', () => {
       expect(await storedParams('gf')).toEqual(chainGenesis.app_state.gf)
     })
 
-    it('seeds nothing while the chain is unreachable and seeds on the next attempt', async () => {
+    const captureScheduledRetries = () => {
       const realSetTimeout = global.setTimeout
-      let retry: (() => Promise<void>) | undefined
+      const retries: Array<() => Promise<void>> = []
       jest.spyOn(global, 'setTimeout').mockImplementation(((callback: () => Promise<void>, delay?: number) => {
         if (delay === 30_000) {
-          retry = callback
+          retries.push(callback)
           return realSetTimeout(() => undefined, 0)
         }
         return realSetTimeout(callback, delay)
       }) as typeof setTimeout)
+      return retries
+    }
+
+    it('seeds nothing while the chain is unreachable and seeds on the next attempt', async () => {
+      const retries = captureScheduledRetries()
       execute.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
 
       await service.started()
 
       expect(await storedParams('td')).toBeUndefined()
-      expect(retry).toBeDefined()
+      expect(retries).toHaveLength(1)
 
       execute.mockResolvedValue({ result: { genesis: chainGenesis } })
-      await retry?.()
+      await retries[0]()
+
+      expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
+    })
+
+    it('schedules another retry when the database has no connection on a retry', async () => {
+      const retries = captureScheduledRetries()
+      execute.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+      await service.started()
+      execute.mockResolvedValue({ result: { genesis: chainGenesis } })
+      jest
+        .spyOn((knex as any).context, 'transaction')
+        .mockRejectedValueOnce(new Error('Timeout acquiring a connection'))
+
+      await retries[0]()
+
+      expect(await storedParams('td')).toBeUndefined()
+      expect(retries).toHaveLength(2)
+
+      await retries[1]()
 
       expect(await storedParams('td')).toEqual(chainGenesis.app_state.td)
     })
