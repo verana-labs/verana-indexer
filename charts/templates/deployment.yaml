@@ -14,15 +14,53 @@ spec:
     port: {{ .Values.apiPort }}
     targetPort: {{ .Values.apiPort }}
     protocol: TCP
+{{- if .Values.database.enabled }}
   - name: db
     port: 5432
     targetPort: 5432
     protocol: TCP
+{{- end }}
+{{- if .Values.redis.enabled }}
   - name: redis
     port: 6379
     targetPort: 6379
     protocol: TCP
+{{- end }}
 ---
+{{- $routeType := .Values.ingress.type | default "ingress" }}
+{{- if not (has $routeType (list "ingress" "gateway")) }}
+{{- fail (printf "ingress.type must be ingress or gateway, not %q" $routeType) }}
+{{- end }}
+{{- if eq $routeType "gateway" }}
+{{- $gw := .Values.ingress.gateway | default dict }}
+# Gateway API route, for a cluster served by a Gateway instead of ingress-nginx.
+# The Gateway listener named here terminates TLS, so ingress.tlsSecret and the
+# nginx annotations take no part in this mode.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: public-{{ .Values.name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  parentRefs:
+    - name: {{ required "ingress.gateway.name is needed when ingress.type is gateway" $gw.name }}
+      {{- with $gw.namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with $gw.sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+  hostnames:
+    - {{ tpl .Values.ingress.host . }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ .Values.name }}
+          port: {{ .Values.apiPort }}
+{{- else }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -48,6 +86,7 @@ spec:
                  name: {{ .Values.name }}
                  port:
                    number: {{ .Values.apiPort }}
+{{- end }}
 ---
 # PersistentVolumeClaim for the PostgreSQL database
 # This PVC is used to store the PostgreSQL data
@@ -126,12 +165,15 @@ spec:
             env:
               - name: NODE_OPTIONS
                 value: {{ .Values.nodeOptions | default "--max-old-space-size=1536" | quote }}
+{{- with include "indexer.redisPasswordEnv" . }}
+{{ . | indent 14 }}
+{{- end }}
               - name: TRANSPORTER
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: CACHER
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: QUEUE_JOB_REDIS
-                value: redis://{{ .Values.redis.host }}:6379
+                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: SERVICEDIR
                 value: dist/src/services
               - name: SERVICES
@@ -154,6 +196,8 @@ spec:
 {{- end }}
               - name: POSTGRES_HOST
                 value: {{ .Values.database.host }}
+              - name: POSTGRES_PORT
+                value: {{ .Values.database.port | default 5432 | quote }}
               - name: POSTGRES_DB
                 value: {{ .Values.database.db }}
               - name: USE_HEIGHT_SYNC_CS
@@ -162,6 +206,12 @@ spec:
                 value: "true"
               - name: USE_HEIGHT_SYNC_TD
                 value: "true"
+              - name: CORS_ENABLED
+                value: {{ .Values.cors.enabled | quote }}
+              - name: CORS_ORIGINS
+                value: {{ .Values.cors.origins | quote }}
+              - name: CORS_METHODS
+                value: {{ .Values.cors.methods | quote }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 14 }}
 {{- end }}

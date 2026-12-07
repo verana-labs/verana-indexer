@@ -50,7 +50,9 @@ spec:
             # Connect to DB via the K8s Service name (not localhost),
             # since this Job runs in a separate pod from the DB sidecar.
             - name: POSTGRES_HOST
-              value: {{ .Values.name }}
+              value: {{ include "indexer.jobDatabaseHost" . | quote }}
+            - name: POSTGRES_PORT
+              value: {{ .Values.database.port | default 5432 | quote }}
             - name: POSTGRES_USER
               value: {{ .Values.database.user }}
 {{- if .Values.database.pwd }}
@@ -66,8 +68,11 @@ spec:
             - name: POSTGRES_DB
               value: {{ .Values.database.db }}
             # Redis is needed for BullMQ queue cleanup (if applicable)
+{{- with include "indexer.redisPasswordEnv" . }}
+{{ . | indent 12 }}
+{{- end }}
             - name: QUEUE_JOB_REDIS
-              value: redis://{{ .Values.name }}:6379
+              value: {{ include "indexer.redisUrl" (list . (include "indexer.jobRedisHost" .)) | quote }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 12 }}
 {{- end }}

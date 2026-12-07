@@ -5,6 +5,7 @@ import { DEFAULT_PREFIX } from '../../base/bullable.service'
 import ConfigClass from '../../common/config'
 import { BULL_JOB_NAME } from '../../common/constant'
 import knex from '../../common/utils/db_connection'
+import { analyzeError } from '../../common/utils/error_handler'
 import { checkDatabaseHealth, getBlockchainHealthMonitorStatus } from '../../common/utils/health_check'
 import { getLcdClient } from '../../common/utils/verana_client'
 import type { IndexerStatusEvent } from './indexer_status.events'
@@ -51,6 +52,11 @@ const RECOVERABLE_CONNECTIVITY_PATTERNS = [
 
 function isRecoverableConnectivityError(error: Error, service?: string): boolean {
   if (service && RECOVERABLE_CONNECTIVITY_SERVICES.has(service)) return true
+
+  const { isNetworkError, isServerError, isTimeoutError } = analyzeError(
+    (error as { originalError?: unknown })?.originalError ?? error
+  )
+  if (isNetworkError || isServerError || isTimeoutError) return true
 
   const code = String((error as { code?: unknown })?.code ?? '').toLowerCase()
   const status = Number((error as { status?: unknown })?.status ?? 0)
