@@ -1,6 +1,27 @@
+import { LoggerInstance } from 'moleculer'
 import { BULL_JOB_NAME } from '../../../../src/common/constant'
 import knex from '../../../../src/common/utils/db_connection'
+import { handleErrorGracefully } from '../../../../src/common/utils/error_handler'
 import { indexerStatusManager } from '../../../../src/services/manager/indexer_status.manager'
+
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    setMaxListeners: jest.fn(),
+    getMaxListeners: jest.fn(() => 10),
+    quit: jest.fn().mockResolvedValue('OK'),
+  }))
+)
+
+jest.mock('bullmq', () => ({
+  ...jest.requireActual('bullmq'),
+  Queue: jest.fn().mockImplementation(() => ({
+    getRepeatableJobs: jest.fn().mockResolvedValue([]),
+    removeRepeatableByKey: jest.fn(),
+    pause: jest.fn().mockResolvedValue(undefined),
+    resume: jest.fn().mockResolvedValue(undefined),
+    close: jest.fn().mockResolvedValue(undefined),
+  })),
+}))
 
 describe('indexerStatusManager.getDetailedStatus', () => {
   const jobs = [BULL_JOB_NAME.CRAWL_BLOCK, BULL_JOB_NAME.HANDLE_TRANSACTION]
@@ -26,5 +47,59 @@ describe('indexerStatusManager.getDetailedStatus', () => {
     const status = await indexerStatusManager.getDetailedStatus()
 
     expect(status.lastProcessedBlock).toBe(4_200)
+  })
+})
+
+describe('indexerStatusManager.stopIndexer recovery', () => {
+  const manager = indexerStatusManager as unknown as {
+    status: { isRunning: boolean; isCrawling: boolean }
+    recoveryCheckTimerId: ReturnType<typeof setTimeout> | null
+    stopRecoveryChecker: () => void
+  }
+  const rpcBadGateway = () => new Error('Bad status on response: 502')
+
+  beforeAll(() => {
+    indexerStatusManager.setLogger({
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+    } as unknown as LoggerInstance)
+  })
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    manager.status = { isRunning: true, isCrawling: true }
+  })
+
+  afterEach(() => {
+    manager.stopRecoveryChecker()
+    jest.useRealTimers()
+  })
+
+  it('starts the recovery checker after a 502 from the RPC node', async () => {
+    await indexerStatusManager.stopIndexer(rpcBadGateway(), 'CrawlTransactionService')
+
+    expect(indexerStatusManager.isIndexerRunning()).toBe(false)
+    expect(manager.recoveryCheckTimerId).not.toBeNull()
+  })
+
+  it('starts the recovery checker when handleErrorGracefully stops the indexer for a 502', async () => {
+    const stopped = await handleErrorGracefully(
+      rpcBadGateway(),
+      'CrawlTransactionService',
+      '[HANDLE_TRANSACTION] Error processing transactions'
+    )
+
+    expect(stopped).toBe(true)
+    expect(indexerStatusManager.isIndexerRunning()).toBe(false)
+    expect(manager.recoveryCheckTimerId).not.toBeNull()
+  })
+
+  it('does not start the recovery checker for an error that is not network or server related', async () => {
+    await indexerStatusManager.stopIndexer(new Error('Invalid message payload'), 'CrawlTransactionService')
+
+    expect(indexerStatusManager.isIndexerRunning()).toBe(false)
+    expect(manager.recoveryCheckTimerId).toBeNull()
   })
 })
