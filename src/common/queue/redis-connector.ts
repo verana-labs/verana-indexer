@@ -16,6 +16,14 @@ export function getRedisConnection(path?: string): RedisOptions {
   return res
 }
 
+export function decodeUrlCredential(credential: string): string {
+  try {
+    return decodeURIComponent(credential)
+  } catch (_e) {
+    return credential
+  }
+}
+
 function getIORedisInstance(path: string): RedisOptions {
   try {
     const url = new URL(path)
@@ -25,8 +33,8 @@ function getIORedisInstance(path: string): RedisOptions {
     return {
       host: url.hostname,
       port: parseInt(url.port, 10) || 6379,
-      username: url.username,
-      password: url.password,
+      username: decodeUrlCredential(url.username),
+      password: decodeUrlCredential(url.password),
       db,
     }
   } catch (_e) {

@@ -36,6 +36,7 @@ jest.mock('../../../../src/common/utils/db_connection', () => {
 
 jest.mock('@verana-labs/verre', () => ({
   fetchJson: jest.fn(async () => ({})),
+  fetchSchemaCredential: jest.fn(async () => ({})),
   computeCredentialDigestJCS: jest.fn(() => 'q2VwbGFjZWRkaWdlc3Q='),
 }))
 
