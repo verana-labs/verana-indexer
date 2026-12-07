@@ -18,9 +18,10 @@ jest.mock('../../../../src/common/utils/db_connection', () => {
 })
 
 const fetchJsonMock = jest.fn()
+const fetchSchemaCredentialMock = jest.fn()
 jest.mock('@verana-labs/verre', () => ({
   fetchJson: (...args: unknown[]) => fetchJsonMock(...args),
-  fetchSchemaCredential: (...args: unknown[]) => fetchJsonMock(...args),
+  fetchSchemaCredential: (...args: unknown[]) => fetchSchemaCredentialMock(...args),
 }))
 
 jest.mock('../../../../src/services/resolver/ecs-allowlist', () => ({
@@ -49,23 +50,27 @@ const vtcVc = {
   credentialSchema: { id: JSC_URL, type: 'JsonSchemaCredential' },
 }
 
+async function respondByUrl(url: string) {
+  if (url === VP_ENDPOINT) return { verifiableCredential: [vtcVc] }
+  if (url === JSC_URL) {
+    return {
+      type: ['VerifiableCredential', 'JsonSchemaCredential'],
+      credentialSubject: { type: 'JsonSchema', jsonSchema: { $ref: VPR_REF }, id: VPR_REF },
+    }
+  }
+  return {}
+}
+
 beforeEach(() => {
   fetchJsonMock.mockReset()
+  fetchSchemaCredentialMock.mockReset()
   tableRows.credential_schemas = [
     { id: 137, ecosystem_id: 5, json_schema: JSON.stringify({ $id: VPR_REF, title: 'SomeVtcCredential' }) },
   ]
   tableRows.participants = [{ id: 42 }]
 
-  fetchJsonMock.mockImplementation(async (url: string) => {
-    if (url === VP_ENDPOINT) return { verifiableCredential: [vtcVc] }
-    if (url === JSC_URL) {
-      return {
-        type: ['VerifiableCredential', 'JsonSchemaCredential'],
-        credentialSubject: { type: 'JsonSchema', jsonSchema: { $ref: VPR_REF }, id: VPR_REF },
-      }
-    }
-    return {}
-  })
+  fetchJsonMock.mockImplementation(respondByUrl)
+  fetchSchemaCredentialMock.mockImplementation(respondByUrl)
 })
 
 describe('buildPresentations — JsonSchemaCredential dereferencing', () => {
@@ -79,7 +84,8 @@ describe('buildPresentations — JsonSchemaCredential dereferencing', () => {
     expect(entry.vtcCredentials).toHaveLength(1)
     expect((entry.vtcCredentials as any[])[0]).toMatchObject({ id: vtcVc.id, credentialSchemaId: 137, ecosystemId: 5 })
     // the JsonSchemaCredential url was actually dereferenced
-    expect(fetchJsonMock).toHaveBeenCalledWith(JSC_URL)
+    expect(fetchSchemaCredentialMock).toHaveBeenCalledWith(JSC_URL)
+    expect(fetchJsonMock).not.toHaveBeenCalledWith(JSC_URL)
   })
 
   it('still reports a genuinely unknown schema as unresolvable', async () => {
