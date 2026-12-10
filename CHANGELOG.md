@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.0](https://github.com/verana-labs/verana-indexer/compare/v3.0.1...v3.1.0) (2026-12-09)
+
+
+### Features
+
+* **chart:** make external Redis and PostgreSQL configurable ([#493](https://github.com/verana-labs/verana-indexer/issues/493)) ([52cc3c4](https://github.com/verana-labs/verana-indexer/commit/52cc3c434b074b053cabd0279d1f8a17e94076be))
+* **charts:** publish the public route as an HTTPRoute when asked ([#487](https://github.com/verana-labs/verana-indexer/issues/487)) ([397d39f](https://github.com/verana-labs/verana-indexer/commit/397d39f0e342344b09db7c72cd38e039e07a339f))
+* ML-DSA support with verre 0.4.2 ([#488](https://github.com/verana-labs/verana-indexer/issues/488)) ([ccd2769](https://github.com/verana-labs/verana-indexer/commit/ccd276932169ac4a088e629589d4fb8e376d48c9))
+
+
+### Bug Fixes
+
+* **params:** seed module params only from the chain genesis ([#491](https://github.com/verana-labs/verana-indexer/issues/491)) ([af69a37](https://github.com/verana-labs/verana-indexer/commit/af69a3791f75ca37da5419ac11dd70fe86c2abdc))
+* **resolver:** cache JSON Schema Credential fetches when building presentations ([#492](https://github.com/verana-labs/verana-indexer/issues/492)) ([f84a36b](https://github.com/verana-labs/verana-indexer/commit/f84a36bb520267cd5a1cc45e59df6fad5dcfa146))
+* **status:** resume the indexer after a transient 5xx from the RPC node ([#490](https://github.com/verana-labs/verana-indexer/issues/490)) ([b1edf82](https://github.com/verana-labs/verana-indexer/commit/b1edf82b204945ee6093c0370f0a980676377d6d))
+
 ## [3.0.1](https://github.com/verana-labs/verana-indexer/compare/v3.0.0...v3.0.1) (2026-11-19)
 
 
