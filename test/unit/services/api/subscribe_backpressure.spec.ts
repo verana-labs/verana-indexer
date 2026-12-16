@@ -1,15 +1,3 @@
-jest.mock('../../../../src/services/manager/indexer_status.manager', () => ({
-  __esModule: true,
-  indexerStatusManager: {
-    getDetailedStatus: jest.fn(async () => ({ lastProcessedBlock: 0, lastBlockTime: '2026-01-01T00:00:00Z' })),
-  },
-}))
-
-jest.mock('../../../../src/common/utils/db_connection', () => ({
-  __esModule: true,
-  default: Object.assign(jest.fn(), { raw: jest.fn() }),
-}))
-
 import { WebSocket } from 'ws'
 import { BaseSubscribeServer, type ControlParseResult } from '../../../../src/services/api/subscribe_ws_server'
 
@@ -23,6 +11,12 @@ class TestServer extends BaseSubscribeServer<{ action: string }, { established: 
   }
   protected applyControl(state: { established: boolean }) {
     return state
+  }
+  protected async readyMessage() {
+    return { type: 'ready' }
+  }
+  protected subscribedMessage(block: number, blockTime: string) {
+    return { type: 'subscribed', block, blockTime }
   }
   // expose protected members for the test
   public send(ws: WebSocket) {

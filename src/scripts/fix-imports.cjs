@@ -28,10 +28,6 @@ function isDirectory(basePath, importPath) {
 
 // Determine if an import path needs a .js or /index.js extension
 function needsJsExtension(importPath) {
-  if (importPath === '@cosmjs/cosmwasm-stargate/build/modules') {
-    return 'index'
-  }
-
   const cosmjsPaths = [
     '@cosmjs/tendermint-rpc/build/jsonrpc',
     '@cosmjs/tendermint-rpc/build/rpcclients',
@@ -43,10 +39,6 @@ function needsJsExtension(importPath) {
     '@cosmjs/tendermint-rpc/build/tendermintclient',
   ]
   if (cosmjsPaths.includes(importPath)) return 'file'
-
-  if (importPath.startsWith('stream-json/') || importPath.startsWith('stream-chain/')) {
-    return 'file'
-  }
 
   if (importPath === 'protobufjs/minimal') {
     return 'file'

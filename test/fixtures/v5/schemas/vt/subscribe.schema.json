@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verana.io/schemas/v5/vt/subscribe.schema.json",
+  "title": "WebSocketControlMessage",
+  "description": "Client-to-server control messages of IDX-VT-SUB-1 on `/v5/verifiable-trust/subscribe`. The first control message MUST be a `subscribe`; a later `subscribe` replaces the active subscription; `unsubscribe`, or closing the socket, stops notifications. A `subscribe` that does not validate is answered with the `error` message of changes.schema.json. An empty list is a given field that matches no DID: an empty `dids` gives an empty set, also when intersected with `corporationId`, and an empty `schemaIds` adds no DID.",
+
+  "oneOf": [
+    { "$ref": "#/$defs/Subscribe" },
+    { "$ref": "#/$defs/Unsubscribe" }
+  ],
+
+  "$defs": {
+    "Did": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:", "maxLength": 512, "description": "An entry's identifier: a DID, or another RFC 3986 URI." },
+    "Id": { "type": "string", "pattern": "^[0-9]+$" },
+
+    "Subscribe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "channels"],
+      "properties": {
+        "action": { "const": "subscribe" },
+        "dids": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 10000,
+          "items": { "$ref": "#/$defs/Did" },
+          "description": "DIDs to follow, with the one-hop validator extension of the spec. With `corporationId`, the intersection applies; with neither, every indexed DID, or only the DIDs of `schemaIds` when it is given."
+        },
+        "corporationId": {
+          "$ref": "#/$defs/Id",
+          "description": "Follow the identifiers of every entry the corporation owns, with the one-hop validator extension."
+        },
+        "schemaIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Id" },
+          "description": "Add, at each block, every DID that IDX-VT-QRY-4 List Presented Credentials lists for these schemas with `credentialTrusted=false`, at that block or at the block before: the current identifier of an entry whose evaluation holds a credential result of one of these schemas presented by that DID."
+        },
+        "channels": { "$ref": "#/$defs/Channels" }
+      }
+    },
+
+    "Unsubscribe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": { "const": "unsubscribe" }
+      }
+    },
+
+    "Channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Channel name to a boolean or an options object. Channels not listed are not delivered.",
+      "properties": {
+        "trust": {
+          "type": "boolean",
+          "description": "A re-evaluation changed a trust-core field (`trusted`, `expiresAtTime`, `corporationId`, `match`, `transitionUntil`). New values are delivered inline."
+        },
+        "identifiers": {
+          "type": "boolean",
+          "description": "The DID gained or lost a match (registration, rotation, end of a transition window)."
+        },
+        "credentials": {
+          "type": "boolean",
+          "description": "A per-credential result changed: added, removed, `trusted`, `failure`, `anchoring`, `issuerAccreditationId`, `holderAccreditationId`, `digestEntry`, `exclusions` or `boundaries`."
+        },
+        "corporation": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "$ref": "#/$defs/DepositOptions" }
+          ],
+          "description": "The owner corporation changed: `vs_id`, sponsor, governance framework version or documents, acceptance of the network framework, slash, repayment, exclusion."
+        },
+        "accreditations": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "$ref": "#/$defs/DepositOptions" }
+          ],
+          "description": "An Accreditation entry of the DID's entry was created, deleted, or changed window, `onboarding_state`, `accreditation_state` or a flag; or its participation was slashed, repaid, excluded or lifted."
+        },
+        "ecosystems": {
+          "type": "boolean",
+          "description": "An ecosystem the DID identifies was created, moved, archived or restored, changed its active governance framework version or documents, or gained or changed a schema."
+        },
+        "presentations": {
+          "type": "boolean",
+          "description": "A LinkedVerifiablePresentation service entry was added or removed, or its credential set changed, at a fetch."
+        },
+        "services": {
+          "type": "boolean",
+          "description": "A non-LinkedVerifiablePresentation service entry of the DID Document changed at a fetch."
+        }
+      }
+    },
+
+    "DepositOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "includeDepositChanges": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also notify plain `tu` and `fiat_cost` changes of the trust deposit (corporation) or of the participation deposits (accreditations), such as mints."
+        }
+      }
+    }
+  }
+}

@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type { Config } from '@jest/types'
 import knexFactory, { type Knex } from 'knex'
 import { getConfigForEnv } from '../../src/knexfile'
+import { COMPOSE_FILE, externalDbKeys, planCompose } from './compose_plan'
 
 const PROBE_TIMEOUT_MS = 5000
 const MAINTENANCE_DATABASE = 'postgres'
 const UNDEFINED_DATABASE = '3D000'
-const COMPOSE_FILE = 'docker/docker-compose.yml'
-const COMPOSE_SERVICES = ['psql', 'redis']
 const SERVICE_BOOT_TIMEOUT_MS = 90_000
 
 type Connection = { host?: string; port?: number; user?: string; database?: string }
@@ -68,15 +67,15 @@ async function probe(config: Knex.Config, database: string): Promise<ProbeResult
  * (starting Postgres and replaying migrations on every run would turn a two-second suite into a minute one).
  * Stop them with `pnpm run stop` when you are done.
  */
-async function startServices(connection: Connection): Promise<void> {
-  console.log(`No PostgreSQL at ${describeTarget(connection)}. Starting ${COMPOSE_SERVICES.join(' and ')}...`)
+async function startServices(connection: Connection, services: string[]): Promise<void> {
+  console.log(`No PostgreSQL at ${describeTarget(connection)}. Starting ${services.join(' and ')}...`)
 
-  const code = await run('docker', ['compose', '-f', COMPOSE_FILE, 'up', '-d', ...COMPOSE_SERVICES]).catch(() => 1)
+  const code = await run('docker', ['compose', '-f', COMPOSE_FILE, 'up', '-d', ...services]).catch(() => 1)
   if (code !== 0) {
     throw new Error(
       `Could not start the test services with Docker.\n` +
-        `Start them yourself with: docker compose -f ${COMPOSE_FILE} up -d ${COMPOSE_SERVICES.join(' ')}\n` +
-        `Or point the suite at an existing PostgreSQL through POSTGRES_HOST / POSTGRES_PORT.`
+        `Start them yourself with: docker compose -f ${COMPOSE_FILE} up -d ${services.join(' ')}\n` +
+        `Or point the suite at an existing PostgreSQL through TEST_DB_HOST / TEST_DB_PORT.`
     )
   }
 }
@@ -119,14 +118,15 @@ async function needsMigrations(config: Knex.Config): Promise<boolean> {
   const migrations = config.migrations as { directory?: string; loadExtensions?: string[] } | undefined
   const directory = migrations?.directory ?? ''
   const extensions = migrations?.loadExtensions ?? ['.ts']
+  if (!directory || !existsSync(directory)) return false
   const onDisk = readdirSync(directory).filter((file: string) =>
     extensions.some((extension) => file.endsWith(extension))
   )
+  if (onDisk.length === 0) return false
 
   const db = shortLivedClient(config, String(connectionOf(config).database))
   try {
     if (!(await db.schema.hasTable('knex_migrations'))) return true
-    if (!(await db.schema.hasTable('block'))) return true
     const applied = new Set((await db('knex_migrations').select('name')).map((row: { name: string }) => row.name))
     return onDisk.some((file: string) => !applied.has(file))
   } catch {
@@ -145,23 +145,35 @@ async function runMigrations(): Promise<void> {
 export default async function setUp(_globalConfig: Config.GlobalConfig, _projectConfig: Config.ProjectConfig) {
   // Set before anything reads it, so workers forked after this inherit the test connection.
   process.env.NODE_ENV = 'test'
+  if (process.env.TEST_REDIS_URL) {
+    for (const key of ['TRANSPORTER', 'CACHER']) {
+      process.env[key] = process.env[key] ?? process.env.TEST_REDIS_URL
+    }
+  }
 
   const config = getConfigForEnv('test')
   const connection = connectionOf(config)
   const database = String(connection.database ?? '')
-  if (!database) throw new Error('No test database configured. Set POSTGRES_DB_TEST.')
+  if (!database) throw new Error('No test database configured. Set TEST_DB_NAME or POSTGRES_DB_TEST.')
 
   console.log(`Preparing test database "${database}" at ${describeTarget(connection)}...`)
 
-  // A reachable database — the CI path — needs no Docker and no maintenance connection.
+  // A reachable database needs no Docker and no maintenance connection.
   let state = await probe(config, database)
   if (state === 'unreachable') {
-    await startServices(connection)
+    const plan = await planCompose(process.env)
+    if (plan.services.length === 0) {
+      throw new Error(
+        `${externalDbKeys(process.env).join(', ')} set: the test database is configured externally and no service is started, ` +
+          `but PostgreSQL is not reachable at ${describeTarget(connection)}.`
+      )
+    }
+    await startServices(connection, plan.services)
     state = await waitForPostgres(config, database)
   }
 
   await ensureTestDatabase(config, state)
   if (await needsMigrations(config)) await runMigrations()
 
-  console.log('✅ Test database is ready.')
+  console.log('Test database is ready.')
 }

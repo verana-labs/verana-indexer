@@ -2,9 +2,7 @@ import { Buffer } from 'node:buffer'
 import { type IncomingMessage, Server } from 'http'
 import type { Duplex } from 'stream'
 import { WebSocket, WebSocketServer } from 'ws'
-import { indexerStatusManager } from '../manager/indexer_status.manager'
 import { createLogger, type LoggerLike, toIsoSeconds } from './api_shared'
-import { buildReadyMessage, buildSubscribedMessage } from './subscribe_protocol'
 
 export type ControlParseResult<TMessage> = { ok: true; message: TMessage } | { ok: false; error: string }
 
@@ -32,7 +30,9 @@ export abstract class BaseSubscribeServer<TControl extends { action: string }, T
 
   protected abstract applyControl(state: TState, message: TControl): TState
 
-  protected readonly followsIndexerCheckpoint: boolean = true
+  protected abstract readyMessage(): Promise<Record<string, unknown>>
+
+  protected abstract subscribedMessage(nextBlock: number, blockTime: string): Record<string, unknown>
 
   noteBlockProcessed(height: number, blockTime?: string): void {
     if (!Number.isFinite(height) || height < this.lastBroadcastHeight) return
@@ -137,20 +137,7 @@ export abstract class BaseSubscribeServer<TControl extends { action: string }, T
   }
 
   private async sendReady(ws: WebSocket): Promise<void> {
-    let lastProcessedBlock = 0
-    let lastBlockTime = toIsoSeconds()
-
-    try {
-      const status = await indexerStatusManager.getDetailedStatus()
-      lastProcessedBlock = status.lastProcessedBlock ?? 0
-      lastBlockTime = status.lastBlockTime ?? lastBlockTime
-      if (this.followsIndexerCheckpoint) this.noteBlockProcessed(lastProcessedBlock, lastBlockTime)
-    } catch (error) {
-      this.logger.warn(`[${this.constructor.name}] Could not resolve the indexer status for ready:`, error)
-    }
-
-    const ready = buildReadyMessage(lastProcessedBlock, lastBlockTime)
-    this.sendJson(ws, ready as unknown as Record<string, unknown>)
+    this.sendJson(ws, await this.readyMessage())
   }
 
   private flushControlBacklog(ws: WebSocket): void {
@@ -180,7 +167,7 @@ export abstract class BaseSubscribeServer<TControl extends { action: string }, T
     this.clients.set(ws, this.applyControl(state, result.message))
     if (result.message.action !== 'subscribe') return
 
-    this.sendJson(ws, buildSubscribedMessage(nextBlock, this.lastBroadcastTime) as unknown as Record<string, unknown>)
+    this.sendJson(ws, this.subscribedMessage(nextBlock, this.lastBroadcastTime))
   }
 
   protected sendJson(ws: WebSocket, payload: Record<string, unknown>, closeCodeOnFailure = 0): boolean {
