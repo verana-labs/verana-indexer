@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import * as dotenv from 'dotenv'
 import knex, { Knex } from 'knex'
 import { loadEnvFiles } from '../common/utils/loadEnv'
-import { getConfigForEnv } from '../knexfile'
+import { assertMigrationNames, listMigrationFiles } from '../common/utils/migrations'
+import { getConfigForEnv, migrationLayout } from '../knexfile'
 
 loadEnvFiles()
 dotenv.config()
@@ -39,6 +40,11 @@ async function waitForDatabase(config: Knex.Config, maxRetries = 30, delayMs = 2
     console.log(`No migrations directory at ${directory}, nothing to run.`)
     return
   }
+
+  assertMigrationNames(
+    listMigrationFiles(migrationLayout.directory, migrationLayout.extension),
+    migrationLayout.extension
+  )
 
   await waitForDatabase(config)
   const db = knex(config)

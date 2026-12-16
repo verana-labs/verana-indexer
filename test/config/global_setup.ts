@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import type { Config } from '@jest/types'
 import knexFactory, { type Knex } from 'knex'
+import { listMigrationFiles } from '../../src/common/utils/migrations'
 import { getConfigForEnv } from '../../src/knexfile'
 import { COMPOSE_FILE, externalDbKeys, planCompose } from './compose_plan'
 
@@ -117,11 +118,9 @@ async function ensureTestDatabase(config: Knex.Config, state: ProbeResult): Prom
 async function needsMigrations(config: Knex.Config): Promise<boolean> {
   const migrations = config.migrations as { directory?: string; loadExtensions?: string[] } | undefined
   const directory = migrations?.directory ?? ''
-  const extensions = migrations?.loadExtensions ?? ['.ts']
+  const extension = migrations?.loadExtensions?.[0] === '.js' ? '.js' : '.ts'
   if (!directory || !existsSync(directory)) return false
-  const onDisk = readdirSync(directory).filter((file: string) =>
-    extensions.some((extension) => file.endsWith(extension))
-  )
+  const onDisk = listMigrationFiles(directory, extension)
   if (onDisk.length === 0) return false
 
   const db = shortLivedClient(config, String(connectionOf(config).database))

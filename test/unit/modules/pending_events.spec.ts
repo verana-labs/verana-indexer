@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, test } from '@jest/globals'
+import { dispatchKey, VPR_MODULES } from '../../../src/core/apply/event_key'
+import { buildRegistry, loadRegistry } from '../../../src/core/registry'
+import { defineModule, type ModuleDef } from '../../../src/core/types'
+import { PENDING_EVENTS } from '../../../src/modules/_pending/events'
+import { pendingSkips } from '../../../src/modules/_pending/skips'
+import { parseEventsTsv, pendingEvents } from '../../../src/scripts/pending_events'
+import { chainEvent } from '../../db/core/harness'
+
+const rows = parseEventsTsv(readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'v5', 'events.tsv'), 'utf8'))
+const vprRows = rows.filter((r) => r.module !== 'sdk' && r.type !== '(none)' && r.status !== 'skip')
+const specKeys = new Set(vprRows.map((r) => `${r.module}/${r.type}`))
+
+interface Audit {
+  neither: string[]
+  unlisted: string[]
+}
+
+// Every VPR event of the table is handled or skipped; no VPR handler or skip names an event the table lacks
+function audit(modules: ModuleDef[]): Audit {
+  const covered = new Set<string>()
+  const unlisted: string[] = []
+  for (const mod of modules) {
+    for (const key of [...Object.keys(mod.handlers), ...mod.skips]) {
+      covered.add(key)
+      if (VPR_MODULES.has(key.split('/')[0]) && !specKeys.has(key)) unlisted.push(key)
+    }
+  }
+  return { neither: [...specKeys].filter((k) => !covered.has(k)).sort(), unlisted: unlisted.sort() }
+}
+
+describe('pending events (closed world)', () => {
+  test('every VPR event of events.tsv is handled or skipped and no other VPR key is registered', async () => {
+    const registry = await loadRegistry()
+    expect(audit(registry.modules)).toEqual({ neither: [], unlisted: [] })
+  })
+
+  test('an event handled by no module and skipped by none is reported', async () => {
+    const registry = await loadRegistry()
+    const cut = registry.modules.map((m) =>
+      m.name === 'co' ? { ...m, skips: m.skips.filter((k) => k !== 'co/set_sponsor') } : m
+    )
+    expect(audit(cut).neither).toEqual(['co/set_sponsor'])
+  })
+
+  test('a VPR key the table does not list is reported', async () => {
+    const registry = await loadRegistry()
+    const extra = registry.modules.map((m) => (m.name === 'poa' ? { ...m, skips: [...m.skips, 'poa/made_up'] } : m))
+    expect(audit(extra).unlisted).toEqual(['poa/made_up'])
+  })
+
+  test('a key both handled and skipped fails the registry', () => {
+    const both = defineModule({
+      name: 'vs',
+      entities: [],
+      handlers: { 'vs/update_verifiable_service': async () => undefined },
+      skips: ['vs/update_verifiable_service'],
+      seedAfter: [],
+      ticks: [],
+    })
+    expect(() => buildRegistry([both])).toThrow(/skipped by vs and handled by vs/)
+  })
+
+  test('a handled key leaves the pending list of its module', () => {
+    expect(PENDING_EVENTS.td).toContain('td/close_epoch')
+    expect(pendingSkips('td', { 'td/close_epoch': () => undefined })).not.toContain('td/close_epoch')
+    expect(pendingSkips('td')).toContain('td/close_epoch')
+  })
+
+  test('the generated list equals the one derived from events.tsv', () => {
+    expect(PENDING_EVENTS).toEqual(pendingEvents(rows))
+  })
+
+  test('events of milestone M1a are not pending and the placeholder row is not an event', () => {
+    expect(PENDING_EVENTS.vs).not.toContain('vs/update_module_parameters')
+    expect(Object.values(PENDING_EVENTS).flat()).not.toContain('xr/(none)')
+  })
+
+  test('VPR_MODULES is the module set of events.tsv without sdk', () => {
+    expect([...VPR_MODULES].sort()).toEqual([...new Set(vprRows.map((r) => r.module))].sort())
+  })
+
+  test('the baseapp message event is sdk/message even when its module attribute names a VPR module', () => {
+    const ev = chainEvent('message', { module: 'vs' }, { module: 'vs' })
+    expect(dispatchKey(ev)).toBe('sdk/message')
+  })
+
+  test('every VPR module has a module folder', async () => {
+    const registry = await loadRegistry()
+    const names = new Set(registry.modules.map((m) => m.name))
+    for (const name of VPR_MODULES) expect(names.has(name)).toBe(true)
+  })
+})

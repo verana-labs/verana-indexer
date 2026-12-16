@@ -1,0 +1,7 @@
+node commit: 8c248077
+plugin: buf.build/community/stephenh-ts-proto:v1.181.2
+options: esModuleInterop=true forceLong=string useOptionals=messages snakeToCamel=true useDate=false useJsonTimestamp=raw
+paths: verana/*/v1/tx.proto and verana/de/v1/msg_type.proto, plus the files they import
+legacy_dec_fields.ts: scripts/gen-legacy-dec.mjs
+generated: 2026-12-15
+command: NODE_COMMIT=8c248077 scripts/gen-codecs.sh <node-src-dir>

@@ -26,23 +26,37 @@ function isDirectory(basePath, importPath) {
   }
 }
 
-// Determine if an import path needs a .js or /index.js extension
-function needsJsExtension(importPath) {
-  const cosmjsPaths = [
-    '@cosmjs/tendermint-rpc/build/jsonrpc',
-    '@cosmjs/tendermint-rpc/build/rpcclients',
-    '@cosmjs/tendermint-rpc/build/tendermint34',
-    '@cosmjs/tendermint-rpc/build/tendermint37',
-    '@cosmjs/tendermint-rpc/build/types',
-    '@cosmjs/tendermint-rpc/build/addresses',
-    '@cosmjs/tendermint-rpc/build/dates',
-    '@cosmjs/tendermint-rpc/build/tendermintclient',
-  ]
-  if (cosmjsPaths.includes(importPath)) return 'file'
-
-  if (importPath === 'protobufjs/minimal') {
-    return 'file'
+// Find the installed package dir for a bare specifier, walking up node_modules
+function findPackageDir(fileDir, importPath) {
+  const parts = importPath.split('/')
+  const name = importPath.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+  for (let dir = fileDir; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, 'node_modules', name)
+    if (fs.existsSync(path.join(candidate, 'package.json'))) {
+      return { dir: candidate, name }
+    }
+    if (path.dirname(dir) === dir) return null
   }
+}
+
+// Package subpaths without an exports map need an explicit .js or /index.js
+function needsJsExtension(importPath, fileDir) {
+  if (importPath.startsWith('node:') || importPath.startsWith('src/')) return false
+
+  const pkg = findPackageDir(fileDir, importPath)
+  if (!pkg || importPath === pkg.name) return false
+
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'package.json'), 'utf8'))
+    if (manifest.exports) return false
+  } catch {
+    return false
+  }
+
+  const subPath = importPath.slice(pkg.name.length + 1)
+  const target = path.join(pkg.dir, subPath)
+  if (fs.existsSync(`${target}.js`)) return 'file'
+  if (isDirectory(pkg.dir, subPath) && fs.existsSync(path.join(target, 'index.js'))) return 'index'
   return false
 }
 
@@ -115,7 +129,7 @@ function fixImportsInFile(filePath) {
       }
 
       // Handle known packages
-      const jsExtType = needsJsExtension(importPath)
+      const jsExtType = needsJsExtension(importPath, fileDir)
       if (jsExtType) {
         modified = true
         if (jsExtType === 'index') {
@@ -151,7 +165,7 @@ function fixImportsInFile(filePath) {
       }
 
       // Handle known packages
-      const jsExtType = needsJsExtension(importPath)
+      const jsExtType = needsJsExtension(importPath, fileDir)
       if (jsExtType) {
         modified = true
         if (jsExtType === 'index') {

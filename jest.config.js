@@ -33,6 +33,13 @@ export default {
       globalSetup: '<rootDir>/test/config/global_setup.ts',
       globalTeardown: '<rootDir>/test/config/global_teardown.ts',
     },
+    {
+      ...project,
+      displayName: 'spec',
+      testMatch: ['<rootDir>/test/spec/**/*.spec.ts'],
+      globalSetup: '<rootDir>/test/config/global_setup.ts',
+      globalTeardown: '<rootDir>/test/config/global_teardown.ts',
+    },
     { ...project, displayName: 'replay', testMatch: ['<rootDir>/test/replay/**/*.spec.ts'] },
   ],
 }

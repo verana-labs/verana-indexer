@@ -25,6 +25,8 @@ pnpm run docker:dev
 
 `pnpm run docker:dev` starts PostgreSQL and Redis with Docker, runs the migrations and starts the services with hot reload. Make sure the ports are free. `pnpm run up`, `stop` and `down` manage only the `psql` and `redis` services of `docker/docker-compose.yml`.
 
+The Verana message codecs in `src/gen` are generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves.
+
 ## Configuration
 
 The application is configured through environment variables; `.env.example` lists them all. A `.env` file in the working directory is read first, then `.env.example` fills any gap.

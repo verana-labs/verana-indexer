@@ -1,0 +1,178 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 292,
+  "timeNs": "292000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000124",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "00000000000000000000000000000000000000000000000000000000000474A0",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "119313",
+      "gasUsed": "64699",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/cosmos.authz.v1beta1.MsgExec",
+          "value": {
+            "grantee": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20"
+          },
+          "inner": [
+            {
+              "typeUrl": "/verana.di.v1.MsgStoreDigest",
+              "value": {
+                "corporation": "verana1cf8f57fdpt7neps583v44smdftght8e5ee92np78xakrjf54d6ls4wmcuz",
+                "signer": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20",
+                "digest": "rXcNKJXyC+ImxbnZ57qjgV83AJeBOqoKSBZE0yJlRqLkwaz552MxqTUKM1T6Oxkp",
+                "vs_id": "93"
+              },
+              "inner": null
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20",
+            "amount": "29829uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "29829uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20",
+            "amount": "29829uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "29829uvna",
+            "fee_payer": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/cosmos.authz.v1beta1.MsgExec",
+            "sender": "verana1uw4qt94tjxpygcmrnmasqqqqpa2lxlx487yl20"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "store_digest",
+          "attrs": {
+            "digest": "rXcNKJXyC+ImxbnZ57qjgV83AJeBOqoKSBZE0yJlRqLkwaz552MxqTUKM1T6Oxkp",
+            "vs_id": "93",
+            "now": "2026-12-15T19:35:23Z",
+            "authz_msg_index": "0"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "di"
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": [
+    {
+      "type": "pay_validator",
+      "attrs": {
+        "epoch": "4",
+        "validator": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+        "signed_blocks": "58",
+        "member_blocks": "58",
+        "seat_delay_blocks": "0",
+        "validator_payout": "0"
+      },
+      "msgIndex": null,
+      "mode": "EndBlock",
+      "module": "ds"
+    },
+    {
+      "type": "coin_spent",
+      "attrs": {
+        "spender": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+        "amount": "23978179uvna"
+      },
+      "msgIndex": null,
+      "mode": "EndBlock",
+      "module": null
+    },
+    {
+      "type": "burn",
+      "attrs": {
+        "burner": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+        "amount": "23978179uvna"
+      },
+      "msgIndex": null,
+      "mode": "EndBlock",
+      "module": null
+    },
+    {
+      "type": "close_epoch",
+      "attrs": {
+        "epoch": "4",
+        "epoch_blocks": "58",
+        "skipped": "false",
+        "council_payout": "0",
+        "foundation_payout": "0",
+        "burned": "23978179"
+      },
+      "msgIndex": null,
+      "mode": "EndBlock",
+      "module": "ds"
+    },
+    {
+      "type": "close_epoch",
+      "attrs": {
+        "epoch": "4",
+        "tu_peg_value": "99.500999000499900000",
+        "tu_decay_rate": "0.001000000000000000",
+        "network_gas_price_native": "0.250000000000000000",
+        "network_gas_price_native_target": "0.250000000000000000"
+      },
+      "msgIndex": null,
+      "mode": "EndBlock",
+      "module": "td"
+    }
+  ]
+}

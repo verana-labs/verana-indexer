@@ -22,6 +22,7 @@ function getMigrationsDirectory(): string {
 }
 
 const migrationsDirectory = getMigrationsDirectory()
+export const migrationLayout = { directory: migrationsDirectory, extension: migrationExtension as '.ts' | '.js' }
 
 const toInt = (value: string | number | undefined, fallback: number): number => parseInt(String(value ?? fallback), 10)
 

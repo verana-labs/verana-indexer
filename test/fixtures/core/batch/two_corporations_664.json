@@ -1,0 +1,316 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 664,
+  "timeNs": "664000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000298",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "00000000000000000000000000000000000000000000000000000000000A21C0",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "2220000",
+      "gasUsed": "449783",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/verana.co.v1.MsgCreateCorporation",
+          "value": {
+            "signer": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "inner": null
+        },
+        {
+          "typeUrl": "/verana.co.v1.MsgCreateCorporation",
+          "value": {
+            "signer": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "inner": null
+        }
+      ],
+      "events": [
+        {
+          "type": "use_feegrant",
+          "attrs": {
+            "granter": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz",
+            "grantee": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "update_feegrant",
+          "attrs": {
+            "granter": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz",
+            "grantee": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz",
+            "amount": "555000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "555000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz",
+            "amount": "555000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "555000uvna",
+            "fee_payer": "verana1648nvuwe89acv0eln7s5qd9kej8wj6qluu8mwz"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/verana.co.v1.MsgCreateCorporation",
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventCreateGroup",
+          "attrs": {
+            "group_id": "\"45\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventCreateGroupPolicy",
+          "attrs": {
+            "address": "\"verana19w4ncx8xt6ap3fehaj4lpc5yzfepkzstw5762p4qdvyp0dpw7yzse4tjtc\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventUpdateGroup",
+          "attrs": {
+            "group_id": "\"45\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventUpdateGroupPolicy",
+          "attrs": {
+            "address": "\"verana19w4ncx8xt6ap3fehaj4lpc5yzfepkzstw5762p4qdvyp0dpw7yzse4tjtc\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "create_corporation",
+          "attrs": {
+            "corporation_id": "43",
+            "policy_address": "verana19w4ncx8xt6ap3fehaj4lpc5yzfepkzstw5762p4qdvyp0dpw7yzse4tjtc",
+            "accepted_ngf_version": "1",
+            "vs_id": "125",
+            "vid": "did:example:18f184c5006285af76c788baf3f446a8",
+            "gfv_id": "65",
+            "gfd_id": "73",
+            "deposit": "5000000",
+            "now": "2026-12-15T19:41:47Z"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "co"
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/verana.co.v1.MsgCreateCorporation",
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventCreateGroup",
+          "attrs": {
+            "group_id": "\"46\""
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventCreateGroupPolicy",
+          "attrs": {
+            "address": "\"verana17gymw2yuac8u6mzlw3va2382lyx0ny8ekyafm4cya9pshxs490vq6my74j\""
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventUpdateGroup",
+          "attrs": {
+            "group_id": "\"46\""
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventUpdateGroupPolicy",
+          "attrs": {
+            "address": "\"verana17gymw2yuac8u6mzlw3va2382lyx0ny8ekyafm4cya9pshxs490vq6my74j\""
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m",
+            "amount": "5000000uvna"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana17cgjxe8v46zpugmvnd8a7hx9y9wynlz7gmfm8m"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "create_corporation",
+          "attrs": {
+            "corporation_id": "44",
+            "policy_address": "verana17gymw2yuac8u6mzlw3va2382lyx0ny8ekyafm4cya9pshxs490vq6my74j",
+            "accepted_ngf_version": "1",
+            "vs_id": "126",
+            "vid": "did:example:18f184c500bfbc7afe3de9bfab640c65",
+            "gfv_id": "66",
+            "gfd_id": "74",
+            "deposit": "5000000",
+            "now": "2026-12-15T19:41:47Z"
+          },
+          "msgIndex": 1,
+          "mode": null,
+          "module": "co"
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}
