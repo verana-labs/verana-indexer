@@ -203,7 +203,7 @@ export class World {
   readonly schemas = new Map<string, Ver<Schema>[]>()
   readonly rates = new Map<string, Ver<Rate>[]>()
   readonly auths: { row: Auth; versions: Ver<Auth>[] }[] = []
-  // gf increases of ecosystems (M3b data, for the A3 exclusion and the obligation)
+  // gf increases of ecosystems
   readonly increases = new Map<string, { height: number; version: number; acceptance_deadline: string }[]>()
   readonly times = new Map<number, bigint>()
   readonly timeText = new Map<number, string>()
@@ -463,7 +463,7 @@ export class World {
         this.genesisItem(c, 'ECOSYSTEM', e.id, this.ecoGenesis(stored), first)
         continue
       }
-      // restart: equal gives no item (active_version and deadline follow gf increases, M3b)
+      // restart: equal gives no item
       const same = ['vs_id', 'created', 'archived', 'language'].every((k) => (known as any)[k] === (stored as any)[k])
       if (!same) {
         const next = clone(known)
@@ -792,6 +792,13 @@ export class World {
           const list = this.increases.get(a.ecosystem_id) ?? []
           list.push({ height: h, version: Number(a.version), acceptance_deadline: a.acceptance_deadline })
           this.increases.set(a.ecosystem_id, list)
+          const next = clone(this.ecoAt(a.ecosystem_id, h) as Eco)
+          next.active_version = Number(a.version)
+          next.acceptance_deadline = a.acceptance_deadline ?? null
+          this.setEco(a.ecosystem_id, h, next)
+          const touched = this.modifiedAt.get(`ECOSYSTEM/${a.ecosystem_id}`) ?? []
+          touched.push({ h, time: b.time })
+          this.modifiedAt.set(`ECOSYSTEM/${a.ecosystem_id}`, touched)
         }
         return
       case 'ec/create_ecosystem':
@@ -1268,5 +1275,4 @@ export function priceOf(amount: bigint, rate: string, scale: number): bigint {
 
 export const addDays = (raw: string, days: number): string => addSeconds(raw, days * 86400)
 export { durationSeconds, renderNs }
-export const hasIncrease = (w: World, ecoId: string): boolean => (w.increases.get(ecoId) ?? []).length > 0
 export const jsId = jsonSchemaId

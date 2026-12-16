@@ -46,7 +46,7 @@ describe('Q21 L1913 response, order and bounds', () => {
   it('every listed corporation is the Corporation object of Get at the response block', async () => {
     const body = expectOk(await list('limit=1024'))
     for (const c of body.corporations) {
-      shape(OBJECTS.corp, c, 'M3a')
+      shape(OBJECTS.corp, c, 'M3b', ['versions'])
       expectCorp(fx.m, c, c.id, 961)
     }
   })
@@ -232,12 +232,9 @@ describe('Q43 At-Block-Height serves the list as of the block', () => {
 
 describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
   const later = [
-    'gf_data=NONE',
-    'preferred_language=en',
     'sponsor_corporation_id=1',
     'barred=true',
     'excluded=true',
-    'ngf_pending=true',
     'q=abc',
     'trusted=true',
     'trust_data=summary',

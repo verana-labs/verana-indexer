@@ -121,11 +121,7 @@ describe('modules of M2', () => {
     for (const name of ['co', 'vs', 'group', 'poa']) expect(byName.has(name)).toBe(true)
     expect(byName.get('group')?.entities.map((e) => e.type)).toEqual(['GROUP', 'GROUP_PROPOSAL'])
     expect(byName.get('poa')?.entities.map((e) => e.type)).toEqual(['VALIDATOR'])
-    expect(byName.get('co')?.entities.map((e) => e.type)).toEqual([
-      'CORPORATION',
-      'GOVERNANCE_FRAMEWORK_VERSION',
-      'GOVERNANCE_FRAMEWORK_DOCUMENT',
-    ])
+    expect(byName.get('co')?.entities.map((e) => e.type)).toEqual(['CORPORATION'])
     expect(Object.keys(byName.get('co')?.handlers ?? {}).sort()).toEqual([
       'co/create_corporation',
       'co/update_corporation',

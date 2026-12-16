@@ -1,7 +1,10 @@
 import type { Knex } from 'knex'
 import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { inGrace, ngfPending } from '../../modules/gf/check_acceptance'
 import { councilGroupAt } from '../council/lookup'
 import { atHeight, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
+import { networkAt } from '../governance-framework/network'
+import { type GfData, versionsByOwner } from '../governance-framework/view'
 import { membersOfGroups } from '../group/view'
 
 type Row = Record<string, unknown>
@@ -13,8 +16,7 @@ const versions = (ctx: RouteCtx, table: string, alias: string): Knex.QueryBuilde
 const countBy = (rows: Row[], key: string): Map<string, number> =>
   new Map(rows.map((r) => [String(r[key]), Number(r.n)]))
 
-// The Corporation objects of M2 for stored rows of `corporation_v`; derived fields are read in a few queries for
-// the whole page. A field whose source is not indexed is null.
+// Corporation objects for stored rows of `corporation_v`; derived fields are read in a few queries for the page
 export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Json[]> {
   if (rows.length === 0) return []
   const vsIds = [...new Set(rows.map((r) => String(r.vs_id)))]
@@ -98,8 +100,19 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
     'group_policy_address'
   )
 
+  const mode: GfData = ctx.params.gf_data ?? 'NONE'
+  const frameworks = await versionsByOwner(
+    ctx,
+    'corporation_id',
+    new Map(rows.map((r) => [String(r.entry_id), Number(r.active_version)])),
+    mode,
+    ctx.params.preferred_language
+  )
+  const network = await networkAt(ctx)
+
   return rows.map((r) => {
     const policy = String(r.policy_address).toLowerCase()
+    const pending = ngfPending(Number(r.accepted_ngf_version), network.inForce)
     const group = groupOf.get(policy) ?? null
     const state = group === null ? undefined : groups.get(group)
     return {
@@ -107,6 +120,12 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       policy_address: String(r.policy_address),
       created: encodeTimeNs(BigInt(r.created as string), 'seconds'),
       language: String(r.language),
+      active_version: Number(r.active_version),
+      accepted_ngf_version: Number(r.accepted_ngf_version),
+      acceptance_deadline:
+        r.acceptance_deadline === null ? null : encodeTimeNs(BigInt(r.acceptance_deadline as string), 'seconds'),
+      ngf_pending: pending,
+      ngf_in_grace: inGrace(pending, network.deadline, nowNs),
       vs_id: encodeInt64(String(r.vs_id)),
       vid: vids.get(String(r.vs_id)) ?? null,
       modified: modifiedOf({ modified: BigInt(r.modified as string), created: BigInt(r.created as string) }),
@@ -123,6 +142,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
               decision_policy: state.decision_policy,
             },
       open_proposals: open.get(policy) ?? 0,
+      ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),
     }
   })
 }

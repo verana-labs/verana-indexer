@@ -26,7 +26,7 @@ function paramsOnly(mod: ModuleDef): ModuleDef {
   }
 }
 
-const ENTITY_MODULES = new Set(['co', 'vs', 'group', 'poa', 'ec', 'cs', 'xr'])
+const ENTITY_MODULES = new Set(['co', 'vs', 'group', 'poa', 'ec', 'cs', 'xr', 'gf'])
 
 // `modules` limits the switch-off to some of them: a test that writes the state of one module itself keeps the others
 export async function loadM1Registry(modules: string[] = [...ENTITY_MODULES]): Promise<Registry> {

@@ -80,8 +80,15 @@ export function m3aRegistry(): FieldRegistry {
   return registry
 }
 
+// active_version and acceptance_deadline of an ecosystem are M3b in the registry; ec still serves the stored values
+const M3B_ECOSYSTEM_FIELDS = ['active_version', 'acceptance_deadline', 'acceptances', 'acceptances_current', 'versions']
+
 export function shape(object: string, body: unknown): void {
-  expectRegistryShape(object, body, { milestone: 'M3a', closed: true, registry: m3aRegistry() })
+  let checked = body
+  if (object === 'Ecosystem' && body !== null && typeof body === 'object') {
+    checked = Object.fromEntries(Object.entries(body).filter(([k]) => !M3B_ECOSYSTEM_FIELDS.includes(k)))
+  }
+  expectRegistryShape(object, checked, { milestone: 'M3a', closed: true, registry: m3aRegistry() })
 }
 
 export const enc = encodeURIComponent
@@ -202,18 +209,17 @@ function ecosystemGf(items: any[]): { versions: Set<string>; documents: Set<stri
 }
 
 // The M3a part of a feed of items. The gf items of other events are M3b. At a restart height the interim indexer may
-// give GENESIS items for what only later milestones keep equal (A3: ecosystems a gf increase touched; root
-// accreditations of schemas; gf rows), which the tests do not hold against it
+// give GENESIS items for what only later milestones keep equal (root accreditations of schemas), which the tests do
+// not hold against it
 export function m3aItems(items: any[], restart: number): any[] {
   const ecoGf = ecosystemGf(items)
   return items.filter((i) => {
     if (i.origin === 'GENESIS') {
       if (Number(i.height) >= restart) {
-        if (i.entity_type === 'ECOSYSTEM') return !INCREASED.includes(i.entity_key)
         if (i.entity_type === 'CREDENTIAL_SCHEMA') return !ROOTED.includes(i.entity_key)
         return (
-          M3A_TYPES.includes(i.entity_type) &&
-          !['GOVERNANCE_FRAMEWORK_VERSION', 'GOVERNANCE_FRAMEWORK_DOCUMENT'].includes(i.entity_type)
+          M3A_TYPES.includes(i.entity_type) ||
+          ['GOVERNANCE_FRAMEWORK_VERSION', 'GOVERNANCE_FRAMEWORK_DOCUMENT'].includes(i.entity_type)
         )
       }
       // the gf rows of the first genesis are those of the ecosystems seeded next to the corporations' (E9)
@@ -291,12 +297,10 @@ export function versionHeights(list: { h: number }[] | undefined): number[] {
 // GET with the header, the body parsed
 export const getAt = (fx: Fx, path: string, h?: number): Promise<Res> => get(fx.api, path, h === undefined ? {} : at(h))
 
-// An `Ecosystem` as served, the fields of later milestones (M3b: active_version, acceptance_deadline of an ecosystem
-// a gf increase touched, ruling A3) and `modified` (a later item may be newer) left to their own tests
-export function withoutA3(e: any, increased: boolean): any {
-  if (!increased) return e
-  const { active_version: _a, acceptance_deadline: _d, modified: _m, ...rest } = e
-  return rest
+// An `Ecosystem` as served without the fields the M3b specs hold (acceptances, versions): the M3a model has none
+export function withoutGf(e: any): any {
+  const { acceptances: _n, acceptances_current: _c, versions: _v, ...kept } = e
+  return kept
 }
 
 // The fields every request refuses, with the parameter's name: the later-milestone parameters of ruling A11

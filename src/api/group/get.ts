@@ -10,7 +10,7 @@ const getGroup = defineRoute({
   response: 'CorporationGroup',
   handler: async (ctx): Promise<Body> => {
     const corporationId = ctx.params.corporation_id as bigint
-    const policy = await policyOfCorporation(ctx.db, Number(corporationId), ctx.height)
+    const policy = await policyOfCorporation(ctx.db, corporationId, ctx.height)
     if (policy === null) throw notFound('no corporation with that id at this block')
     const group = (await atHeight(ctx.db(`${GROUP_TABLE} as g`), ctx.view, { alias: 'g', current: true })
       .where('g.entry_id', String(policy.groupId))

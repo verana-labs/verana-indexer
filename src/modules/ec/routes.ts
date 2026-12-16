@@ -12,6 +12,9 @@ import {
   parseUint64OrZero,
   stringParser,
 } from '../../api/framework'
+import { GF_DATA } from '../../api/governance-framework/view'
+
+const language = param('preferred_language', stringParser(64))
 
 const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
@@ -35,7 +38,8 @@ export default [
   defineRoute({
     path: '/v5/ecosystem/get/{id}',
     response: 'Ecosystem',
-    later: ['gf_data', 'preferred_language', ...TRUST],
+    later: TRUST,
+    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language],
     handler: getEcosystem,
   }),
   defineRoute({
@@ -43,17 +47,10 @@ export default [
     response: 'ListEcosystemsResponse',
     pagination: 'id',
     page: { laterSorts: ['tu'] },
-    later: [
-      'gf_data',
-      'preferred_language',
-      'participant_corporation_id',
-      'q',
-      'trusted',
-      ...TRUST,
-      ...COUNTERS,
-      'cursor',
-    ],
+    later: ['participant_corporation_id', 'q', 'trusted', ...TRUST, ...COUNTERS, 'cursor'],
     params: [
+      param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
+      language,
       param('archived', parseBoolean),
       param('corporation_id', parseUint64),
       param('vs_id', parseUint64),

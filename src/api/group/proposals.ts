@@ -57,7 +57,7 @@ const listProposals = defineRoute({
 
     let pending: string | null = p.pending_voter?.text ?? null
     if (p.pending_voter_corporation_id !== undefined) {
-      const policy = await policyOfCorporation(ctx.db, Number(p.pending_voter_corporation_id), ctx.height)
+      const policy = await policyOfCorporation(ctx.db, p.pending_voter_corporation_id, ctx.height)
       if (policy === null) q.whereRaw('false')
       else pending = policy.policyAddress
     }

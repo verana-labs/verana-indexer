@@ -1,0 +1,152 @@
+kind	key	height	time	before	after	cause	recording
+network	corp 1	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 2	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 3	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 4	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 5	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 6	152	03:45:28.248	(False, False)	(True, True)	event/time	seg1
+network	corp 4	154	03:45:30.263	(True, True)	(False, False)	event/time	seg1
+network	corp 1	192	03:46:08.616	(True, True)	(True, False)	event/time	seg1
+network	corp 2	192	03:46:08.616	(True, True)	(True, False)	event/time	seg1
+network	corp 3	192	03:46:08.616	(True, True)	(True, False)	event/time	seg1
+network	corp 5	192	03:46:08.616	(True, True)	(True, False)	event/time	seg1
+network	corp 6	192	03:46:08.616	(True, True)	(True, False)	event/time	seg1
+network	corp 6	195	03:46:11.648	(True, False)	(False, False)	event/time	seg1
+network	corp 5	196	03:46:12.660	(True, False)	(False, False)	event/time	seg1
+network	corp 1	211	03:46:27.794	(True, False)	(True, True)	event/time	seg1
+network	corp 2	211	03:46:27.794	(True, False)	(True, True)	event/time	seg1
+network	corp 3	211	03:46:27.794	(True, False)	(True, True)	event/time	seg1
+network	corp 4	211	03:46:27.794	(False, False)	(True, True)	event/time	seg1
+network	corp 5	211	03:46:27.794	(False, False)	(True, True)	event/time	seg1
+network	corp 6	211	03:46:27.794	(False, False)	(True, True)	event/time	seg1
+network	corp 5	248	03:47:05.131	(True, True)	(False, False)	event/time	seg1
+network	corp 1	250	03:47:07.149	(True, True)	(True, False)	event/time	seg1
+network	corp 2	250	03:47:07.149	(True, True)	(True, False)	event/time	seg1
+network	corp 3	250	03:47:07.149	(True, True)	(True, False)	event/time	seg1
+network	corp 4	250	03:47:07.149	(True, True)	(True, False)	event/time	seg1
+network	corp 6	250	03:47:07.149	(True, True)	(True, False)	event/time	seg1
+network	corp 6	251	03:47:08.157	(True, False)	(False, False)	event/time	seg1
+network	corp 4	254	03:47:11.184	(True, False)	(False, False)	event/time	seg1
+network	corp 1	267	03:47:24.301	(True, False)	(True, True)	event/time	seg1
+network	corp 2	267	03:47:24.301	(True, False)	(True, True)	event/time	seg1
+network	corp 3	267	03:47:24.301	(True, False)	(True, True)	event/time	seg1
+network	corp 4	267	03:47:24.301	(False, False)	(True, True)	event/time	seg1
+network	corp 5	267	03:47:24.301	(False, False)	(True, True)	event/time	seg1
+network	corp 6	267	03:47:24.301	(False, False)	(True, True)	event/time	seg1
+ecosystem	7/10	375	03:49:13.315	row	(True, False, True, 1)	event	seg1
+ecosystem	7/11	376	03:49:14.325	row	(True, False, True, 1)	event	seg1
+ecosystem	7/10	385	03:49:23.410	(True, False, True, 1)	(False, True, True, 2)	event	seg1
+ecosystem	7/11	385	03:49:23.410	(True, False, True, 1)	(False, True, True, 2)	event	seg1
+ecosystem	7/10	387	03:49:25.429	(False, True, True, 2)	(True, False, True, 2)	event	seg1
+ecosystem	7/11	415	03:49:53.812	(False, True, True, 2)	(False, False, False, 2)	time (deadline passed)	seg1
+ecosystem	7/12	416	03:49:54.828	row	(True, False, True, 2)	event	seg1
+ecosystem	7/11	417	03:49:55.862	(False, False, False, 2)	(True, False, True, 2)	event	seg1
+ecosystem	7/10	421	03:49:59.927	(True, False, True, 2)	(False, True, True, 3)	event	seg1
+ecosystem	7/11	421	03:49:59.927	(True, False, True, 2)	(False, True, True, 3)	event	seg1
+ecosystem	7/12	421	03:49:59.927	(True, False, True, 2)	(False, True, True, 3)	event	seg1
+ecosystem	7/10	438	03:50:17.231	(False, True, True, 3)	(True, False, True, 3)	event	seg1
+ecosystem	7/11	440	03:50:19.262	(False, True, True, 3)	(True, False, True, 3)	event	seg1
+ecosystem	7/12	440	03:50:19.262	(False, True, True, 3)	(False, False, False, 3)	time (deadline passed)	seg1
+ecosystem	7/12	441	03:50:20.278	(False, False, False, 3)	(True, False, True, 3)	event	seg1
+ecosystem	7/13	443	03:50:22.303	row	(True, False, True, 3)	event	seg1
+ecosystem	7/10	447	03:50:26.362	(True, False, True, 3)	(False, True, True, 4)	event	seg1
+ecosystem	7/11	447	03:50:26.362	(True, False, True, 3)	(False, True, True, 4)	event	seg1
+ecosystem	7/12	447	03:50:26.362	(True, False, True, 3)	(False, True, True, 4)	event	seg1
+ecosystem	7/13	447	03:50:26.362	(True, False, True, 3)	(False, True, True, 4)	event	seg1
+ecosystem	7/10	451	03:50:30.431	(False, True, True, 4)	(False, True, True, 5)	event	seg1
+ecosystem	7/11	451	03:50:30.431	(False, True, True, 4)	(False, True, True, 5)	event	seg1
+ecosystem	7/12	451	03:50:30.431	(False, True, True, 4)	(False, True, True, 5)	event	seg1
+ecosystem	7/13	451	03:50:30.431	(False, True, True, 4)	(False, True, True, 5)	event	seg1
+ecosystem	7/12	454	03:50:33.475	(False, True, True, 5)	(True, False, True, 5)	event	seg1
+ecosystem	7/10	471	03:50:50.799	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg1
+ecosystem	7/11	471	03:50:50.799	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg1
+ecosystem	7/13	471	03:50:50.799	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg1
+ecosystem	7/10	472	03:50:51.820	(False, False, False, 5)	(True, False, True, 5)	event	seg1
+ecosystem	10/16	608	03:53:09.972	row	(True, False, True, 1)	event	seg1
+ecosystem	10/18	609	03:53:10.992	row	(True, False, True, 1)	event	seg1
+ecosystem	10/16	629	03:53:31.345	(True, False, True, 1)	(False, True, True, 2)	event	seg1
+ecosystem	10/18	629	03:53:31.345	(True, False, True, 1)	(False, True, True, 2)	event	seg1
+ecosystem	10/16	633	03:53:37.942	(False, True, True, 2)	(True, False, True, 2)	event	seg2
+ecosystem	11/16	638	03:53:43.018	row	(True, False, True, 2)	event	seg2
+network	corp 7	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 8	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 9	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 10	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 11	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 12	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 13	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 14	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 15	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 16	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 17	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+network	corp 18	670	03:54:15.376	(False, False)	(True, True)	event/time	seg2
+ecosystem	10/19	682	03:54:27.512	row	(True, False, True, 2)	event	seg2
+network	corp 16	683	03:54:28.529	(True, True)	(False, False)	event/time	seg2
+network	corp 1	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 2	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 3	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 4	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 5	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 6	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 7	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 8	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 9	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 10	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 11	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 12	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 13	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 14	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 15	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 17	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+network	corp 18	710	03:54:55.887	(True, True)	(True, False)	event/time	seg2
+ecosystem	10/18	775	03:56:01.876	(False, True, True, 2)	(False, False, False, 2)	time (deadline passed)	seg2
+network	corp 17	777	03:56:03.931	(True, False)	(False, False)	event/time	seg2
+ecosystem	10/17	779	03:56:05.951	row	(True, False, True, 2)	event	seg2
+network	corp 1	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 2	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 3	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 4	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 5	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 6	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 7	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 8	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 9	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 10	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 11	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 12	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 13	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 14	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 15	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 16	792	03:56:19.119	(False, False)	(True, True)	event/time	seg2
+network	corp 17	792	03:56:19.119	(False, False)	(True, True)	event/time	seg2
+network	corp 18	792	03:56:19.119	(True, False)	(True, True)	event/time	seg2
+network	corp 19	792	03:56:19.119	(False, False)	(True, True)	event/time	seg2
+ecosystem	14/23	897	03:58:05.444	row	(True, False, True, 1)	event	seg2
+ecosystem	14/24	899	03:58:07.474	row	(True, False, True, 1)	event	seg2
+ecosystem	14/23	908	03:58:16.594	(True, False, True, 1)	(False, True, True, 2)	event	seg2
+ecosystem	14/24	908	03:58:16.594	(True, False, True, 1)	(False, True, True, 2)	event	seg2
+ecosystem	14/23	909	03:58:17.610	(False, True, True, 2)	(True, False, True, 2)	event	seg2
+ecosystem	14/24	938	03:58:47.016	(False, True, True, 2)	(False, False, False, 2)	time (deadline passed)	seg2
+ecosystem	14/25	939	03:58:48.036	row	(True, False, True, 2)	event	seg2
+ecosystem	14/24	941	03:58:50.055	(False, False, False, 2)	(True, False, True, 2)	event	seg2
+ecosystem	14/23	944	03:58:53.120	(True, False, True, 2)	(False, True, True, 3)	event	seg2
+ecosystem	14/24	944	03:58:53.120	(True, False, True, 2)	(False, True, True, 3)	event	seg2
+ecosystem	14/25	944	03:58:53.120	(True, False, True, 2)	(False, True, True, 3)	event	seg2
+ecosystem	14/23	962	03:59:11.338	(False, True, True, 3)	(True, False, True, 3)	event	seg2
+ecosystem	14/24	964	03:59:13.366	(False, True, True, 3)	(True, False, True, 3)	event	seg2
+ecosystem	14/25	964	03:59:13.366	(False, True, True, 3)	(False, False, False, 3)	time (deadline passed)	seg2
+ecosystem	14/25	965	03:59:14.381	(False, False, False, 3)	(True, False, True, 3)	event	seg2
+ecosystem	14/26	967	03:59:16.399	row	(True, False, True, 3)	event	seg2
+ecosystem	14/23	971	03:59:20.449	(True, False, True, 3)	(False, True, True, 4)	event	seg2
+ecosystem	14/24	971	03:59:20.449	(True, False, True, 3)	(False, True, True, 4)	event	seg2
+ecosystem	14/25	971	03:59:20.449	(True, False, True, 3)	(False, True, True, 4)	event	seg2
+ecosystem	14/26	971	03:59:20.449	(True, False, True, 3)	(False, True, True, 4)	event	seg2
+ecosystem	14/23	975	03:59:24.505	(False, True, True, 4)	(False, True, True, 5)	event	seg2
+ecosystem	14/24	975	03:59:24.505	(False, True, True, 4)	(False, True, True, 5)	event	seg2
+ecosystem	14/25	975	03:59:24.505	(False, True, True, 4)	(False, True, True, 5)	event	seg2
+ecosystem	14/26	975	03:59:24.505	(False, True, True, 4)	(False, True, True, 5)	event	seg2
+ecosystem	14/25	978	03:59:27.530	(False, True, True, 5)	(True, False, True, 5)	event	seg2
+ecosystem	14/23	995	03:59:44.808	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg2
+ecosystem	14/24	995	03:59:44.808	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg2
+ecosystem	14/26	995	03:59:44.808	(False, True, True, 5)	(False, False, False, 5)	time (deadline passed)	seg2
+ecosystem	14/23	996	03:59:45.825	(False, False, False, 5)	(True, False, True, 5)	event	seg2

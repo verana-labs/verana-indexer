@@ -181,8 +181,9 @@ export function checkItem(item: any, recs: Recording[]): void {
   }
   if (item.origin === 'PROPOSAL') {
     if (item.proposal_id === null) fail('PROPOSAL without proposal_id', item)
-    const msg = found[0].event.attrs.msg
-    if (msg !== undefined && !sameJson(item.message, JSON.parse(msg)))
+    // events of one proposal message may share every attribute but `msg`: one of them is the item's
+    const msgs = found.map((c) => c.event.attrs.msg)
+    if (msgs.every((m) => m !== undefined) && !msgs.some((m) => sameJson(item.message, JSON.parse(m as string))))
       fail('PROPOSAL message is not the msg attribute', item)
   }
   if (item.origin === 'TX' && item.proposal_id !== null) fail('TX with proposal_id', item)

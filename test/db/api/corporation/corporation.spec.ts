@@ -8,10 +8,10 @@ import { putMember } from '../../../../src/modules/group/members'
 import { VERIFIABLE_SERVICE } from '../../../../src/modules/vs/entities'
 import { closeVidRow, openVidRow } from '../../../../src/modules/vs/vid_history'
 import { loadM1Registry } from '../../../helper/m1_registry'
-import { expectRegistryShape } from '../../../helper/registry_shape'
+import { expectRegistryShape, type ShapeOptions } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
 
-const M2 = { milestone: 'M3a', closed: true } as const
+const M2: ShapeOptions = { milestone: 'M3b', closed: true, optional: ['versions'] }
 const addr = (n: number): string => toBech32('verana', new Uint8Array(32).fill(n))
 const COUNCIL = addr(200)
 
@@ -41,7 +41,7 @@ async function timeOf(height: number): Promise<bigint> {
 }
 
 beforeAll(async () => {
-  fx = await openApiFixture({ routes: await loadRoutes(), registry: await loadM1Registry(['group']) })
+  fx = await openApiFixture({ routes: await loadRoutes(), registry: await loadM1Registry(['group', 'gf']) })
   const { db } = fx.t
   for (const row of await db('corporation_v').whereNull('valid_to').select('entry_id', 'policy_address'))
     policy[String(row.entry_id)] = row.policy_address
@@ -143,6 +143,11 @@ describe('CO-QRY-1 get', () => {
       'policy_address',
       'created',
       'language',
+      'active_version',
+      'accepted_ngf_version',
+      'acceptance_deadline',
+      'ngf_pending',
+      'ngf_in_grace',
       'vs_id',
       'vid',
       'modified',
@@ -152,6 +157,7 @@ describe('CO-QRY-1 get', () => {
       'controlled_ecosystem_ids',
       'group',
       'open_proposals',
+      'versions',
     ])
   })
 
@@ -221,17 +227,13 @@ describe('CO-QRY-1 get', () => {
   })
 
   test('A11 Q42 later parameters and unknown ones are 400', async () => {
-    for (const name of [
-      'gf_data=NONE',
-      'preferred_language=en',
-      'trust_data=summary',
-      'trust_sections=identity',
-      'x=1',
-    ]) {
+    for (const name of ['gf_data=SOME', 'trust_data=summary', 'trust_sections=identity', 'x=1']) {
       const reply = await body(`/v5/corporation/get/4?${name}`)
       expect({ name, status: reply.status }).toEqual({ name, status: 400 })
     }
-    expect((await body('/v5/corporation/get/4?gf_data=NONE')).json.detail).toMatch(/not available in this version/)
+    expect((await body('/v5/corporation/get/4?trust_data=summary')).json.detail).toMatch(
+      /not available in this version/
+    )
   })
 })
 
@@ -335,12 +337,11 @@ describe('CO-QRY-2 list', () => {
 
   test('A11 Q19 later parameters, cursor and sort=tu are 400', async () => {
     for (const q of [
-      'gf_data=NONE',
-      'preferred_language=en',
+      'gf_data=SOME',
+      'ngf_pending=maybe',
       'sponsor_corporation_id=1',
       'barred=true',
       'excluded=true',
-      'ngf_pending=true',
       'q=abc',
       'trusted=true',
       'trust_data=summary',

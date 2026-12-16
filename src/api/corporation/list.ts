@@ -1,6 +1,7 @@
 import type { Knex } from 'knex'
 import { councilGroupAt } from '../council/lookup'
 import { applyIdPage, atHeight, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
+import { networkAt } from '../governance-framework/network'
 import { membersOfGroups } from '../group/view'
 import { renderCorporations } from './read'
 
@@ -44,6 +45,13 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
       if (council === null) q.whereRaw('false')
       else q.whereExists(members)
     } else if (council !== null) q.whereNotExists(members)
+  }
+  if (p.ngf_pending !== undefined) {
+    // pending: what was accepted is not the version in force, and with none in force every corporation is pending
+    const inForce = (await networkAt(ctx)).inForce
+    if (inForce === null) {
+      if (p.ngf_pending === false) q.whereRaw('false')
+    } else q.where('v.accepted_ngf_version', p.ngf_pending ? '<>' : '=', inForce.version)
   }
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
   const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')

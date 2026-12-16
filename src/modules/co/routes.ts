@@ -14,6 +14,9 @@ import {
   parseUint64,
   stringParser,
 } from '../../api/framework'
+import { GF_DATA } from '../../api/governance-framework/view'
+
+const language = param('preferred_language', stringParser(64))
 
 const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
@@ -28,26 +31,19 @@ export default [
   defineRoute({
     path: '/v5/corporation/get/{id}',
     response: 'Corporation',
-    later: ['gf_data', 'preferred_language', ...TRUST],
+    later: TRUST,
+    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language],
     handler: getCorporation,
   }),
   defineRoute({
     path: '/v5/corporation/list',
     response: 'ListCorporationsResponse',
     pagination: 'id',
-    later: [
-      'gf_data',
-      'preferred_language',
-      'sponsor_corporation_id',
-      'barred',
-      'excluded',
-      'ngf_pending',
-      'q',
-      'trusted',
-      ...TRUST,
-      'cursor',
-    ],
+    later: ['sponsor_corporation_id', 'barred', 'excluded', 'q', 'trusted', ...TRUST, 'cursor'],
     params: [
+      param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
+      language,
+      param('ngf_pending', parseBoolean),
       param('vs_id', parseUint64),
       param('vid', stringParser(2048)),
       param('include_former', parseBoolean),

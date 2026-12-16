@@ -32,12 +32,7 @@ export const PENDING_EVENTS: Record<string, string[]> = {
   ],
   di: ['di/expire_digest', 'di/expire_digest_skipped', 'di/revoke_digest', 'di/store_digest'],
   ds: ['ds/close_epoch', 'ds/pay_validator'],
-  gf: [
-    'gf/accept_corporation_governance_framework',
-    'gf/accept_governance_framework_version',
-    'gf/add_governance_framework_document',
-    'gf/increase_active_governance_framework_version',
-  ],
+  gf: ['gf/accept_corporation_governance_framework'],
   td: [
     'td/close_epoch',
     'td/mint_trust_units',

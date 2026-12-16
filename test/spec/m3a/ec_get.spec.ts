@@ -14,7 +14,7 @@ import {
   SEG1_LAST,
   shape,
   versionHeights,
-  withoutA3,
+  withoutGf,
 } from './_fixture'
 import { ecosystemJson } from './_model'
 
@@ -43,8 +43,6 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
   })
 
   it.each([
-    'acceptances',
-    'acceptances_current',
     'barred_corporations',
     'accreditations',
     'participations',
@@ -54,7 +52,6 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
     'ecosystem_slash_events',
     'fiat_value',
     'participant_corporations',
-    'versions',
     'resolved_names',
     'trust_data',
   ])('A2 omits %s (a later milestone), it is not null', async (field) => {
@@ -103,9 +100,7 @@ describe('ES-QRY-1 the fields of the recording at the heights where an ecosystem
       }
       const body = expectOk(res)
       expect(body.block_height).toBe(String(h))
-      const inc = INCREASED.includes(id)
-      expect({ h, e: withoutA3(body.ecosystem, inc) }).toEqual({ h, e: withoutA3(ecosystemJson(w, id, h), inc) })
-      if (inc) expect(typeof body.ecosystem.modified).toBe('string')
+      expect({ h, e: withoutGf(body.ecosystem) }).toEqual({ h, e: ecosystemJson(w, id, h) })
     }
   })
 })
@@ -259,12 +254,8 @@ describe('ES-QRY-1 the derived fields', () => {
   })
 })
 
-describe('ES-QRY-1 M3b obligation (ruling A3)', () => {
-  // The gf increase handler lands in M3b. Until then active_version and acceptance_deadline of the ecosystems a gf
-  // increase touched are served as stored: the first segment never sets them, and a restart seeds the exported values,
-  // so only the last block agrees. This test holds the spec value at the height of every increase of the first segment;
-  // it fails now and passes once M3b lands, at which point `it.failing` becomes `it` and `withoutA3`/`m3aItems` go.
-  it.failing('L1990: active_version and acceptance_deadline follow increase_active_governance_framework_version', async () => {
+describe('ES-QRY-1 gf increases', () => {
+  it('L1990: active_version and acceptance_deadline follow increase_active_governance_framework_version', async () => {
     let checked = 0
     for (const id of INCREASED) {
       const inc = fx.w.increases.get(id) as { height: number; version: number; acceptance_deadline: string }[]
@@ -302,8 +293,6 @@ describe('ES-QRY-1 errors and parameters (Q6, Q7, Q38, L813-823)', () => {
   })
 
   it.each([
-    'gf_data=NONE',
-    'preferred_language=en',
     'trust_data=summary',
     'trust_sections=identity',
     'trust_service_types=x',

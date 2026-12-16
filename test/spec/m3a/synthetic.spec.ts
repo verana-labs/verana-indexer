@@ -10,7 +10,19 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import '../m1b/_env'
 import { makeAccount } from '../m1b/_expect'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import { csEqual, dbName, ecoKeys, enc, expectFeed, FakeNode, NO_RESTART, rawBytes, shape, wantOf } from './_fixture'
+import {
+  csEqual,
+  dbName,
+  ecoKeys,
+  enc,
+  expectFeed,
+  FakeNode,
+  NO_RESTART,
+  rawBytes,
+  shape,
+  wantOf,
+  withoutGf,
+} from './_fixture'
 import { type Api, startApi, syncRecording } from './_harness'
 import { digestSri, ECS_DIGESTS, type EcsKind, ecsText, jcsOfText, jsonSchemaId } from './_jcs'
 import { authJson, ecosystemJson, rateJson, schemaJson, World } from './_model'
@@ -200,7 +212,7 @@ describe('an ecosystem archived in the genesis (E28, S8)', () => {
     const e = expectOk(await g('/v5/ecosystem/get/3')).ecosystem
     expect(e.archived).toBe(true)
     expect(e.archived_at).toBeNull()
-    expect(e).toEqual(ecosystemJson(w, '3', LAST))
+    expect(withoutGf(e)).toEqual(ecosystemJson(w, '3', LAST))
   })
 
   it('the list filter archived=true keeps it, archived=false does not', async () => {

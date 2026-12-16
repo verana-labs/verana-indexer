@@ -2,6 +2,7 @@ import { fieldOf } from '../../core/encode'
 import { setPolicy } from '../../core/store/policy_map'
 import type { Fields, SeedCtx, SeedRecord } from '../../core/types'
 import { type Json, list, text, timeOf, unsetTime } from '../_values'
+import { seedTime, versionsAtGenesis } from '../gf/first_genesis'
 import { CORPORATION_TYPE, GOVERNANCE_FRAMEWORK_DOCUMENT_TYPE, GOVERNANCE_FRAMEWORK_VERSION_TYPE } from './entities'
 
 export const listIn = (appState: unknown, module: string, name: string): Json[] =>
@@ -27,45 +28,56 @@ function corporationRecord(c: Json): SeedRecord {
   return { entityType: CORPORATION_TYPE, key: text(c.id), fields }
 }
 
-export const versionRecord = (v: Json): SeedRecord => ({
-  entityType: GOVERNANCE_FRAMEWORK_VERSION_TYPE,
-  key: text(v.id),
-  fields: {
-    id: text(v.id),
-    ecosystem_id: idOrNull(v.ecosystem_id),
-    corporation_id: idOrNull(v.corporation_id),
-    created: timeOf(v.created),
-    version: Number(v.version),
-    active_since: timeOf(v.active_since),
-    acceptance_deadline: timeOf(v.acceptance_deadline),
-  },
-})
-
-export const documentRecord = (d: Json): SeedRecord => ({
-  entityType: GOVERNANCE_FRAMEWORK_DOCUMENT_TYPE,
-  key: text(d.id),
-  fields: {
-    id: text(d.id),
-    gfv_id: text(d.gfv_id),
-    created: timeOf(d.created),
-    language: text(d.language),
-    url: text(d.url),
-    digest_sri: text(d.digest_sri),
-  },
-})
-
-// Versions of corporations only: the network and ecosystem versions belong to later modules
-function versionRecords(appState: unknown): SeedRecord[] {
-  return listIn(appState, 'gf', 'versions')
-    .filter((v) => idOrNull(v.corporation_id) !== null)
-    .map(versionRecord)
+// A version or document created at genesis takes the genesis time for an unset time
+export const versionRecord = (v: Json, genesisTimeNs: bigint, atGenesis: Set<string>): SeedRecord => {
+  const first = atGenesis.has(text(v.id))
+  const created = seedTime(v.created, genesisTimeNs, first)
+  if (created === null) throw new Error(`genesis version ${text(v.id)} has no created time`)
+  return {
+    entityType: GOVERNANCE_FRAMEWORK_VERSION_TYPE,
+    key: text(v.id),
+    fields: {
+      id: text(v.id),
+      ecosystem_id: idOrNull(v.ecosystem_id),
+      corporation_id: idOrNull(v.corporation_id),
+      created,
+      version: Number(v.version),
+      active_since: seedTime(v.active_since, genesisTimeNs, first),
+    },
+  }
 }
 
-function documentRecords(appState: unknown, versions: SeedRecord[]): SeedRecord[] {
+export const documentRecord = (d: Json, genesisTimeNs: bigint, atGenesis: Set<string>): SeedRecord => {
+  const created = seedTime(d.created, genesisTimeNs, atGenesis.has(text(d.gfv_id)))
+  if (created === null) throw new Error(`genesis document ${text(d.id)} has no created time`)
+  return {
+    entityType: GOVERNANCE_FRAMEWORK_DOCUMENT_TYPE,
+    key: text(d.id),
+    fields: {
+      id: text(d.id),
+      gfv_id: text(d.gfv_id),
+      created,
+      language: text(d.language),
+      url: text(d.url),
+      digest_sri: text(d.digest_sri),
+    },
+  }
+}
+
+// Versions of corporations only: the network and ecosystem versions belong to the gf and ec seeders
+function versionRecords(appState: unknown, genesisTimeNs: bigint): SeedRecord[] {
+  const atGenesis = versionsAtGenesis(appState)
+  return listIn(appState, 'gf', 'versions')
+    .filter((v) => idOrNull(v.corporation_id) !== null)
+    .map((v) => versionRecord(v, genesisTimeNs, atGenesis))
+}
+
+function documentRecords(appState: unknown, versions: SeedRecord[], genesisTimeNs: bigint): SeedRecord[] {
+  const atGenesis = versionsAtGenesis(appState)
   const own = new Set(versions.map((v) => v.key))
   return listIn(appState, 'gf', 'documents')
     .filter((d) => own.has(text(d.gfv_id)))
-    .map(documentRecord)
+    .map((d) => documentRecord(d, genesisTimeNs, atGenesis))
 }
 
 // Genesis corporations with their framework versions and documents; each corporation's policy is mapped to its group
@@ -85,6 +97,6 @@ export async function seedCorporations(appState: unknown, ctx: SeedCtx): Promise
       height: ctx.genesis.initialHeight,
     })
   }
-  const versions = versionRecords(appState)
-  return [...corporations, ...versions, ...documentRecords(appState, versions)]
+  const versions = versionRecords(appState, ctx.genesis.genesisTimeNs)
+  return [...corporations, ...versions, ...documentRecords(appState, versions, ctx.genesis.genesisTimeNs)]
 }

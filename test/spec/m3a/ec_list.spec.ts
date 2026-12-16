@@ -2,19 +2,7 @@
 // IDX-ES-QRY-2 List Ecosystems (L2012-2042)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import {
-  close,
-  enc,
-  type Fx,
-  getAt,
-  INCREASED,
-  LAST,
-  notAvailable,
-  openFull,
-  pages,
-  shape,
-  withoutA3,
-} from './_fixture'
+import { close, enc, type Fx, getAt, LAST, notAvailable, openFull, pages, shape, withoutGf } from './_fixture'
 import { ecosystemJson } from './_model'
 import { parseNs } from './_recording'
 
@@ -35,7 +23,6 @@ const model = (h: number): any[] =>
     .ecoIds()
     .filter((id) => fx.w.ecoAt(id, h))
     .map((id) => ecosystemJson(fx.w, id, h))
-const strip = (e: any): any => withoutA3(e, INCREASED.includes(e.id))
 const ids = (rows: any[]): string[] => rows.map((r) => r.id)
 const desc = (rows: any[]): any[] => [...rows].sort((a, b) => Number(b.id) - Number(a.id))
 
@@ -46,7 +33,7 @@ describe('ES-QRY-2 response and defaults (Q11, L2012-2042)', () => {
     expect(body.block_height).toBe(String(LAST))
     expect(ids(body.ecosystems)).toEqual(ids(desc(model(LAST))))
     for (const e of body.ecosystems) shape('Ecosystem', e)
-    expect(body.ecosystems.map(strip)).toEqual(desc(model(LAST)).map(strip))
+    expect(body.ecosystems.map(withoutGf)).toEqual(desc(model(LAST)))
     expect(Object.hasOwn(body, 'next_cursor')).toBe(false)
   })
 
@@ -62,7 +49,7 @@ describe('ES-QRY-2 response and defaults (Q11, L2012-2042)', () => {
     expect(body.block_height).toBe(String(LAST))
   })
 
-  it('Q12: no versions are served (gf_data defaults to NONE and is a later parameter)', async () => {
+  it('Q12: no versions are served (gf_data defaults to NONE)', async () => {
     for (const e of expectOk(await list()).ecosystems) expect(Object.hasOwn(e, 'versions')).toBe(false)
   })
 })
@@ -312,8 +299,6 @@ describe('ES-QRY-2 parameters of later milestones answer 400 (A11, Q10)', () => 
     'trust_data=summary',
     'trust_sections=identity',
     'trust_service_types=x',
-    'gf_data=NONE',
-    'preferred_language=en',
     'min_accreditations=1',
     'max_accreditations=1',
     'min_accreditations_ecosystem=1',
@@ -339,7 +324,7 @@ describe('ES-QRY-2 At-Block-Height (Q1, Q5)', () => {
   it.each(heights)('the list at %i is the model of that height', async (h) => {
     const body = expectOk(await list('', h))
     expect(body.block_height).toBe(String(h))
-    expect(body.ecosystems.map(strip)).toEqual(desc(model(h)).map(strip))
+    expect(body.ecosystems.map(withoutGf)).toEqual(desc(model(h)))
   })
 
   it('an empty list before the first ecosystem (75): 200, not 404', async () => {

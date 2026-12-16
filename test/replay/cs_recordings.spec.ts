@@ -10,8 +10,6 @@ import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb } from '../db/core/harness'
 import { RECORDING_SETS } from '../helper/recordings'
 
-const SETS = RECORDING_SETS
-
 type Exported = Record<string, unknown> & { id: string; root_accreditation_ids: string[] }
 
 const exportOf = (dir: string): { height: number; schemas: Exported[]; vpr: string } => {
@@ -40,7 +38,7 @@ async function csEvents(file: string): Promise<Map<string, number>> {
 }
 
 describe('credential schemas over the recordings', () => {
-  test.each(SETS)(
+  test.each(RECORDING_SETS)(
     'segment 1 ends in the exported state, every event has its item, the restart compare finds the rest equal (%s)',
     async (_name, dir) => {
       const files = ['seg1.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(dir, f))
@@ -114,7 +112,7 @@ describe('credential schemas over the recordings', () => {
         const got = new Map<string, number>()
         for (const i of items) got.set(i.event_type, (got.get(i.event_type) ?? 0) + 1)
         expect([...got].sort()).toEqual([...want].sort())
-        expect(want.get('create_credential_schema')).toBe(schemas.length)
+        expect(want.get('create_credential_schema') ?? 0).toBe(schemas.length)
 
         const second = await replayRecordings({ db: t.db, registry, files: [files[1]], commitBlocks: 500 })
         expect(second.map((r) => [r.status, r.error ?? null])).toEqual([['done', null]])
@@ -137,9 +135,9 @@ describe('credential schemas over the recordings', () => {
 })
 
 describe('credential schema items route through the ecosystem rows', () => {
-  test.each(SETS)(
+  test.each(RECORDING_SETS)(
     'vs_ids and corporation_ids of every schema item are the ecosystem entry and its owner (%s)',
-    async (_name, dir) => {
+    async (name, dir) => {
       const files = ['seg1.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(dir, f))
       const registry = await loadRegistry()
       const t = await openTestDb({}, [...registry.entities.values()].flat())
@@ -154,7 +152,9 @@ describe('credential schema items route through the ecosystem rows', () => {
             .where((q) => q.whereNull('valid_to').orWhere('valid_to', '>', h))
             .first()
         const items = await t.db('activity_items').where({ entity_type: 'CREDENTIAL_SCHEMA' }).orderBy('id')
-        expect(items.length).toBeGreaterThan(0)
+        // the m3b recording has ecosystems and no schema
+        if (name === 'm3b') expect(items).toEqual([])
+        else expect(items.length).toBeGreaterThan(0)
         const seen = new Set<string>()
         for (const item of items) {
           const h = Number(item.height)
@@ -174,7 +174,7 @@ describe('credential schema items route through the ecosystem rows', () => {
           })
           seen.add(String(eco.vs_id))
         }
-        expect(seen.size).toBeGreaterThan(1)
+        if (name !== 'm3b') expect(seen.size).toBeGreaterThan(1)
       } finally {
         await t.close()
       }

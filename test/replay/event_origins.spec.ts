@@ -133,7 +133,7 @@ describe('R22 the origin of every event is one the Event table allows', () => {
 
   test.each(RECORDING_SETS)('both full recordings: no origin outside the table (%s)', async (name, dir) => {
     const r = await recorded([path.join(dir, 'seg1.jsonl.gz'), path.join(dir, 'seg2.jsonl.gz')])
-    expect(r.checked).toBeGreaterThan(name === 'm3a' ? 2500 : 9000)
+    expect(r.checked).toBeGreaterThan(name === 'm3a' ? 2500 : name === 'm3b' ? 4000 : 9000)
     expect([...r.bad]).toEqual([])
   })
 })

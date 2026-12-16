@@ -41,18 +41,12 @@ const listOf = (state: Awaited<ReturnType<typeof genesisState>>, module: string,
   return Array.isArray(value) ? (value as Json[]) : []
 }
 
-// Framework versions of corporations in the genesis (corporation_id 0 is a network or ecosystem version)
-async function ownVersions(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
-  return listOf(state, 'gf', 'versions')
-    .filter((v) => String(v.corporation_id ?? '0') !== '0')
-    .map((v) => String(v.id))
+async function allVersions(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
+  return listOf(state, 'gf', 'versions').map((v) => String(v.id))
 }
 
-async function ownDocuments(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
-  const own = new Set(await ownVersions(state))
-  return listOf(state, 'gf', 'documents')
-    .filter((d) => own.has(String(d.gfv_id)))
-    .map((d) => String(d.id))
+async function allDocuments(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
+  return listOf(state, 'gf', 'documents').map((d) => String(d.id))
 }
 
 async function replay(registry: Registry, files: string[]) {
@@ -157,8 +151,14 @@ describe('real modules over the recordings', () => {
             ...(await seatedAccounts(genesis1)).map((a) => ['VALIDATOR', a, first]),
             ...(genesis1.vs?.verifiable_services ?? []).map((v) => ['VERIFIABLE_SERVICE', v.id, first]),
             ...listOf(genesis1, 'co', 'corporations').map((c) => ['CORPORATION', String(c.id), first]),
-            ...(await ownVersions(genesis1)).map((v) => ['GOVERNANCE_FRAMEWORK_VERSION', v, first]),
-            ...(await ownDocuments(genesis1)).map((d) => ['GOVERNANCE_FRAMEWORK_DOCUMENT', d, first]),
+            ...(await allVersions(genesis1)).map((v) => ['GOVERNANCE_FRAMEWORK_VERSION', v, first]),
+            ...(await allDocuments(genesis1)).map((d) => ['GOVERNANCE_FRAMEWORK_DOCUMENT', d, first]),
+            ...listOf(genesis1, 'gf', 'ecosystem_acceptances').map((a) => [
+              'ECOSYSTEM_ACCEPTANCE',
+              `${a.ecosystem_id}/${a.corporation_id}`,
+              first,
+            ]),
+            ['NETWORK_GOVERNANCE', 'network', first],
             ...listOf(genesis1, 'group', 'groups').map((g) => ['GROUP', String(g.id), first]),
             ...listOf(genesis1, 'xr', 'exchange_rates').map((r) => ['EXCHANGE_RATE', String(r.id), first]),
             ...listOf(genesis1, 'xr', 'exchange_rate_authorizations').map((a) => [

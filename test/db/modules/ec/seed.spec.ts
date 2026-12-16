@@ -6,13 +6,14 @@ import type { GenesisInfo } from '../../../../src/core/types'
 import co from '../../../../src/modules/co'
 import ec from '../../../../src/modules/ec'
 import { vsRowsOf } from '../../../../src/modules/ec/vs_history'
+import gf from '../../../../src/modules/gf'
 import vs from '../../../../src/modules/vs'
 import { blockCtx, openTestDb, type TestDb } from '../../core/harness'
 
 const SEC = BigInt(1_000_000_000)
 const GENESIS_TIME = BigInt(1764597200) * SEC
 const RESTART_TIME = GENESIS_TIME + BigInt(1000) * SEC
-const registry = buildRegistry([vs, co, ec])
+const registry = buildRegistry([vs, co, gf, ec])
 const ns = (text: string): bigint => BigInt(Date.parse(text)) * BigInt(1_000_000)
 
 let t: TestDb
@@ -73,7 +74,7 @@ const params = {
 const state = (ecosystems: unknown[], versions: unknown[] = [], documents: unknown[] = []) => ({
   vs: { params, verifiable_services: [service(1, 1), service(2, 1), service(3, 2)] },
   ec: { ecosystems },
-  gf: { versions, documents },
+  gf: { params: { gf_acceptance_grace_min: '2592000s' }, versions, documents },
 })
 
 async function seed(height: number, timeNs: bigint, appState: unknown, restart: boolean) {

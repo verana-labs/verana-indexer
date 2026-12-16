@@ -217,6 +217,24 @@ describe('council scenario', () => {
       expect(ids(await list(`?pending_voter=${B}`))).toEqual([])
     })
 
+    test('a corporation id above 2^53 is looked up exactly', async () => {
+      const safe = '9007199254740992'
+      await s.t.db('policy_map').insert({
+        policy_address: addr(77),
+        group_id: '900',
+        corporation_id: safe,
+        council: false,
+        created_height: '1',
+        anchored_height: '1',
+      })
+      try {
+        expect(ids(await list('?pending_voter_corporation_id=9007199254740993'))).toEqual([])
+        expect((await api.get('/v5/group/get/9007199254740993')).status).toBe(404)
+      } finally {
+        await s.t.db('policy_map').where('corporation_id', safe).delete()
+      }
+    })
+
     test('G16, G18, G19 derived fields of a submitted proposal', async () => {
       const [ten] = await list('?corporation_id=1', { 'At-Block-Height': '2' })
       expect(ten).toMatchObject({ status: 'PROPOSAL_STATUS_SUBMITTED', executed_height: null, exec_tx_hash: null })

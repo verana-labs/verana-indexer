@@ -36,16 +36,10 @@ describe('Q15 L1822 get by id', () => {
   })
 
   it('L1755-1782 the object holds the fields up to M2 and none of a later milestone (registry)', async () => {
-    for (const id of ['1', '3', '4', '9', '13', '56']) shape(OBJECTS.corp, expectOk(await byId(id)).corporation, 'M3a')
+    for (const id of ['1', '3', '4', '9', '13', '56']) shape(OBJECTS.corp, expectOk(await byId(id)).corporation, 'M3b')
     const c = expectOk(await byId(4)).corporation
     for (const later of [
-      'active_version',
-      'accepted_ngf_version',
-      'acceptance_deadline',
       'sponsor_corporation_id',
-      'versions',
-      'ngf_pending',
-      'ngf_in_grace',
       'sponsorship_active',
       'accreditations',
       'participations',
@@ -186,16 +180,9 @@ describe('Q15 and Q41 errors', () => {
     expectProblem(await byId(1, 'include_deleted=true'), 400)
   })
 
-  it('A11 gf_data, preferred_language and the trust parameters answer 400 naming the parameter', async () => {
+  it('A11 the trust parameters answer 400 naming the parameter', async () => {
     expectOk(await byId(1))
-    for (const q of [
-      'gf_data=NONE',
-      'gf_data=ALL',
-      'preferred_language=en',
-      'trust_data=summary',
-      'trust_sections=services',
-      'trust_service_types=LinkedDomains',
-    ]) {
+    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
       const res = await byId(1, q)
       expectProblem(res, 400)
       expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)

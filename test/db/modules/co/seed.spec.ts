@@ -92,7 +92,11 @@ const state = {
   },
 }
 
-const ctx = (): SeedCtx => ({ trx: t.db, genesis: { initialHeight: 1 }, seeded: () => [] }) as unknown as SeedCtx
+const GENESIS_NS = BigInt(Date.parse('2026-12-15T19:30:20Z')) * 1000000n + 500000000n
+const GENESIS_SECONDS = BigInt(Date.parse('2026-12-15T19:30:20Z')) * 1000000n
+
+const ctx = (): SeedCtx =>
+  ({ trx: t.db, genesis: { initialHeight: 1, genesisTimeNs: GENESIS_NS }, seeded: () => [] }) as unknown as SeedCtx
 
 describe('genesis corporations (C13)', () => {
   test('the corporations as exported: "0" sponsor is null, times in nanoseconds', async () => {
@@ -118,15 +122,15 @@ describe('genesis corporations (C13)', () => {
     })
   })
 
-  test('A15 versions and documents of corporations only; an unset genesis time is null', async () => {
+  test('A3 versions and documents of corporations only; version 1 without times gets the genesis time in whole seconds', async () => {
     const records = await seedCorporations(state, ctx())
     const versions = records.filter((r) => r.entityType === 'GOVERNANCE_FRAMEWORK_VERSION')
     expect(versions.map((r) => r.key)).toEqual(['2', '3'])
     expect(versions[0].fields).toMatchObject({
       corporation_id: '1',
       ecosystem_id: null,
-      created: null,
-      active_since: null,
+      created: GENESIS_SECONDS,
+      active_since: GENESIS_SECONDS,
     })
     expect(versions[1].fields).toMatchObject({
       corporation_id: '2',
@@ -135,6 +139,8 @@ describe('genesis corporations (C13)', () => {
     })
     const documents = records.filter((r) => r.entityType === 'GOVERNANCE_FRAMEWORK_DOCUMENT')
     expect(documents.map((r) => [r.key, r.fields.gfv_id, r.fields.url])).toEqual([['2', '2', 'u2']])
+    expect(documents[0].fields.created).toBe(GENESIS_SECONDS)
+    for (const r of versions) expect(r.fields).not.toHaveProperty('acceptance_deadline')
   })
 
   test('C6 the policy of a corporation is mapped to its genesis group, anchored at the initial height', async () => {
@@ -146,6 +152,22 @@ describe('genesis corporations (C13)', () => {
 
   test('a genesis without co or gf seeds nothing', async () => {
     expect(await seedCorporations({}, ctx())).toEqual([])
+  })
+
+  test('a version after the first keeps the times it carries, none is substituted', async () => {
+    const draft = {
+      id: '9',
+      ecosystem_id: '0',
+      corporation_id: '1',
+      created: '2026-12-15T19:30:20.5Z',
+      version: 2,
+      active_since: null,
+    }
+    const records = await seedCorporations({ ...state, gf: { ...state.gf, versions: [draft], documents: [] } }, ctx())
+    expect(records.find((r) => r.entityType === 'GOVERNANCE_FRAMEWORK_VERSION')?.fields).toMatchObject({
+      created: BigInt(Date.parse('2026-12-15T19:30:20.5Z')) * 1000000n,
+      active_since: null,
+    })
   })
 
   test('a corporation without a created time is refused', async () => {

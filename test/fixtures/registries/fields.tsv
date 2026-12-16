@@ -180,8 +180,8 @@ Ecosystem	vs_id	stored	M3a	pending	1962
 Ecosystem	created	stored	M3a	pending	1963	
 Ecosystem	archived	stored	M3a	pending	1964	
 Ecosystem	language	stored	M3a	pending	1965	
-Ecosystem	active_version	stored	M3a	pending	1966	
-Ecosystem	acceptance_deadline	stored	M3a	pending	1967	
+Ecosystem	active_version	stored	M3b	pending	1966	
+Ecosystem	acceptance_deadline	stored	M3b	pending	1967	
 Ecosystem	vid	derived	M3a	pending	1968	
 Ecosystem	corporation_id	derived	M3a	pending	1969	
 Ecosystem	modified	item	M3a	pending	1970	

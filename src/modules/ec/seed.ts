@@ -1,6 +1,7 @@
 import { type Fields, type SeedCtx, type SeedRecord, type Trx, toRowNumber, type Version } from '../../core/types'
 import { type Json, text, timeOf } from '../_values'
 import { documentRecord, idOrNull, listIn, versionRecord } from '../co/seed'
+import { versionsAtGenesis } from '../gf/first_genesis'
 import { ECOSYSTEM, ECOSYSTEM_TYPE } from './entities'
 import { closeVsRow, ECOSYSTEM_VS_HISTORY, openVsRow } from './vs_history'
 
@@ -45,13 +46,15 @@ export async function seedEcosystems(appState: unknown, ctx: SeedCtx): Promise<S
           )
     for (const e of chunk) ecosystems.push(ecosystemRecord(e, held.get(Number(e.id)) ?? null))
   }
+  const { genesisTimeNs } = ctx.genesis
+  const atGenesis = versionsAtGenesis(appState)
   const versions = listIn(appState, 'gf', 'versions')
     .filter((v) => idOrNull(v.ecosystem_id) !== null)
-    .map(versionRecord)
+    .map((v) => versionRecord(v, genesisTimeNs, atGenesis))
   const own = new Set(versions.map((v) => v.key))
   const documents = listIn(appState, 'gf', 'documents')
     .filter((d) => own.has(text(d.gfv_id)))
-    .map(documentRecord)
+    .map((d) => documentRecord(d, genesisTimeNs, atGenesis))
   return [...ecosystems, ...versions, ...documents]
 }
 

@@ -66,7 +66,7 @@ async function oracle(files: string[]): Promise<{ seen: Seen[]; increased: Set<s
 const nsOf = (text: string): string => String(BigInt(Date.parse(text)) * 1000000n)
 const str = (v: unknown): string => String(v)
 
-describe.each(RECORDING_SETS)('ec over the %s recording', (_name, dir) => {
+describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
   let t: TestDb
   let seen: Seen[]
   let increased: Set<string>
@@ -88,8 +88,12 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (_name, dir) => {
     t.db('activity_items').where({ event_module: 'ec', event_type: type }).orderBy('id')
 
   test('the recording has the three events to check', () => {
-    for (const type of ['create_ecosystem', 'update_ecosystem', 'archive_ecosystem'] as const)
-      expect(of(type).length).toBeGreaterThan(0)
+    // the m3b recording creates ecosystems and updates or archives none
+    const types =
+      name === 'm3b'
+        ? (['create_ecosystem'] as const)
+        : (['create_ecosystem', 'update_ecosystem', 'archive_ecosystem'] as const)
+    for (const type of types) expect(of(type).length).toBeGreaterThan(0)
   })
 
   test('E3 E10 every create_ecosystem gives the ecosystem, its first identifier row, version 1 and its document', async () => {

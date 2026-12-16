@@ -23,7 +23,7 @@ describe('ES-QRY-1 get', () => {
   test('E17 the ecosystem has the registry shape and the stored values', async () => {
     const reply = await fx.get('/v5/ecosystem/get/2')
     expect(reply.status).toBe(200)
-    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M3a', closed: true })
+    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M3b', closed: true })
     const row = await fx.t.db('ecosystem_v').where({ entry_id: '2' }).whereNull('valid_to').first()
     expect(reply.json.ecosystem).toMatchObject({
       id: '2',
@@ -105,11 +105,10 @@ describe('ES-QRY-1 get', () => {
   })
 
   test('A11 a parameter of a later module answers 400', async () => {
-    for (const q of ['gf_data=true', 'preferred_language=en', 'trust_data=true']) {
-      const reply = await fx.get(`/v5/ecosystem/get/2?${q}`)
-      expect(reply.status).toBe(400)
-      expect(reply.text).toContain('is not available in this version')
-    }
+    const reply = await fx.get('/v5/ecosystem/get/2?trust_data=true')
+    expect(reply.status).toBe(400)
+    expect(reply.text).toContain('is not available in this version')
+    expect((await fx.get('/v5/ecosystem/get/2?gf_data=true')).status).toBe(400)
   })
 
   test('active_schemas and archived_schemas count the schemas of the ecosystem', async () => {
@@ -143,7 +142,7 @@ describe('ES-QRY-2 list', () => {
   test('Q1 the page has the registry shape, newest id first', async () => {
     const reply = await fx.get(`${LIST}?limit=1024`)
     expect(reply.status).toBe(200)
-    expectRegistryShape('ListEcosystemsResponse', reply.json, { milestone: 'M3a', closed: true })
+    expectRegistryShape('ListEcosystemsResponse', reply.json, { milestone: 'M3b', closed: true })
     const all = ids(reply).map(Number)
     expect(all.length).toBe(19)
     expect(all).toEqual([...all].sort((a, b) => b - a))

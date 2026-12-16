@@ -77,7 +77,11 @@ export async function policyOfGroup(db: Db, groupId: number, height: number): Pr
 }
 
 // The policy of a corporation
-export async function policyOfCorporation(db: Db, corporationId: number, height: number): Promise<PolicyRow | null> {
+export async function policyOfCorporation(
+  db: Db,
+  corporationId: string | number | bigint,
+  height: number
+): Promise<PolicyRow | null> {
   const row = (await db(POLICY_MAP)
     .where('corporation_id', String(corporationId))
     .where('anchored_height', '<=', String(height))

@@ -15,10 +15,10 @@ import {
   rawBytes,
   versionHeights,
   wantOf,
-  withoutA3,
+  withoutGf,
 } from './_fixture'
 import { type Api, startApi, syncRecording } from './_harness'
-import { authJson, ecosystemJson, hasIncrease, rateJson, schemaJson, World } from './_model'
+import { authJson, ecosystemJson, rateJson, schemaJson, World } from './_model'
 import { loadChain, M3A_SEG1, M3A_SEG2 } from './_recording'
 
 jest.setTimeout(900_000)
@@ -57,12 +57,7 @@ describe('M3a recording', () => {
           expectProblem(res, 404)
           continue
         }
-        const inc = hasIncrease(w, id)
-        expect({ id, h, e: withoutA3(expectOk(res).ecosystem, inc) }).toEqual({
-          id,
-          h,
-          e: withoutA3(ecosystemJson(w, id, h), inc),
-        })
+        expect({ id, h, e: withoutGf(expectOk(res).ecosystem) }).toEqual({ id, h, e: ecosystemJson(w, id, h) })
       }
     }
   })

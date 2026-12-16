@@ -25,11 +25,21 @@ describe('corporation routes', () => {
   })
 
   test('A11 a parameter of a later milestone is named as not available', () => {
-    expect(() => parseRequest(get, query('gf_data=NONE'), null, ['', 'v5', 'corporation', 'get', '1'])).toThrow(
-      /gf_data is not available in this version/
-    )
     expect(() => parseRequest(list, query('trusted=true'), null)).toThrow(/trusted is not available/)
     expect(() => parseRequest(list, query('sort=tu'), null)).toThrow(/sort/)
+  })
+
+  test('the governance framework parameters are parsed', () => {
+    const one = ['', 'v5', 'corporation', 'get', '1']
+    expect(parseRequest(get, query(''), null, one).params.gf_data).toBe('ACTIVE_ONLY')
+    expect(parseRequest(list, query(''), null).params.gf_data).toBe('NONE')
+    expect(parseRequest(get, query('gf_data=ALL&preferred_language=fr'), null, one).params).toMatchObject({
+      gf_data: 'ALL',
+      preferred_language: 'fr',
+    })
+    expect(parseRequest(list, query('ngf_pending=true'), null).params.ngf_pending).toBe(true)
+    expect(() => parseRequest(get, query('gf_data=SOME'), null, one)).toThrow(/gf_data/)
+    expect(() => parseRequest(list, query('ngf_pending=maybe'), null)).toThrow(/ngf_pending/)
   })
 
   test('Q18 policy_address needs 1 to 64 entries, each a verana account', () => {

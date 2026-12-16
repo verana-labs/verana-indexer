@@ -45,8 +45,8 @@ export function heightsOf(module: string | null, type: string): number[] {
 }
 
 // A response object holds the M2 fields and no field of a later milestone (the registry), nothing it does not list
-export function shape(object: string, body: unknown, milestone: Milestone = 'M2'): void {
-  expectRegistryShape(object, body, { milestone, closed: true })
+export function shape(object: string, body: unknown, milestone: Milestone = 'M2', optional: string[] = []): void {
+  expectRegistryShape(object, body, { milestone, closed: true, optional })
 }
 
 // The registry objects of the M2 responses
@@ -73,11 +73,22 @@ const ns = (t: string): bigint => parseNs(t)
 // The fields M3a adds; the M2 model does not hold ecosystems
 export const withoutEcosystems = ({ ecosystem_ids: _e, controlled_ecosystem_ids: _c, ...rest }: any): any => rest
 
+// The governance framework fields of a corporation, which M3b serves
+const GF_FIELDS = [
+  'active_version',
+  'accepted_ngf_version',
+  'acceptance_deadline',
+  'ngf_pending',
+  'ngf_in_grace',
+  'versions',
+]
+export const withoutGf = (o: any): any => Object.fromEntries(Object.entries(o).filter(([k]) => !GF_FIELDS.includes(k)))
+
 // A VerifiableService object against the model. `modified` also counts the items of later milestones (de and ac events
 // on the entry), so for an entry with such events it may only be later than the M2 items give.
 export function expectVs(m: Model, actual: any, id: string, h: number, budget: any = null): void {
   const { modified: want, ...rest } = vsJson(m, id, h)
-  const { modified, ...got } = withoutEcosystems(actual)
+  const { modified, ...got } = withoutGf(withoutEcosystems(actual))
   expect(got).toEqual({ ...rest, budget })
   if (m.laterVs.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)
@@ -85,7 +96,7 @@ export function expectVs(m: Model, actual: any, id: string, h: number, budget: a
 
 export function expectCorp(m: Model, actual: any, id: string, h: number): void {
   const { modified: want, ...rest } = corpJson(m, id, h)
-  const { modified, ...got } = withoutEcosystems(actual)
+  const { modified, ...got } = withoutGf(withoutEcosystems(actual))
   expect(got).toEqual(rest)
   if (m.laterCorps.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)

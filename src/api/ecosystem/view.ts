@@ -5,6 +5,7 @@ import type { Fields, Json } from '../../core/types'
 import { ECOSYSTEM } from '../../modules/ec/entities'
 import { vsRowsOf } from '../../modules/ec/vs_history'
 import { atHeight, type Body, modifiedOf, type RouteCtx } from '../framework'
+import { type GfData, versionsByOwner } from '../governance-framework/view'
 
 type Row = Record<string, unknown>
 
@@ -56,6 +57,22 @@ async function schemaCounts(ctx: RouteCtx, ids: string[]): Promise<Map<string, [
   return out
 }
 
+// Acceptances of each ecosystem by the version they accepted, at the response block
+async function acceptanceCounts(ctx: RouteCtx, ids: string[]): Promise<Map<string, Map<number, number>>> {
+  const rows = (await versions(ctx, 'ecosystem_acceptance_v', 'a')
+    .whereIn('a.ecosystem_id', ids)
+    .groupBy('a.ecosystem_id', 'a.version')
+    .select('a.ecosystem_id', 'a.version')
+    .count('* as n')) as Row[]
+  const out = new Map<string, Map<number, number>>()
+  for (const r of rows) {
+    const byVersion = out.get(String(r.ecosystem_id)) ?? new Map<number, number>()
+    byVersion.set(Number(r.version), Number(r.n))
+    out.set(String(r.ecosystem_id), byVersion)
+  }
+  return out
+}
+
 // Ecosystem objects for stored rows of `ecosystem_v`, derived fields read in a few queries for the whole page
 export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body[]> {
   if (rows.length === 0) return []
@@ -70,6 +87,15 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
   )
   const history = await historyOf(ctx, ids)
   const counts = await schemaCounts(ctx, ids)
+  const accepted = await acceptanceCounts(ctx, ids)
+  const mode: GfData = ctx.params.gf_data ?? 'NONE'
+  const frameworks = await versionsByOwner(
+    ctx,
+    'ecosystem_id',
+    new Map(rows.map((r) => [String(r.entry_id), Number(r.active_version)])),
+    mode,
+    ctx.params.preferred_language
+  )
   const encoded = (fields: Fields, name: string): Json => {
     const field = ECOSYSTEM.fields.find((f) => f.name === name)
     return (field as NonNullable<typeof field>).encode(fields[name])
@@ -78,6 +104,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
     const fields = fieldsOfRow(r)
     const entry = entries.get(String(r.vs_id))
     const [active, archived] = counts.get(String(r.entry_id)) ?? [0, 0]
+    const byVersion = accepted.get(String(r.entry_id)) ?? new Map<number, number>()
     return {
       id: encoded(fields, 'id'),
       vs_id: encoded(fields, 'vs_id'),
@@ -86,6 +113,8 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       language: fields.language as string,
       active_version: fields.active_version as number,
       acceptance_deadline: encoded(fields, 'acceptance_deadline'),
+      acceptances: [...byVersion.values()].reduce((sum, n) => sum + n, 0),
+      acceptances_current: byVersion.get(Number(fields.active_version)) ?? 0,
       vid: entry ? String(entry.vid) : null,
       corporation_id: entry ? encodeInt64(String(entry.corporation_id)) : null,
       modified: modifiedOf(fields),
@@ -94,6 +123,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       ecosystem_vs_history: history.get(String(r.entry_id)) ?? [],
       active_schemas: active,
       archived_schemas: archived,
+      ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),
     }
   })
 }

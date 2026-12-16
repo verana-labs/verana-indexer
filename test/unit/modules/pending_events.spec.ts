@@ -115,7 +115,37 @@ describe('pending events (closed world)', () => {
     expect(m3a).toHaveLength(11)
     for (const key of m3a) expect(pending).not.toContain(key)
     for (const module of ['ec', 'cs', 'xr']) expect(PENDING_EVENTS[module]).toBeUndefined()
-    expect(PENDING_EVENTS.gf).toContain('gf/increase_active_governance_framework_version')
+    expect(PENDING_EVENTS.td).toContain('td/close_epoch')
+  })
+
+  test('the events of M3b are not pending, the later one of gf is', () => {
+    const pending = Object.values(PENDING_EVENTS).flat()
+    const m3b = rows
+      .filter((r) => r.owner === 'M3b' && r.module !== 'sdk' && r.type !== '(none)')
+      .map((r) => `${r.module}/${r.type}`)
+    expect([...new Set(m3b)].sort()).toEqual([
+      'gf/accept_governance_framework_version',
+      'gf/add_governance_framework_document',
+      'gf/increase_active_governance_framework_version',
+    ])
+    for (const key of m3b) expect(pending).not.toContain(key)
+    expect(PENDING_EVENTS.gf).toEqual(['gf/accept_corporation_governance_framework'])
+  })
+
+  test('every M3b event of the table is handled or skipped by its module', async () => {
+    const registry = await loadRegistry()
+    for (const r of rows.filter((x) => x.owner === 'M3b' && x.module !== 'sdk' && x.type !== '(none)')) {
+      const key = `${r.module}/${r.type}`
+      expect({ key, covered: registry.skips.has(key) || registry.handlers.has(key) }).toEqual({ key, covered: true })
+    }
+  })
+
+  test('every M3b event of the table has a handler', async () => {
+    const registry = await loadRegistry()
+    const m3b = rows
+      .filter((r) => r.owner === 'M3b' && r.module !== 'sdk' && r.type !== '(none)')
+      .map((r) => `${r.module}/${r.type}`)
+    for (const key of new Set(m3b)) expect({ key, handled: registry.handlers.has(key) }).toEqual({ key, handled: true })
   })
 
   test('every M3a event of the table is skipped by its module until a unit handles it', async () => {

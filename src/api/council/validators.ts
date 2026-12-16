@@ -36,7 +36,7 @@ export const listValidators = defineRoute({
     atHeight(query, ctx.view, { alias: 'v', current: true })
     if (account !== undefined) query.where('k.key', account)
     if (corporationId !== undefined) {
-      const policy = await policyOfCorporation(ctx.db, Number(corporationId), ctx.height)
+      const policy = await policyOfCorporation(ctx.db, corporationId, ctx.height)
       query.where('k.key', policy === null ? '' : policy.policyAddress)
     }
     if (status !== undefined) query.where('v.status', status)

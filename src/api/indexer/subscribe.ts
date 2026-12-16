@@ -329,24 +329,34 @@ class Hub implements SubscribeHub {
     this.send(client, JSON.stringify({ type: 'error', code: 400, message: shortText(message) }))
   }
 
-  // The new filter starts at the next block the stream has not passed; both happen in one step
+  // The stream starts at the block after the last one processed, read now; the delivery cursor can lag behind it and
+  // its blocks are not sent to a connection that starts later
   private async activate(client: Client, filter: Filter): Promise<void> {
     await Promise.race([this.kick(), sleep(this.opts.config.blockIntervalMs)])
     if (client.closing) return
+    const row = (await this.opts.db('indexer_state').where('id', 1).first('processed_height', 'processed_time_ns')) as
+      | { processed_height: string | number; processed_time_ns: string | number | null }
+      | undefined
+    if (client.closing) return
     const cursor = this.cursor
-    if (cursor === null) {
+    if (cursor === null || !row || row.processed_time_ns === null) {
       this.drop(client, 1013, 'try again later')
       return
     }
-    client.sub = { filter, key: JSON.stringify(filter), block: cursor.height + 1 }
+    // a block the stream passed while the read was running is never sent to this connection
+    const processed: Cursor =
+      toRowNumber(row.processed_height) > cursor.height
+        ? { height: toRowNumber(row.processed_height), timeNs: toNs(row.processed_time_ns) }
+        : cursor
+    client.sub = { filter, key: JSON.stringify(filter), block: processed.height + 1 }
     if (client.subscribeTimer) clearTimeout(client.subscribeTimer)
     client.subscribeTimer = null
     this.send(
       client,
       JSON.stringify({
         type: 'subscribed',
-        block: String(cursor.height + 1),
-        block_time: encodeTimeNs(cursor.timeNs, 'sub'),
+        block: String(processed.height + 1),
+        block_time: encodeTimeNs(processed.timeNs, 'sub'),
       })
     )
   }

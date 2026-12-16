@@ -162,16 +162,9 @@ describe('ES-QRY-3 the genesis items (Q49, E28)', () => {
     expect(act.filter((i: any) => i.origin === 'GENESIS' && i.entity_type === 'ECOSYSTEM')).toEqual([])
   })
 
-  // M3b obligation: the gf rows of ecosystem 2 were created by gf events M3a does not handle, so a restart seeds them as
-  // GENESIS items. This fails once M3b handles those events: then the history holds no GENESIS item and the test goes
-  it('M3b obligation: a restart seeds the gf rows of ecosystem 2 (version 26, documents 33 and 34) as GENESIS items', async () => {
+  it('a restart gives no GENESIS item for the gf rows of ecosystem 2 (version 26, documents 33 and 34): the events built them', async () => {
     const act = (await whole(fx, '/v5/ecosystem/history/2')).activity
-    const seeded = act.filter((i: any) => i.origin === 'GENESIS' && i.entity_type !== 'ECOSYSTEM')
-    expect(seeded.map((i: any) => `${i.height}|${i.entity_type}|${i.entity_key}`).sort()).toEqual([
-      '919|GOVERNANCE_FRAMEWORK_DOCUMENT|33',
-      '919|GOVERNANCE_FRAMEWORK_DOCUMENT|34',
-      '919|GOVERNANCE_FRAMEWORK_VERSION|26',
-    ])
+    expect(act.filter((i: any) => i.origin === 'GENESIS' && i.entity_type !== 'ECOSYSTEM')).toEqual([])
   })
 })
 

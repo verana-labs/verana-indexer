@@ -26,13 +26,20 @@ describe('ecosystem routes', () => {
   })
 
   test('A11 a parameter of a later module is named as not available', () => {
-    expect(() => parseRequest(get, query('gf_data=NONE'), null, path('get', '1'))).toThrow(
-      /gf_data is not available in this version/
-    )
     expect(() => parseRequest(list, query('q=a'), null)).toThrow(/q is not available/)
     expect(() => parseRequest(list, query('min_tu=1'), null)).toThrow(/min_tu is not available/)
     expect(() => parseRequest(list, query('max_ecosystem_slash_events=1'), null)).toThrow(/is not available/)
     expect(() => parseRequest(list, query('sort=tu'), null)).toThrow(/is not available in this version/)
+  })
+
+  test('the governance framework parameters are parsed', () => {
+    expect(parseRequest(get, query(''), null, path('get', '1')).params.gf_data).toBe('ACTIVE_ONLY')
+    expect(parseRequest(list, query(''), null).params.gf_data).toBe('NONE')
+    expect(parseRequest(get, query('gf_data=ALL&preferred_language=fr'), null, path('get', '1')).params).toMatchObject({
+      gf_data: 'ALL',
+      preferred_language: 'fr',
+    })
+    expect(() => parseRequest(get, query('gf_data=SOME'), null, path('get', '1'))).toThrow(/gf_data/)
   })
 
   test('Q9 the schema counters take zero, the filters of the page are parsed', () => {

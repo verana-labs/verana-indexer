@@ -10,10 +10,6 @@ export async function up(knex: Knex): Promise<void> {
   await knex.raw('CREATE INDEX corporation_v_policy_idx ON corporation_v (policy_address)')
   await knex.raw('CREATE INDEX corporation_v_vs_idx ON corporation_v (vs_id)')
   await knex.raw('CREATE INDEX corporation_v_modified_idx ON corporation_v (modified)')
-  await knex.raw(
-    'CREATE INDEX governance_framework_version_v_corporation_idx ON governance_framework_version_v (corporation_id)'
-  )
-  await knex.raw('CREATE INDEX governance_framework_document_v_gfv_idx ON governance_framework_document_v (gfv_id)')
 }
 
 export async function down(knex: Knex): Promise<void> {
