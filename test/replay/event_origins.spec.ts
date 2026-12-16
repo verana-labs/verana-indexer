@@ -8,10 +8,9 @@ import { RecordingSource } from '../../src/core/fetch/recording_source'
 import { genesisMsg } from '../../src/core/genesis/seed'
 import type { DecodedBlock, Origin, ProposalRecord } from '../../src/core/types'
 import { blk, T0, tx, vev } from '../fixtures/core/apply/blocks'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
 
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5')
-const dir = RECORDINGS_DIR
 
 type Table = Map<string, Set<string>>
 
@@ -132,7 +131,7 @@ describe('R22 the origin of every event is one the Event table allows', () => {
     expect([...r.bad]).toEqual([])
   })
 
-  test('both full recordings: no origin outside the table', async () => {
+  test.each(RECORDING_SETS)('both full recordings: no origin outside the table (%s)', async (_name, dir) => {
     const r = await recorded([path.join(dir, 'seg1.jsonl.gz'), path.join(dir, 'seg2.jsonl.gz')])
     expect(r.checked).toBeGreaterThan(9000)
     expect([...r.bad]).toEqual([])

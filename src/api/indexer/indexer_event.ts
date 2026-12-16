@@ -143,7 +143,7 @@ export function renderIndexerEvent(item: ActivityItem, expansion: Expansion): In
     corporation_ids: expansion.corporationIds,
     accounts: item.routing.accounts,
     exchange_id: item.routing.exchangeId,
-    network: item.routing.network,
+    network: expansion.vsIds.length === 0,
   }
 }
 

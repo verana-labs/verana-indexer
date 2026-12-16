@@ -30,8 +30,9 @@
     "test-coverage": "jest --coverage",
     "check-format": "biome check",
     "fix-format": "biome check --write",
-    "check-types": "tsc -p tsconfig.build.json --noEmit",
-    "bench:core": "tsx test/bench/b1_empty_blocks.ts && tsx test/bench/b2_versioned_reads.ts"
+    "check-types": "tsc -p tsconfig.json --noEmit",
+    "bench:core": "tsx test/bench/b1_empty_blocks.ts && tsx test/bench/b2_versioned_reads.ts",
+    "bench:m2": "tsx test/bench/b3_m2_lists.ts"
   },
   "dependencies": {
     "@cosmjs/encoding": "0.32.4",

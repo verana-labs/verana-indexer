@@ -42,8 +42,8 @@ export const COMPOSITE_ENTITY: EntityDef = {
     field('msg_types', 'text[]', encoders.json),
     field('limit', 'numeric', encoders.int64),
   ],
-  route: (_ctx, entry) =>
-    ({ ...route(_ctx, entry), accounts: [entry.key.split('/')[1] ?? ''] }) as ReturnType<RouteHook>,
+  route: (_ctx, entry, source) =>
+    ({ ...route(_ctx, entry, source), accounts: [entry.key.split('/')[1] ?? ''] }) as ReturnType<RouteHook>,
 }
 
 // (c) ended by time: deleted_at is the end time, the sweep sets swept_height later

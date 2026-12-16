@@ -145,7 +145,8 @@ export interface Version {
   fields: Fields
 }
 
-export type RouteHook = (ctx: BlockCtx, entry: Version) => Routing | Promise<Routing>
+// `source` tells where the item comes from: its batch, message and event
+export type RouteHook = (ctx: BlockCtx, entry: Version, source: ItemSource) => Routing | Promise<Routing>
 
 export interface EntityDef {
   // ActivityItem entity_type
@@ -229,7 +230,7 @@ export interface ItemSource {
   event: ChainEvent | null
 }
 
-export type ItemContext = HandlerCtx | ItemSource
+export type ItemContext = HandlerCtx | MsgHookCtx | ItemSource
 
 export interface ItemWriter {
   // call before the store write of the same change: `previous` is read from the current version
@@ -277,6 +278,15 @@ export interface HandlerCtx extends BlockCtx {
 }
 
 export type Handler = (ctx: HandlerCtx) => void | Promise<void>
+
+// A message that emits no event of its own: the hook runs once per executed message batch, after the batch's events
+export interface MsgHookCtx extends BlockCtx {
+  batch: Batch
+  msg: DecodedMsg
+  event: null
+}
+
+export type MsgHook = (ctx: MsgHookCtx) => void | Promise<void>
 
 export type GenesisKind = 'FIRST' | 'EXPORTED'
 
@@ -332,8 +342,13 @@ export interface ModuleDef {
   name: string
   entities: EntityDef[]
   handlers: Record<string, Handler>
+  // message type URL to a hook for a message that emits no event; run in batch order, never for an ante or failed batch
+  msgHooks?: Record<string, MsgHook>
   skips: string[]
   seed?: (appState: unknown, ctx: SeedCtx) => SeedRecord[] | Promise<SeedRecord[]>
+  // writes the side tables the seeded items link (identifier rows), after the seeders ran and before any item is written;
+  // it must leave an unchanged entry alone, since a restart runs it too
+  seedEffects?: (appState: unknown, ctx: SeedCtx) => void | Promise<void>
   seedAfter: string[]
   ticks: TickSource[]
   // restart step 4, after the compare of the new segment's genesis

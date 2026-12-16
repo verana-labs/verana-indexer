@@ -108,7 +108,9 @@ describe('the API builds its chain proxy from the node configuration', () => {
     })
     try {
       const res = await fetch(`http://127.0.0.1:${started.port}/v5/indexer/version`)
-      expect((await res.json()).environment.network.chain_id).toBe('vna-idx5-2')
+      expect(
+        ((await res.json()) as { environment: { network: { chain_id: string } } }).environment.network.chain_id
+      ).toBe('vna-idx5-2')
       await new Promise((resolve) => setTimeout(resolve, 200))
       expect(node.hits.some((h) => h.path === '/td/v1/params' && h.height === String(SECOND_START))).toBe(true)
     } finally {

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { type EntityDef, type Handler, type ModuleDef, splitEventKey } from './types'
+import { type EntityDef, type Handler, type ModuleDef, type MsgHook, splitEventKey } from './types'
 
 export interface ModuleLayout {
   dir: string
@@ -16,6 +16,8 @@ export interface Registry {
   // every def of an entity type; several only when each is a singleton with its own key
   entities: Map<string, EntityDef[]>
   handlers: Map<string, Handler>
+  // message type URL to its hook
+  msgHooks: Map<string, MsgHook>
   skips: Set<string>
   handler(key: string): Handler | undefined
   // the def of an entity type; fails when the type is shared, use defFor
@@ -102,6 +104,8 @@ export function buildRegistry(input: ModuleDef[]): Registry {
   const tables = new Map<string, string>()
   const handlers = new Map<string, Handler>()
   const handlerOwner = new Map<string, string>()
+  const msgHooks = new Map<string, MsgHook>()
+  const hookOwner = new Map<string, string>()
   const skips = new Map<string, string>()
   for (const def of modules) {
     for (const entity of def.entities) {
@@ -126,6 +130,14 @@ export function buildRegistry(input: ModuleDef[]): Registry {
       handlers.set(key, handler)
       handlerOwner.set(key, def.name)
     }
+    for (const [typeUrl, hook] of Object.entries(def.msgHooks ?? {})) {
+      if (!/^\/[A-Za-z0-9_.]+$/.test(typeUrl))
+        throw new Error(`module ${def.name}: msg hook "${typeUrl}" is not a type URL`)
+      const owner = hookOwner.get(typeUrl)
+      if (owner) throw new Error(`msg hook ${typeUrl} registered by ${owner} and ${def.name}`)
+      msgHooks.set(typeUrl, hook)
+      hookOwner.set(typeUrl, def.name)
+    }
     for (const key of def.skips) {
       if (!splitEventKey(key)) throw new Error(`module ${def.name}: skip key "${key}" is not <module>/<type>`)
       skips.set(key, def.name)
@@ -149,6 +161,7 @@ export function buildRegistry(input: ModuleDef[]): Registry {
     seedOrder,
     entities,
     handlers,
+    msgHooks,
     skips: new Set(skips.keys()),
     handler: (key) => handlers.get(key),
     entity: (type) => {

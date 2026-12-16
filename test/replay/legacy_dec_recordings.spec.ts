@@ -4,11 +4,11 @@ import path from 'node:path'
 import { createCodecs } from '../../src/core/decode/codecs'
 import type { DecodedMsg } from '../../src/core/types'
 import { LEGACY_DEC_FIELDS } from '../../src/gen/legacy_dec_fields'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
 import { replay } from './helpers'
+import { readRecordingSet } from './recording_set'
 
 const DEC18 = /^-?[0-9]+\.[0-9]{18}$/
-const dir = RECORDINGS_DIR
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5')
 const fixture = JSON.parse(fs.readFileSync(path.join(fixtures, 'u18', 'messages.json'), 'utf8')) as {
   messages: { height: number; typeUrl: string; value: string }[]
@@ -16,6 +16,14 @@ const fixture = JSON.parse(fs.readFileSync(path.join(fixtures, 'u18', 'messages.
 }
 const rest = fixture
 const codecs = createCodecs()
+
+const LISTED = [
+  '/verana.td.v1.MsgUpdateParams',
+  '/verana.td.v1.MsgSlashTrustDeposit',
+  '/verana.ds.v1.MsgUpdateParams',
+  '/verana.ac.v1.MsgValidateOnboarding',
+  '/verana.ac.v1.MsgSlashParticipationTrustDeposit',
+]
 
 const camel = (k: string) => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 
@@ -43,7 +51,9 @@ async function check(file: string) {
   const { blocks } = await replay(file)
   const seen = new Map<string, number>()
   const params: Record<string, Record<string, unknown>> = {}
+  const types = new Set<string>()
   for (const m of messages(blocks.flatMap((b) => b.txs.flatMap((t) => t.messages)))) {
+    types.add(m.typeUrl)
     const paths = LEGACY_DEC_FIELDS[m.typeUrl.slice(1)]
     if (!paths) continue
     for (const p of paths) {
@@ -55,7 +65,7 @@ async function check(file: string) {
     const mod = m.typeUrl.match(/^\/verana\.(td|ds)\.v1\.MsgUpdateParams$/)?.[1]
     if (mod) params[mod] = (m.value as { params: Record<string, unknown> }).params
   }
-  return { seen, params }
+  return { seen, params, types }
 }
 
 describe('decoded decimals of the recordings (L90-100)', () => {
@@ -91,23 +101,30 @@ describe('decoded decimals of the recordings (L90-100)', () => {
     }
   })
 
-  it('every rendered decimal of both full recordings has 18 fractional digits, td and ds params equal the node export', async () => {
+  it.each(
+    RECORDING_SETS
+  )('every rendered decimal of both full recordings has 18 fractional digits, td and ds params equal the node export (%s)', async (_name, dir) => {
+    const set = await readRecordingSet(dir)
+    const exported = (
+      JSON.parse(fs.readFileSync(set.exportFile, 'utf8')) as {
+        app_state: Record<string, { params: Record<string, unknown> }>
+      }
+    ).app_state
     const found = new Map<string, number>()
-    for (const name of ['seg1.jsonl.gz', 'seg2.jsonl.gz']) {
-      const { seen, params } = await check(path.join(dir, name))
+    const decoded = new Set<string>()
+    for (const file of [set.seg1.file, set.seg2.file]) {
+      const { seen, params, types } = await check(file)
+      for (const t of types) decoded.add(t)
       for (const [k, n] of seen) found.set(k, (found.get(k) ?? 0) + n)
       for (const mod of Object.keys(params)) {
-        for (const [key, want] of Object.entries(rest.rest[mod])) expect(params[mod][camel(key)]).toBe(want)
+        for (const key of Object.keys(rest.rest[mod])) expect(params[mod][camel(key)]).toBe(exported[mod].params[key])
       }
     }
-    for (const t of [
-      '/verana.td.v1.MsgUpdateParams',
-      '/verana.td.v1.MsgSlashTrustDeposit',
-      '/verana.ds.v1.MsgUpdateParams',
-      '/verana.ac.v1.MsgValidateOnboarding',
-      '/verana.ac.v1.MsgSlashParticipationTrustDeposit',
-    ]) {
-      expect(found.get(t) ?? 0).toBeGreaterThan(0)
-    }
+    // a listed type the recording carries (decoded at any depth, or the action of a successful top-level message)
+    // has decimals in what is decoded
+    const acted = [set.seg1, set.seg2].flatMap((x) => [...x.actionHeights.keys()])
+    const present = LISTED.filter((t) => decoded.has(t) || acted.includes(t))
+    expect(present.length).toBeGreaterThan(0)
+    for (const t of present) expect([t, found.get(t) ?? 0]).not.toEqual([t, 0])
   })
 })

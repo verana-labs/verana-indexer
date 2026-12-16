@@ -11,7 +11,8 @@ import { Applier } from '../../../../src/core/apply/applier'
 import { encodeTimeNs } from '../../../../src/core/encode'
 import { RecordingSource } from '../../../../src/core/fetch/recording_source'
 import type { BlockSource, GenesisDoc, RawBlock } from '../../../../src/core/fetch/source'
-import { loadRegistry, type Registry } from '../../../../src/core/registry'
+import type { Registry } from '../../../../src/core/registry'
+import { loadM1Registry } from '../../../helper/m1_registry'
 import { recordingFile } from '../../../helper/recordings'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
@@ -39,7 +40,7 @@ interface Msg {
 
 let registry: Registry
 beforeAll(async () => {
-  registry = await loadRegistry()
+  registry = await loadM1Registry()
 })
 
 // A source that stops at `cap`, so a recording can be played in steps

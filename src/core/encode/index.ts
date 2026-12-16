@@ -4,9 +4,11 @@ import { encodeCoins, encodeDec18, encodeDuration, encodeInt64 } from './numbers
 import { encodeTimeNs, type TimePrecision } from './time'
 
 export { encodeBase64, encodeHashHex } from './bytes'
+export { canonicalJson } from './canonical'
 export { asJson, encodeBool, enumEncoder } from './enum'
 export { eventCoin, eventCoins, feeAllowanceTotal, NATIVE_DENOM, nativeCoin, nullableId } from './event_values'
 export { camel, fieldOf } from './fields'
+export { renderNodeJson } from './node_json'
 export { encodeCoins, encodeDec18, encodeDuration, encodeInt64 } from './numbers'
 export { toProtoJson } from './proto_json'
 export { cleanDeep, cleanRow, cleanText, jsonText } from './sanitize'

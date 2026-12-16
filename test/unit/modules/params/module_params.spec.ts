@@ -52,8 +52,11 @@ const PARAM_NAMES: Record<string, string[]> = {
 }
 
 const seedCtx = {} as SeedCtx
+// only the params seeders: the others read the store
 const seedOf = async (mod: ModuleDef, appState: unknown): Promise<SeedRecord[]> =>
-  (await mod.seed?.(appState, seedCtx)) ?? []
+  mod.entities.some((e) => e.type === 'MODULE_PARAMS')
+    ? ((await mod.seed?.(appState, seedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')
+    : []
 
 async function headerState(file: string): Promise<unknown> {
   const header = await new RecordingSource(`${fixtures}/${file}`).header()
@@ -137,7 +140,7 @@ describe('genesis seeders (L1180 R172, L2862, L3413, L2955)', () => {
     const registry = await loadRegistry()
     const state = await headerState('seg1-cut.jsonl.gz')
     const byKey = new Map<string, SeedRecord>()
-    for (const mod of registry.seedOrder) {
+    for (const mod of registry.seedOrder.filter((m) => MODULES.includes(m.name))) {
       for (const record of await seedOf(mod, state)) byKey.set(record.key, record)
     }
 

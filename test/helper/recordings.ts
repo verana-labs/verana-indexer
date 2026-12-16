@@ -1,6 +1,19 @@
 import path from 'node:path'
 
-// The M0 chain recordings; IDX5_RECORDINGS_DIR points at another folder with the same files
-export const RECORDINGS_DIR =
-  process.env.IDX5_RECORDINGS_DIR ?? path.resolve(__dirname, '..', 'fixtures', 'recordings', 'm0')
+const fixtures = path.resolve(__dirname, '..', 'fixtures', 'recordings')
+const override = process.env.IDX5_RECORDINGS_DIR
+
+// The committed chain recordings; IDX5_RECORDINGS_DIR points at another folder with the same files
+export const M0_DIR = path.join(fixtures, 'm0')
+export const M2_DIR = path.join(fixtures, 'm2')
+export const RECORDINGS_DIR = override ?? M0_DIR
+export const M2_RECORDINGS_DIR = override ?? M2_DIR
 export const recordingFile = (name: string): string => path.join(RECORDINGS_DIR, name)
+
+// Every recording folder the generic replay suites run over
+export const RECORDING_SETS: [string, string][] = override
+  ? [['recordings', override]]
+  : [
+      ['m0', M0_DIR],
+      ['m2', M2_DIR],
+    ]

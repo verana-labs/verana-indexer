@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Knex } from 'knex'
+import { createDeadline } from '../../core/proxy'
 import type { Db, Logger } from '../../core/types'
 import type { CorsSettings } from '../../services/api/cors_settings'
 import type { ApiConfig } from '../config'
@@ -16,14 +17,15 @@ import {
   toApiError,
 } from './errors'
 import { resolveView } from './height'
-import { parseQuery } from './params'
+import { decodeQueryComponent, parseQuery } from './params'
+import type { RouteTable } from './registry'
 import { type ParsedRequest, parseRequest, type Route, type RouteCtx } from './route'
 import { type ApiState, gate, readApiStateGuarded, type StateCache, statusHeaders } from './state'
 
 export interface PipelineDeps {
   db: Db
   clock: () => Date
-  table: Map<string, Route>
+  table: RouteTable
   proxy: unknown
   config: ApiConfig
   log: Logger
@@ -140,6 +142,7 @@ async function execute(
   route: Route,
   req: IncomingMessage,
   queryText: string,
+  segments: string[],
   out: Responder,
   signal: AbortSignal,
   deadlineAt: number
@@ -154,7 +157,7 @@ async function execute(
   let parsed: ParsedRequest
   try {
     if (Buffer.byteLength(queryText) > deps.config.maxQueryBytes) throw badRequest('the query string is too long')
-    parsed = parseRequest(route, parseQuery(queryText), heightHeader?.[0] ?? null)
+    parsed = parseRequest(route, parseQuery(queryText), heightHeader?.[0] ?? null, decodedSegments(route, segments))
   } catch (error) {
     // the cached state may be stale: 503 comes before 400
     const fresh = await readApiStateGuarded(deps.db, retry, beating)
@@ -184,6 +187,7 @@ async function execute(
       proxy: deps.proxy,
       config: deps.config,
       signal,
+      deadline: createDeadline(Math.floor(Math.max(0, deadlineAt - Date.now()) / 2)),
       log: deps.log,
       headers: req.headers,
     }
@@ -196,6 +200,13 @@ async function execute(
     await trx.rollback().catch(() => undefined)
     throw error
   }
+}
+
+// The template segments percent-decoded once; the literal ones are as matched
+function decodedSegments(route: Route, segments: string[]): string[] {
+  const out = [...segments]
+  for (const p of route.pathParams) out[p.index] = decodeQueryComponent(segments[p.index].replace(/\+/g, '%2B'))
+  return out
 }
 
 const splitUrl = (url: string): { path: string; query: string } => {
@@ -223,11 +234,11 @@ async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, pat
   }
   if (path === '/v5' || path.startsWith('/v5/')) out.state = await deps.state.get().catch(() => null)
   if (method !== 'GET') throw methodNotAllowed(deps.config.cors ? 'GET, OPTIONS' : 'GET')
-  const route = deps.table.get(path)
-  if (!route) throw notFound('no such method')
+  const found = deps.table.match(path)
+  if (!found) throw notFound('no such method')
   guardBody(deps, req, out, path)
   const text = await withDeadline(deps, (signal, deadlineAt) =>
-    execute(deps, route, req, queryText, out, signal, deadlineAt)
+    execute(deps, found.route, req, queryText, found.segments, out, signal, deadlineAt)
   )
   out.ok(text)
 }

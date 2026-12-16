@@ -1,4 +1,6 @@
 import { genesisSource } from '../activity/item_writer'
+import { hasModified } from '../activity/write_entity'
+import { canonicalJson } from '../encode/canonical'
 import { cleanText, jsonText } from '../encode/sanitize'
 import type { Registry } from '../registry'
 import { hasKeysTable, persistedFields } from '../store/entity_table'
@@ -50,6 +52,7 @@ export async function collectRecords(env: SeedEnv): Promise<SeedRecord[]> {
       else byType.set(record.entityType, [record])
     }
   }
+  for (const mod of env.registry.seedOrder) await mod.seedEffects?.(env.appState, seedCtx)
   return all
 }
 
@@ -72,6 +75,8 @@ async function writeSeed(env: SeedEnv, def: EntityDef, entryId: number, record: 
   const persisted = new Set(persistedFields(def).map((f) => f.name))
   const stored: Fields = {}
   for (const [name, value] of Object.entries(record.fields)) if (persisted.has(name)) stored[name] = value
+  // the GENESIS item is the latest item of the entity
+  if (hasModified(def)) stored.modified = genesis.genesisTimeNs
   await ctx.store.write(ctx.trx, def, entryId, genesis.initialHeight, stored)
 }
 
@@ -92,21 +97,13 @@ const encodeField = (def: EntityDef, name: string, value: unknown): Json => {
   return field ? field.encode(value) : (value as Json)
 }
 
-// JSON text with object keys sorted: jsonb hands keys back in its own order
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
-// Equal when every field the record names encodes to the same value
+// Equal when every stored field the record names encodes to the same value; derived fields are not state
 export function sameState(def: EntityDef, current: Fields, record: Fields): boolean {
+  const persisted = new Set(persistedFields(def).map((f) => f.name))
   for (const [name, value] of Object.entries(record)) {
-    const a = canonical(encodeField(def, name, value))
-    const b = canonical(encodeField(def, name, current[name]))
+    if (!persisted.has(name)) continue
+    const a = canonicalJson(encodeField(def, name, value))
+    const b = canonicalJson(encodeField(def, name, current[name]))
     if (a !== b) return false
   }
   return true

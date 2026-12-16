@@ -1,8 +1,9 @@
 import path from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from '@jest/globals'
 import { RecordingSource } from '../../../../src/core/fetch/recording_source'
-import { loadRegistry, type Registry } from '../../../../src/core/registry'
+import type { Registry } from '../../../../src/core/registry'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../../fixtures/core/apply/blocks'
+import { loadM1Registry } from '../../../helper/m1_registry'
 import type { TestDb } from '../harness'
 import { items, makeApplier, openStepDb } from './helpers'
 
@@ -21,7 +22,7 @@ let base: AppState
 let t: TestDb
 
 beforeAll(async () => {
-  registry = await loadRegistry()
+  registry = await loadM1Registry()
   const file = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5', 'seg2.jsonl.gz')
   base = ((await new RecordingSource(file).header()).genesis as { app_state: AppState }).app_state
 })
@@ -56,9 +57,11 @@ describe('MODULE_PARAMS across a restart', () => {
     const all = await genesisItems()
     const seeded = all.filter((i) => i.height === '1')
     expect(all).toHaveLength(seeded.length)
-    expect(seeded.map((i) => [i.entity_type, i.entity_key, i.height]).sort()).toEqual(
+    const params = seeded.filter((i) => i.entity_type === 'MODULE_PARAMS')
+    expect(params.map((i) => [i.entity_type, i.entity_key, i.height]).sort()).toEqual(
       ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr'].map((m) => ['MODULE_PARAMS', m, '1'])
     )
+    expect(seeded.filter((i) => i.entity_type !== 'MODULE_PARAMS')).toEqual([])
     const live = await t.db('module_params_vs_v').whereNull('valid_to').first()
     expect(live.vs_registration_deposit).toBe('777')
   })

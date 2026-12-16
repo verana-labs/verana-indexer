@@ -85,6 +85,7 @@ export const noMetrics: MetricWriter = {
   add: () => undefined,
   flush: async () => undefined,
   read: async () => 0n,
+  reset: () => undefined,
 }
 
 export function handlerCtx(o: {
@@ -103,6 +104,7 @@ export function handlerCtx(o: {
     items: o.items,
     metrics: noMetrics,
     log: noLog,
+    scheduleAt: () => undefined,
   }
   return { ...blockCtx, batch: o.batch, event: o.event }
 }

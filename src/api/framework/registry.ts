@@ -56,12 +56,52 @@ export async function loadRoutes(
   return routes
 }
 
-// Path to route; a path defined twice fails the start
-export function buildRouteTable(routes: Route[]): Map<string, Route> {
-  const table = new Map<string, Route>()
-  for (const route of routes) {
-    if (table.has(route.path)) throw new Error(`route ${route.path} is defined twice`)
-    table.set(route.path, route)
+// Route paths to routes. A path with `{name}` segments is a template: the exact paths win over the templates, and two
+// templates that could match one path fail the start
+export class RouteTable extends Map<string, Route> {
+  private readonly templates: Route[] = []
+
+  add(route: Route): void {
+    if (this.has(route.path)) throw new Error(`route ${route.path} is defined twice`)
+    if (route.pathParams.length > 0) {
+      for (const other of this.templates) {
+        if (overlaps(route, other)) throw new Error(`routes ${route.path} and ${other.path} match the same paths`)
+      }
+      this.templates.push(route)
+    }
+    this.set(route.path, route)
   }
+
+  // The route of a request path and its segments (raw, split on `/`)
+  match(path: string): { route: Route; segments: string[] } | null {
+    const segments = path.split('/')
+    const exact = this.get(path)
+    if (exact && exact.pathParams.length === 0) return { route: exact, segments }
+    let best: Route | null = null
+    let bestLiterals = -1
+    for (const route of this.templates) {
+      if (route.segments.length !== segments.length) continue
+      const fits = route.segments.every((part, i) => (isTemplate(part) ? segments[i] !== '' : part === segments[i]))
+      const literals = route.segments.length - route.pathParams.length
+      if (fits && literals > bestLiterals) {
+        best = route
+        bestLiterals = literals
+      }
+    }
+    return best ? { route: best, segments } : null
+  }
+}
+
+const isTemplate = (segment: string): boolean => segment.startsWith('{')
+
+function overlaps(a: Route, b: Route): boolean {
+  if (a.segments.length !== b.segments.length) return false
+  return a.segments.every((part, i) => isTemplate(part) || isTemplate(b.segments[i]) || part === b.segments[i])
+}
+
+// Path to route; a path defined twice fails the start
+export function buildRouteTable(routes: Route[]): RouteTable {
+  const table = new RouteTable()
+  for (const route of routes) table.add(route)
   return table
 }

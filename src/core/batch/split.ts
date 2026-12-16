@@ -10,7 +10,7 @@ import type {
   ProposalRecord,
 } from '../types'
 import { captureProposals } from './capture'
-import { closes, closingOf, eventKeyOf } from './closes'
+import { closes, closingOf, EVENTLESS_MSGS, eventKeyOf } from './closes'
 import { GROUP_EVENT_TYPES, GROUP_MSG_TYPES } from './group_types'
 import { AUTHZ_EXEC, attrOf, policyOf, signerOf } from './msg_fields'
 
@@ -34,6 +34,8 @@ interface Ctx {
 }
 
 interface Slice {
+  // position of the message among the inner messages
+  index: number
   msg: DecodedMsg
   events: ChainEvent[]
   closer: ChainEvent
@@ -137,8 +139,12 @@ function splitMessage(ctx: Ctx, msg: DecodedMsg | null, events: ChainEvent[], fr
     const children = flatten(msg.inner ?? [])
     if (children.length === 0) return [batch(ctx, null, events, frame, msgIndex)]
     const { slices, rest } = walk(children, events)
-    if (slices.length === 0) return [batch(ctx, null, events, frame, msgIndex)]
-    const out = slices.flatMap((s) => splitMessage(ctx, s.msg, s.events, frame, msgIndex))
+    const silent = silentParts(ctx, children, frame, msgIndex)
+    if (slices.length === 0) return [batch(ctx, null, events, frame, msgIndex), ...silent.flatMap((p) => p.batches)]
+    const out = inMessageOrder(
+      slices.map((s) => ({ index: s.index, batches: splitMessage(ctx, s.msg, s.events, frame, msgIndex) })),
+      silent
+    )
     if (rest.length > 0) out.push(batch(ctx, null, rest, frame, msgIndex))
     return out
   }
@@ -152,15 +158,38 @@ function splitMessage(ctx: Ctx, msg: DecodedMsg | null, events: ChainEvent[], fr
   const found = ctx.proposal(proposalId)
   if (!found) throw new Error(`proposal ${proposalId} ran in block ${ctx.height} but its messages are not known`)
 
-  const { slices, rest } = walk(flatten(found.messages), events.slice(prefixLength))
-  if (slices.length === 0) return whole()
+  const children = flatten(found.messages)
+  const { slices, rest } = walk(children, events.slice(prefixLength))
   const child: Frame = { origin: 'PROPOSAL', proposalId, policy: found.policy }
+  const silent = silentParts(ctx, children, child, msgIndex)
+  if (slices.length === 0) return [...whole(), ...silent.flatMap((p) => p.batches)]
   const out: Batch[] = []
   if (prefixLength > 0) out.push(batch(ctx, msg, events.slice(0, prefixLength), frame, msgIndex))
-  for (const s of slices) out.push(...splitMessage(ctx, s.msg, s.events, child, msgIndex))
+  out.push(
+    ...inMessageOrder(
+      slices.map((s) => ({ index: s.index, batches: splitMessage(ctx, s.msg, s.events, child, msgIndex) })),
+      silent
+    )
+  )
   if (rest.length > 0) out.push(batch(ctx, msg, rest, frame, msgIndex))
   return out
 }
+
+interface Part {
+  index: number
+  batches: Batch[]
+}
+
+// Executed inner messages that emit no event get a batch of their own
+function silentParts(ctx: Ctx, children: DecodedMsg[], frame: Frame, msgIndex: number): Part[] {
+  return children.flatMap((m, index) =>
+    EVENTLESS_MSGS.includes(m.typeUrl) ? [{ index, batches: [batch(ctx, m, [], frame, msgIndex)] }] : []
+  )
+}
+
+// The batches of the inner messages, evented and silent, in message order
+const inMessageOrder = (evented: Part[], silent: Part[]): Batch[] =>
+  [...evented, ...silent].sort((a, b) => a.index - b.index).flatMap((p) => p.batches)
 
 const lastOfType = (events: ChainEvent[], type: string): ChainEvent | null => {
   for (let i = events.length - 1; i >= 0; i--) if (events[i].type === type) return events[i]
@@ -210,7 +239,7 @@ function walk(children: DecodedMsg[], events: ChainEvent[]): { slices: Slice[]; 
       noise = noise && CHILD_NOISE.has(ev.type)
       continue
     }
-    slices.push({ msg: children[at], events: [...pending, ev], closer: ev })
+    slices.push({ index: at, msg: children[at], events: [...pending, ev], closer: ev })
     pending = []
     noise = true
     next = at + 1

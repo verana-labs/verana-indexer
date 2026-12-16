@@ -66,17 +66,25 @@ const node = (): Node => ({ required: new Set(), forbidden: new Set(), children:
 
 type Schema = Record<string, unknown>
 
-function toSchema(n: Node, types: Record<string, Schema>, prefix: string, closed: boolean): Schema {
+function toSchema(
+  n: Node,
+  types: Record<string, Schema>,
+  prefix: string,
+  closed: boolean,
+  optional: ReadonlySet<string>
+): Schema {
   const properties: Record<string, Schema | boolean> = {}
   for (const name of n.required) properties[name] = types[prefix + name] ?? {}
   for (const name of n.forbidden) properties[name] = false
   for (const [name, child] of n.children) {
-    properties[name] = toSchema(child, types, `${prefix}${name}.`, closed)
+    const nested = toSchema(child, types, `${prefix}${name}.`, closed, optional)
+    // a field listed on its own and with dotted members is an object, or null when its own row is all there is
+    properties[name] = n.required.has(name) ? { ...nested, type: ['object', 'null'] } : nested
   }
   return {
     type: 'object',
     properties,
-    required: [...n.required, ...n.children.keys()],
+    required: [...new Set([...n.required, ...n.children.keys()])].filter((name) => !optional.has(prefix + name)),
     additionalProperties: !closed,
   }
 }
@@ -89,6 +97,8 @@ export interface ShapeOptions {
   types?: Record<string, Schema>
   // fields the registry does not list are refused
   closed?: boolean
+  // dotted names of fields a response carries only for some requests: checked when present, not required
+  optional?: string[]
 }
 
 // JSON schema of an object of the field registry at a milestone
@@ -124,7 +134,7 @@ export function shapeSchema(objectName: string, options: ShapeOptions): Schema {
     return n.required.size > 0 || n.children.size > 0
   }
   prune(root)
-  return toSchema(root, options.types ?? {}, '', options.closed ?? false)
+  return toSchema(root, options.types ?? {}, '', options.closed ?? false, new Set(options.optional))
 }
 
 const ajv = new Ajv({ strict: false, allErrors: true })

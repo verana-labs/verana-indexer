@@ -19,7 +19,7 @@ beforeAll(async () => {
 describe('params seeders name every stored field (restart compare reads only the named fields)', () => {
   test.each(MODULES)('%s seed record lists every persisted field of its MODULE_PARAMS entity', async (name) => {
     const mod = registry.modules.find((m) => m.name === name)
-    const records = (await mod?.seed?.(appState, {} as SeedCtx)) ?? []
+    const records = ((await mod?.seed?.(appState, {} as SeedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')
     expect(records).toHaveLength(1)
     const def = registry.defFor('MODULE_PARAMS', name) as EntityDef
     expect(Object.keys(records[0].fields).sort()).toEqual(

@@ -1,19 +1,59 @@
-import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
 import type { Knex } from 'knex'
 import { VPR_MODULES } from '../../src/core/apply/event_key'
 import { loadRegistry, type Registry } from '../../src/core/registry'
+import { canonicalAccount } from '../../src/modules/poa/keys'
 import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb, type TestDb } from '../db/core/harness'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
 import { normalise, type Params, paramsAt, readRecording } from './recorded_params'
-
-const dir = RECORDINGS_DIR
+import { genesisState, readRecordingSet } from './recording_set'
 
 const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
 const WALL_CLOCK = ['processed_at_ns', 'heartbeat_at_ns', 'stopped_at', 'last_error']
-// genesis, around and at each update (37, 677, 690, 703, 884), last of segment 1, first and last of segment 2
-const HEIGHTS = [1, 36, 37, 676, 677, 689, 690, 702, 703, 883, 884, 918, 919, 961]
+
+// genesis, around and at each update of the recordings, last of segment 1, first and last of segment 2
+function heightsOf(
+  recordings: Awaited<ReturnType<typeof readRecording>>[],
+  first: number,
+  last: number,
+  restart: number
+) {
+  const out = new Set<number>([first, last, restart - 1, restart])
+  for (const u of recordings.flatMap((r) => r.updates)) for (const h of [u.height - 1, u.height]) out.add(h)
+  return [...out].filter((h) => h >= first && h <= last).sort((a, b) => a - b)
+}
+
+// Accounts of the genesis validators with tokens and no hold: the seats the genesis opens
+async function seatedAccounts(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
+  const poa = state.poa as { holds?: { validator_address: string }[] } | undefined
+  const held = new Set((poa?.holds ?? []).map((h) => canonicalAccount(h.validator_address)))
+  const staking = state.staking as { validators?: { operator_address: string; tokens: string }[] }
+  return (staking.validators ?? [])
+    .filter((v) => BigInt(v.tokens) > BigInt(0))
+    .map((v) => canonicalAccount(v.operator_address) as string)
+    .filter((a) => !held.has(a))
+}
+
+type Json = Record<string, unknown>
+const listOf = (state: Awaited<ReturnType<typeof genesisState>>, module: string, name: string): Json[] => {
+  const value = (state[module] as Json | undefined)?.[name]
+  return Array.isArray(value) ? (value as Json[]) : []
+}
+
+// Framework versions of corporations in the genesis (corporation_id 0 is a network or ecosystem version)
+async function ownVersions(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
+  return listOf(state, 'gf', 'versions')
+    .filter((v) => String(v.corporation_id ?? '0') !== '0')
+    .map((v) => String(v.id))
+}
+
+async function ownDocuments(state: Awaited<ReturnType<typeof genesisState>>): Promise<string[]> {
+  const own = new Set(await ownVersions(state))
+  return listOf(state, 'gf', 'documents')
+    .filter((d) => own.has(String(d.gfv_id)))
+    .map((d) => String(d.id))
+}
 
 async function replay(registry: Registry, files: string[]) {
   const t = await openTestDb({}, [...registry.entities.values()].flat())
@@ -56,72 +96,99 @@ async function snapshot(t: TestDb): Promise<Record<string, string[]>> {
 }
 
 describe('real modules over the recordings', () => {
-  test('segment 1 then segment 2: closed world, params, restart compare, determinism', async () => {
-    const files = ['seg1.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(dir, f))
-    const registry = await loadRegistry()
-    const a = await replay(registry, files)
-    const b = await replay(registry, files)
-    try {
-      for (const r of [a, b])
-        expect(r.results.map((x) => [x.status, x.blocks, x.error])).toEqual([
-          ['done', 918, null],
-          ['done', 43, null],
+  test.each(RECORDING_SETS)(
+    'segment 1 then segment 2: closed world, params, restart compare, determinism (%s)',
+    async (_name, dir) => {
+      const set = await readRecordingSet(dir)
+      const files = [set.seg1.file, set.seg2.file]
+      const [one, two] = [set.seg1, set.seg2]
+      const genesis1 = await genesisState(one.file)
+      const registry = await loadRegistry()
+      const a = await replay(registry, files)
+      const b = await replay(registry, files)
+      try {
+        for (const r of [a, b])
+          expect(r.results.map((x) => [x.status, x.blocks, x.error])).toEqual([
+            ['done', one.blocks, null],
+            ['done', two.blocks, null],
+          ])
+
+        expect(await a.t.db('segments').orderBy('seq')).toMatchObject([
+          {
+            seq: 1,
+            chain_id: one.chainId,
+            kind: 'FIRST',
+            initial_height: String(one.initialHeight),
+            last_height: String(one.last),
+            vpr_id: one.chainId,
+          },
+          {
+            seq: 2,
+            chain_id: two.chainId,
+            kind: 'EXPORTED',
+            initial_height: String(two.initialHeight),
+            last_height: null,
+            vpr_id: one.chainId,
+          },
         ])
+        expect(await a.t.db('indexer_state').first()).toMatchObject({
+          history_complete: true,
+          vpr_id: one.chainId,
+          processed_height: String(two.last),
+          chain_applied_height: String(two.last),
+          last_error: null,
+        })
 
-      expect(await a.t.db('segments').orderBy('seq')).toMatchObject([
-        {
-          seq: 1,
-          chain_id: 'vna-idx5-1',
-          kind: 'FIRST',
-          initial_height: '1',
-          last_height: '918',
-          vpr_id: 'vna-idx5-1',
-        },
-        {
-          seq: 2,
-          chain_id: 'vna-idx5-2',
-          kind: 'EXPORTED',
-          initial_height: '919',
-          last_height: null,
-          vpr_id: 'vna-idx5-1',
-        },
-      ])
-      expect(await a.t.db('indexer_state').first()).toMatchObject({
-        history_complete: true,
-        vpr_id: 'vna-idx5-1',
-        processed_height: '961',
-        chain_applied_height: '961',
-        last_error: null,
-      })
+        // the export equals the segment 1 state: the compare finds nothing to write at the restart, but for the
+        // corporations whose fields of other modules are not indexed yet
+        const first = String(one.initialHeight)
+        const genesis = await a.t
+          .db('activity_items')
+          .where('origin', 'GENESIS')
+          .select('entity_type', 'entity_key', 'height')
+        expect(
+          genesis
+            .filter((i) => i.height === first)
+            .map((i) => [i.entity_type, i.entity_key, i.height])
+            .sort()
+        ).toEqual(
+          [
+            ...MODULES.map((m) => ['MODULE_PARAMS', m, first]),
+            ...(await seatedAccounts(genesis1)).map((a) => ['VALIDATOR', a, first]),
+            ...(genesis1.vs?.verifiable_services ?? []).map((v) => ['VERIFIABLE_SERVICE', v.id, first]),
+            ...listOf(genesis1, 'co', 'corporations').map((c) => ['CORPORATION', String(c.id), first]),
+            ...(await ownVersions(genesis1)).map((v) => ['GOVERNANCE_FRAMEWORK_VERSION', v, first]),
+            ...(await ownDocuments(genesis1)).map((d) => ['GOVERNANCE_FRAMEWORK_DOCUMENT', d, first]),
+            ...listOf(genesis1, 'group', 'groups').map((g) => ['GROUP', String(g.id), first]),
+          ].sort()
+        )
+        const restart = String(two.initialHeight)
+        const CO_ENTITIES = ['CORPORATION', 'GOVERNANCE_FRAMEWORK_VERSION', 'GOVERNANCE_FRAMEWORK_DOCUMENT']
+        for (const i of genesis.filter((g) => g.height !== first)) {
+          expect([CO_ENTITIES.includes(i.entity_type), i.height]).toEqual([true, restart])
+        }
 
-      // the export of 918 equals the segment 1 state: the compare finds nothing to write at 919
-      const genesis = await a.t
-        .db('activity_items')
-        .where('origin', 'GENESIS')
-        .select('entity_type', 'entity_key', 'height')
-      expect(genesis.map((i) => [i.entity_type, i.entity_key, i.height]).sort()).toEqual(
-        MODULES.map((m) => ['MODULE_PARAMS', m, '1'])
-      )
+        const skips = await a.t.db('event_skips')
+        expect(skips.filter((s) => s.kind === 'LISTED').length).toBeGreaterThan(0)
+        for (const s of skips) {
+          const listed = registry.skips.has(`${s.event_module}/${s.event_type}`)
+          expect([s.event_module, s.kind, listed]).toEqual([s.event_module, listed ? 'LISTED' : 'OTHER', listed])
+          if (s.kind === 'OTHER') expect(VPR_MODULES.has(s.event_module)).toBe(false)
+        }
 
-      const skips = await a.t.db('event_skips')
-      expect(skips.filter((s) => s.kind === 'LISTED').length).toBeGreaterThan(0)
-      for (const s of skips) {
-        const listed = registry.skips.has(`${s.event_module}/${s.event_type}`)
-        expect([s.event_module, s.kind, listed]).toEqual([s.event_module, listed ? 'LISTED' : 'OTHER', listed])
-        if (s.kind === 'OTHER') expect(VPR_MODULES.has(s.event_module)).toBe(false)
+        const recordings = await Promise.all(files.map(readRecording))
+        for (const height of heightsOf(recordings, one.first, two.last, two.initialHeight)) {
+          const want = paramsAt(recordings, height)
+          for (const m of MODULES)
+            expect([height, m, await storedParams(a.t.db, registry, m, height)]).toEqual([height, m, want[m]])
+        }
+
+        expect(await snapshot(a.t)).toEqual(await snapshot(b.t))
+      } finally {
+        await a.t.close()
+        await b.t.close()
       }
-
-      const recordings = await Promise.all(files.map(readRecording))
-      for (const height of HEIGHTS) {
-        const want = paramsAt(recordings, height)
-        for (const m of MODULES)
-          expect([height, m, await storedParams(a.t.db, registry, m, height)]).toEqual([height, m, want[m]])
-      }
-
-      expect(await snapshot(a.t)).toEqual(await snapshot(b.t))
-    } finally {
-      await a.t.close()
-      await b.t.close()
-    }
-  }, 600000)
+    },
+    600000
+  )
 })

@@ -4,9 +4,10 @@ import path from 'node:path'
 import { type ApiConfig, apiConfig } from '../../../src/api/config'
 import type { Route } from '../../../src/api/framework/route'
 import { type ApiServer, createApiServer } from '../../../src/api/server'
-import { loadRegistry } from '../../../src/core/registry'
+import type { Registry } from '../../../src/core/registry'
 import { replayRecordings } from '../../../src/scripts/replay'
 import { testRoutes } from '../../helper/api_routes'
+import { loadM1Registry } from '../../helper/m1_registry'
 import { openTestDb, type TestDb } from '../core/harness'
 
 const fixtures = path.join(__dirname, '..', '..', 'fixtures', 'v5')
@@ -41,9 +42,15 @@ export const testConfig = (over: Partial<ApiConfig> = {}): ApiConfig =>
 
 // The real applier over the two recorded segments, then the API over the same database
 export async function openApiFixture(
-  options: { config?: Partial<ApiConfig>; routes?: Route[]; replay?: boolean; files?: string[] } = {}
+  options: {
+    config?: Partial<ApiConfig>
+    routes?: Route[]
+    replay?: boolean
+    files?: string[]
+    registry?: Registry
+  } = {}
 ): Promise<ApiFixture> {
-  const registry = await loadRegistry()
+  const registry = options.registry ?? (await loadM1Registry())
   const t = await openTestDb({}, [...registry.entities.values()].flat())
   if (options.replay !== false) {
     const results = await replayRecordings({

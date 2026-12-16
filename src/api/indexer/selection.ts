@@ -246,6 +246,10 @@ export const routedOfRow = (row: Record<string, unknown>): RoutedItem => ({
   network: row.network as boolean,
 })
 
+// An event is of the network when no entry is linked to it at its block: none of its own, and it does not concern a
+// corporation as a whole (a corporation owns an entry from its creation block)
+const inNetwork = (item: RoutedItem): boolean => item.vsIds.length === 0 && !item.corpAll
+
 const intersects = (a: string[], b: Set<string>): boolean => a.some((v) => b.has(v))
 
 function entryMatches(item: RoutedItem, filter: Filter, res: Resolution): boolean {
@@ -288,7 +292,7 @@ export function matches(item: RoutedItem, filter: Filter, resolution: Resolution
     const wanted = new Set(filter.accounts)
     if (intersects(item.accounts, wanted)) return true
   }
-  return networkOn(filter) && item.network
+  return networkOn(filter) && inNetwork(item)
 }
 
 // SQL
@@ -368,7 +372,9 @@ export function filterCondition(filter: Filter, resolution: Resolution = NO_RESO
   if (filter.accounts?.length) {
     parts.push({ sql: `${T}.accounts && ?::text[]`, bindings: [pgArray(filter.accounts)] })
   }
-  if (networkOn(filter)) parts.push({ sql: `${T}.network`, bindings: [] })
+  if (networkOn(filter)) {
+    parts.push({ sql: `(cardinality(${T}.vs_ids) = 0 AND NOT ${T}.corp_all)`, bindings: [] })
+  }
   return orOf(parts)
 }
 

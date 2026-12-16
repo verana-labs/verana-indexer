@@ -244,15 +244,16 @@ describe('B37 next_change_at is null until a later item is indexed', () => {
     const before = expectOk(await get(papi, '/v5/indexer/changes'))
     expect(before.block_height).toBe('100')
     expect(before.next_change_at).toBeNull()
-    // no item in 101-300: the next change stays unknown
+    // the next item is the first group of a corporation, in block 101
     await syncRecording(DBP, SEG1, { to: 300 })
     await notifyProcessed(DBP)
-    expect(expectOk(await get(papi, '/v5/indexer/changes', at(100))).next_change_at).toBeNull()
-    // the next item is the parameter update of block 677
+    expect(expectOk(await get(papi, '/v5/indexer/changes', at(100))).next_change_at).toBe('101')
+    // the parameter update of block 677 follows block 676
     await syncRecording(DBP, SEG1, { to: 700 })
     await notifyProcessed(DBP)
     const after = expectOk(await get(papi, '/v5/indexer/changes', at(100)))
-    expect(after.next_change_at).toBe('677')
+    expect(after.next_change_at).toBe('101')
+    expect(expectOk(await get(papi, '/v5/indexer/changes', at(676))).next_change_at).toBe('677')
     const there = expectOk(await get(papi, '/v5/indexer/changes', at(677)))
     expect(there.activity.length).toBeGreaterThan(0)
     const latest = expectOk(await get(papi, '/v5/indexer/changes'))
@@ -274,7 +275,8 @@ describe('B37 next_change_at names the epoch closing', () => {
   })
 
   // the first close_epoch after block 100 is at block 118; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): the next change after block 100 is the epoch closing of block 118', async () => {
-    expect(expectOk(await get(eapi, '/v5/indexer/changes', at(100))).next_change_at).toBe('118')
+  it.failing('EPOCH items pending (M5a2): block 118 holds the epoch closing', async () => {
+    const origins = expectOk(await get(eapi, '/v5/indexer/changes', at(118))).activity.map((i: any) => i.origin)
+    expect(origins).toContain('END_BLOCK')
   })
 })

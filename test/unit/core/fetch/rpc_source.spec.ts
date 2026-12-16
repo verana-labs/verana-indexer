@@ -15,7 +15,7 @@ type Handler = (req: Req) => { result?: unknown; error?: { code: number; message
 const blockResult = (h: number) => ({ block: { header: { height: String(h) } } })
 const resultsResult = (h: number) => ({ height: String(h), txs_results: null })
 
-function chain(last: number, extra?: Handler): Handler {
+function chain(last: number, extra?: (req: Req) => ReturnType<Handler> | undefined): Handler {
   return (req) => {
     const pre = extra?.(req)
     if (pre) return pre

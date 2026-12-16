@@ -2,8 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
 import { type RecordedBlock, readBlocks, readHeader } from './recording'
+import { readRecordingSet } from './recording_set'
 import { dataHash, eventBucket, replayFile, type StubBlock, toStubBlock, txHash } from './stub_pipeline'
 
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5')
@@ -190,31 +191,42 @@ describe('classification and integrity checks', () => {
   })
 })
 
-const full = RECORDINGS_DIR
-
-describe('full recordings', () => {
+describe.each(RECORDING_SETS)('full recordings (%s)', (_name, full) => {
   test('segment 1 and 2 replay in full', async () => {
-    const one = await replayFile(path.join(full, 'seg1.jsonl.gz'))
-    expect(one).toMatchObject({ blocks: 918, txs: 693, failedTxs: 4, lastHeight: 918 })
-    expect(one.msgTypeUrls['/cosmos.group.v1.MsgExec']).toBe(23)
-    expect(one.msgTypeUrls['/cosmos.authz.v1beta1.MsgExec']).toBe(3)
-    const heights = await execHeights(path.join(full, 'seg1.jsonl.gz'))
-    expect(heights.group).toHaveLength(23)
-    expect(heights.group[0]).toBe(31)
-    expect(heights.authz).toEqual([292, 295, 297])
-    const two = await replayFile(path.join(full, 'seg2.jsonl.gz'))
-    expect(two).toMatchObject({ blocks: 43, txs: 33, firstHeight: 919, lastHeight: 961 })
+    const set = await readRecordingSet(full)
+    const one = await replayFile(set.seg1.file)
+    expect(one).toMatchObject({
+      blocks: set.seg1.blocks,
+      txs: set.seg1.txs,
+      failedTxs: set.seg1.failedTxs,
+      lastHeight: set.seg1.last,
+    })
+    const exec = (action: string) => set.seg1.actionHeights.get(action) ?? []
+    expect(one.msgTypeUrls['/cosmos.group.v1.MsgExec'] ?? 0).toBe(exec('/cosmos.group.v1.MsgExec').length)
+    expect(one.msgTypeUrls['/cosmos.authz.v1beta1.MsgExec'] ?? 0).toBe(exec('/cosmos.authz.v1beta1.MsgExec').length)
+    const heights = await execHeights(set.seg1.file)
+    expect(heights.group).toEqual(exec('/cosmos.group.v1.MsgExec'))
+    expect(heights.authz).toEqual(exec('/cosmos.authz.v1beta1.MsgExec'))
+    const two = await replayFile(set.seg2.file)
+    expect(two).toMatchObject({
+      blocks: set.seg2.blocks,
+      txs: set.seg2.txs,
+      firstHeight: set.seg2.first,
+      lastHeight: set.seg2.last,
+    })
   })
 
   test('segment 2 starts right after segment 1 and its genesis is the export', async () => {
-    const dir = full
-    const one = await replayFile(path.join(dir, 'seg1.jsonl.gz'))
-    const h1 = await readHeader(path.join(dir, 'seg1.jsonl.gz'))
-    const h2 = await readHeader(path.join(dir, 'seg2.jsonl.gz'))
+    const set = await readRecordingSet(full)
+    const one = await replayFile(set.seg1.file)
+    const h1 = await readHeader(set.seg1.file)
+    const h2 = await readHeader(set.seg2.file)
+    const meta = set.exportMeta
     expect(h2.initial_height).toBe(one.lastHeight + 1)
-    expect(h2.initial_height).toBe(restart.initial_height)
-    expect(h1.chain_id).toBe(restart.previous_chain_id)
-    expect(h2.chain_id).toBe(restart.chain_id)
+    expect(h2.initial_height).toBe(Number(meta.requested_height) + 1)
+    expect(h2.initial_height).toBe(meta.initial_height)
+    expect(h1.chain_id).toBe(meta.chain_id)
+    expect(h2.chain_id).not.toBe(meta.chain_id)
 
     type Genesis = {
       chain_id: string
@@ -227,11 +239,11 @@ describe('full recordings', () => {
     type Export = Omit<Genesis, 'validators' | 'consensus_params'> & {
       consensus: { validators: unknown; params: unknown }
     }
-    const exported = JSON.parse(readFileSync(path.join(dir, 'export-918.json'), 'utf8')) as Export
+    const exported = JSON.parse(readFileSync(set.exportFile, 'utf8')) as Export
     const genesis = h2.genesis as unknown as Genesis
     // the node reshapes `consensus` into `validators` and `consensus_params`; chain id and genesis time are the only edits
-    expect(genesis.chain_id).toBe('vna-idx5-2')
-    expect(exported.chain_id).toBe('vna-idx5-1')
+    expect(genesis.chain_id).toBe(h2.chain_id)
+    expect(exported.chain_id).toBe(meta.chain_id)
     expect(genesis.genesis_time).not.toBe(exported.genesis_time)
     expect(Number(genesis.initial_height)).toBe(Number(exported.initial_height))
     expect(genesis.app_state).toEqual(exported.app_state)

@@ -1,6 +1,6 @@
 import { fromBech32 } from '@cosmjs/encoding'
-import { groupActorsOf, signerOf } from '../batch/msg_fields'
-import { toProtoJson } from '../encode/proto_json'
+import { groupActorsOf, msgField, signerOf } from '../batch/msg_fields'
+import { renderNodeJson } from '../encode/node_json'
 import { cleanRow, jsonText } from '../encode/sanitize'
 import { itemFields } from '../store/entity_table'
 import {
@@ -17,6 +17,7 @@ import {
   type ItemSource,
   type ItemWriter,
   type Json,
+  type MsgHookCtx,
   type Origin,
   type Trx,
   toRowNumber,
@@ -30,11 +31,11 @@ const INSERT_CHUNK = 500
 export interface ItemWriterOptions {
   // proto JSON of a decoded message; default converts the decoded value
   messageJson?: (msg: DecodedMsg) => unknown
-  // corporation whose policy address is `signer`, for messages that name no corporation
-  corporationOf?: (db: Db, signer: string) => Promise<string | null>
+  // corporation whose policy address is `address` at `height`: the signer, or the `corporation` a message names
+  corporationOf?: (db: Db, address: string, height: number) => Promise<string | null>
 }
 
-export const handlerSource = (ctx: HandlerCtx): ItemSource => ({
+export const handlerSource = (ctx: HandlerCtx | MsgHookCtx): ItemSource => ({
   ctx,
   origin: ctx.batch.origin,
   height: ctx.block.height,
@@ -62,9 +63,9 @@ export const tickSource = (ctx: BlockCtx, height: number, timeNs: bigint): ItemS
   event: null,
 })
 
-const toSource = (source: ItemContext): ItemSource =>
+export const toSource = (source: ItemContext): ItemSource =>
   'batch' in source && 'event' in source && 'block' in source
-    ? handlerSource(source as HandlerCtx)
+    ? handlerSource(source as HandlerCtx | MsgHookCtx)
     : (source as ItemSource)
 
 function idString(value: unknown): string | null {
@@ -94,8 +95,19 @@ function messageAccounts(signer: string | null, msg: DecodedMsg | null): string[
   return [...(signer === null ? [] : [signer]), ...groupActorsOf(msg)].filter(isAccount)
 }
 
-const corporationOfMessage = (msg: DecodedMsg | null): string | null =>
-  idString((msg?.value as Record<string, unknown> | null | undefined)?.corporation)
+// The `corporation` of a message is a policy address (resolved through the lookup) or an id
+async function namedCorporation(
+  msg: DecodedMsg | null,
+  lookup: (address: string) => Promise<string | null>
+): Promise<{ named: boolean; id: string | null }> {
+  if (!msg) return { named: false, id: null }
+  const raw = (msg.value as Record<string, unknown> | null | undefined)?.corporation
+  const id = idString(raw)
+  if (id !== null) return { named: true, id }
+  const text = msgField(msg, 'corporation')
+  if (text === null || text === '') return { named: false, id: null }
+  return { named: true, id: await lookup(text) }
+}
 
 // A proposal item carries the msg attribute of the node: it is the only record of the message once the proposal is pruned
 function proposalMessage(
@@ -120,7 +132,7 @@ export class ActivityItemWriter implements ItemWriter {
   constructor(private readonly options: ItemWriterOptions = {}) {}
 
   private messageJson(msg: DecodedMsg): unknown {
-    return (this.options.messageJson ?? ((m) => toProtoJson(m.value)))(msg)
+    return (this.options.messageJson ?? ((m) => renderNodeJson(m.typeUrl, m.value)))(msg)
   }
 
   reset(): void {
@@ -138,6 +150,10 @@ export class ActivityItemWriter implements ItemWriter {
     const src = toSource(context)
     const { ctx, batch, event } = src
     const known = itemFields(def)
+    // the item-kind `modified` is the time of this item
+    if (known.get('modified')?.kind === 'item' && changes.modified === undefined) {
+      changes = { ...changes, modified: src.timeNs }
+    }
 
     const encoded: Record<string, Json> = {}
     for (const [name, value] of Object.entries(changes)) {
@@ -163,17 +179,18 @@ export class ActivityItemWriter implements ItemWriter {
       validTo: null,
       fields: { ...(current?.fields ?? {}), ...changes },
     }
-    const routing = await def.route(ctx, entry)
+    const routing = await def.route(ctx, entry, src)
 
     const msg = batch?.msg ?? null
     const ante = batch?.ante ?? false
     const signer = ante ? null : (batch?.signer ?? signerOf(msg))
     let corporationId: string | null = null
     if (!ante && batch && src.origin !== 'END_BLOCK' && src.origin !== 'GENESIS') {
-      corporationId = corporationOfMessage(msg)
-      if (corporationId === null && signer !== null && this.options.corporationOf) {
-        corporationId = await this.options.corporationOf(ctx.trx, signer)
-      }
+      const lookup = async (address: string) =>
+        this.options.corporationOf ? this.options.corporationOf(ctx.trx, address, src.height) : null
+      const named = await namedCorporation(msg, lookup)
+      corporationId = named.id
+      if (!named.named && signer !== null) corporationId = await lookup(signer)
     }
 
     const attributes: Record<string, string> = {}

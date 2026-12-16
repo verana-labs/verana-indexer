@@ -1,8 +1,7 @@
 import path from 'node:path'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
 import { replay, unknownAllowed } from './helpers'
 
-const dir = RECORDINGS_DIR
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5', 'u2')
 
 describe('replay of recordings', () => {
@@ -30,7 +29,7 @@ describe('replay of recordings', () => {
     expect(summary.innerSeen.size).toBeGreaterThan(0)
   })
 
-  it('decodes every block of both recordings', async () => {
+  it.each(RECORDING_SETS)('decodes every block of both recordings (%s)', async (_name, dir) => {
     for (const name of ['seg1.jsonl.gz', 'seg2.jsonl.gz']) {
       const { summary, ms } = await replay(path.join(dir, name))
       process.stdout.write(

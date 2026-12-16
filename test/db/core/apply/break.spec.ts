@@ -294,26 +294,40 @@ describe('kill -9 between phase 1 and phase 2 while the API reads', () => {
       return { status: r.status, json: (await r.json()) as any }
     }
     const tsx = path.join(process.cwd(), 'node_modules', '.bin', 'tsx')
-    const child = spawn(tsx, [path.join(__dirname, 'kill_child.ts'), t.schema], { stdio: ['ignore', 'pipe', 'pipe'] })
+    // own process group: tsx starts the script in a child process, which a kill of the wrapper alone leaves running
+    const child = spawn(tsx, [path.join(__dirname, 'kill_child.ts'), t.schema], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+    })
+    const killGroup = () => {
+      try {
+        process.kill(-(child.pid as number), 'SIGKILL')
+      } catch {
+        // already gone
+      }
+    }
     let out = ''
     child.stdout.on('data', (d) => {
       out += d
     })
     const exited = new Promise<string | null>((resolve) => child.on('exit', (_code, signal) => resolve(signal)))
     let polls = 0
-    const deadline = Date.now() + 40_000
-    while (!out.includes('PHASE2') && Date.now() < deadline) {
-      const [status, events] = await Promise.all([get('/v5/indexer/status'), get('/v5/indexer/events?limit=1024')])
-      polls++
-      if (events.status === 200) {
-        const last = Number(events.json.last_processed_height)
-        expect(events.json.events.filter((e: { height: string }) => Number(e.height) > last)).toEqual([])
-        expect(Number(status.json?.last_processed_height ?? 0)).toBeGreaterThanOrEqual(0)
+    try {
+      const deadline = Date.now() + 40_000
+      while (!out.includes('PHASE2') && Date.now() < deadline) {
+        const [status, events] = await Promise.all([get('/v5/indexer/status'), get('/v5/indexer/events?limit=1024')])
+        polls++
+        if (events.status === 200) {
+          const last = Number(events.json.last_processed_height)
+          expect(events.json.events.filter((e: { height: string }) => Number(e.height) > last)).toEqual([])
+          expect(Number(status.json?.last_processed_height ?? 0)).toBeGreaterThanOrEqual(0)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2))
       }
-      await new Promise((resolve) => setTimeout(resolve, 2))
+      expect(out).toContain('PHASE2 6')
+    } finally {
+      killGroup()
     }
-    expect(out).toContain('PHASE2 6')
-    child.kill('SIGKILL')
     expect(await exited).toBe('SIGKILL')
     expect(polls).toBeGreaterThan(5)
 

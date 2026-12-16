@@ -77,7 +77,7 @@ const VPR_CLOSES: Record<string, Closing> = {
   '/verana.ds.v1.MsgUpdateParams': c('ds/update_module_parameters'),
 
   '/verana.ec.v1.MsgCreateEcosystem': c('ec/create_ecosystem'),
-  '/verana.ec.v1.MsgUpdateEcosystem': c('ec/update_ecosystem', idOf('ecosystem_id')),
+  '/verana.ec.v1.MsgUpdateEcosystem': c('ec/update_ecosystem', idOf('ecosystem_id'), k('vs_id', 'vs_id')),
   '/verana.ec.v1.MsgArchiveEcosystem': c('ec/archive_ecosystem', idOf('ecosystem_id')),
 
   '/verana.gf.v1.MsgAddGovernanceFrameworkDocument': c('gf/add_governance_framework_document'),
@@ -121,6 +121,9 @@ const VPR_CLOSES: Record<string, Closing> = {
 
 // Verana messages that emit no event: the node refuses them whatever the signer
 export const NO_EVENT_MSGS: readonly string[] = ['/verana.co.v1.MsgUpdateParams', '/verana.ec.v1.MsgUpdateParams']
+
+// Messages that emit no event of any module: an inner one leaves no trace in the events of its message
+export const EVENTLESS_MSGS: readonly string[] = ['/cosmos.slashing.v1beta1.MsgUnjail']
 
 const G = (type: string): string => `group/${type}`
 const E = GROUP_EVENT_TYPES

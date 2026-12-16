@@ -51,4 +51,21 @@ describe('stopping the API', () => {
     expect(await proxy.node.nodeLatestHeight()).toBeNull()
     expect(Date.now() - started).toBeLessThan(300)
   })
+
+  test('closing does not wait for a delivery step stuck on the database', async () => {
+    // a database that never answers, as an unreachable one does until its connect timeout
+    const never = new Promise<never>(() => undefined)
+    const db = (() => ({ where: () => ({ first: () => never }) })) as unknown as Db
+    const api = createApiServer({
+      db,
+      routes: [],
+      config: { ...apiConfig({}), blockIntervalMs: 60_000 },
+    })
+    await api.listen(0, '127.0.0.1')
+    api.notifyProcessed(5)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const started = Date.now()
+    await api.close()
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
 })

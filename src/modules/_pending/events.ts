@@ -18,7 +18,7 @@ export const PENDING_EVENTS: Record<string, string[]> = {
     'ac/validate_onboarding',
     'ac/withdraw_onboarding_request',
   ],
-  co: ['co/create_corporation', 'co/set_sponsor', 'co/update_corporation'],
+  co: ['co/set_sponsor'],
   cs: ['cs/archive_credential_schema', 'cs/create_credential_schema', 'cs/update_credential_schema'],
   de: [
     'de/grant_delegate_authorization',
@@ -40,7 +40,6 @@ export const PENDING_EVENTS: Record<string, string[]> = {
     'gf/add_governance_framework_document',
     'gf/increase_active_governance_framework_version',
   ],
-  poa: ['poa/add_validator', 'poa/hold_validator_record', 'poa/release_validator_record', 'poa/remove_validator'],
   td: [
     'td/close_epoch',
     'td/mint_trust_units',
@@ -48,7 +47,6 @@ export const PENDING_EVENTS: Record<string, string[]> = {
     'td/set_corporation_exclusion',
     'td/slash_trust_deposit',
   ],
-  vs: ['vs/register_verifiable_service', 'vs/rotate_verifiable_identifier', 'vs/update_verifiable_service'],
   xr: [
     'xr/create_exchange_rate',
     'xr/grant_exchange_rate_authorization',

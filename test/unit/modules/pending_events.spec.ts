@@ -4,6 +4,7 @@ import { describe, expect, test } from '@jest/globals'
 import { dispatchKey, VPR_MODULES } from '../../../src/core/apply/event_key'
 import { buildRegistry, loadRegistry } from '../../../src/core/registry'
 import { defineModule, type ModuleDef } from '../../../src/core/types'
+import { M2_TODO } from '../../../src/modules/_m2_todo'
 import { PENDING_EVENTS } from '../../../src/modules/_pending/events'
 import { pendingSkips } from '../../../src/modules/_pending/skips'
 import { parseEventsTsv, pendingEvents } from '../../../src/scripts/pending_events'
@@ -74,8 +75,35 @@ describe('pending events (closed world)', () => {
   })
 
   test('events of milestone M1a are not pending and the placeholder row is not an event', () => {
-    expect(PENDING_EVENTS.vs).not.toContain('vs/update_module_parameters')
+    expect(PENDING_EVENTS.vs ?? []).not.toContain('vs/update_module_parameters')
     expect(Object.values(PENDING_EVENTS).flat()).not.toContain('xr/(none)')
+  })
+
+  test('the events of M2 are not pending, the later ones of its modules are', () => {
+    const pending = Object.values(PENDING_EVENTS).flat()
+    const m2 = rows.filter((r) => r.owner === 'M2' && r.module !== 'sdk').map((r) => `${r.module}/${r.type}`)
+    expect(m2.length).toBeGreaterThan(0)
+    for (const key of m2) expect(pending).not.toContain(key)
+    expect(PENDING_EVENTS.co).toEqual(['co/set_sponsor'])
+  })
+
+  test('every M2 event of the table is skipped by its module until a unit handles it', async () => {
+    const registry = await loadRegistry()
+    const skipped = (key: string) => registry.skips.has(key) || registry.handlers.has(key)
+    for (const r of rows.filter((x) => x.owner === 'M2' && x.module !== 'sdk'))
+      expect(skipped(`${r.module}/${r.type}`)).toBe(true)
+    expect(registry.skips.has('poa/hold_validator_record')).toBe(true)
+    expect(registry.skips.has('poa/release_validator_record')).toBe(true)
+  })
+
+  test('the x/group, staking and slashing validator events have a handler or a skip', async () => {
+    const registry = await loadRegistry()
+    for (const key of ['staking/create_validator', 'staking/complete_unbonding', 'slashing/slash'])
+      expect(registry.handler(key) !== undefined || registry.skips.has(key)).toBe(true)
+  })
+
+  test('the M2 todo list is empty', () => {
+    expect(Object.values(M2_TODO).flat()).toEqual([])
   })
 
   test('VPR_MODULES is the module set of events.tsv without sdk', () => {

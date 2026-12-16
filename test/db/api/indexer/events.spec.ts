@@ -237,7 +237,8 @@ describe('B40 filters on data', () => {
 
   test('recorded network items: network=true selects them and the synthetic network event', async () => {
     const r = await get('network=true&limit=1024')
-    expect(ids(r)).toEqual([...RECORDED, id.D])
+    // network is vs_ids empty and not corp_all: D by its route, H (no routing at all) by data; E is a corporation as a whole
+    expect(ids(r)).toEqual([...RECORDED, ...labels('D', 'H')])
     for (const e of r.json.events) expect(e.network).toBe(true)
   })
 
@@ -281,7 +282,7 @@ describe('B40 filters on data', () => {
   test('rule 2 the additions join a branch', async () => {
     expect(ids(await get('vs_ids=3&exchange_ids=ex1&network=true&limit=1024'))).toEqual([
       ...RECORDED,
-      ...labels('C', 'D', 'F'),
+      ...labels('C', 'D', 'F', 'H'),
     ])
     expect(ids(await get(`corporation_id=12&accounts=${ACC.a}`))).toEqual(labels('A', 'F'))
   })
@@ -294,7 +295,7 @@ describe('B40 filters on data', () => {
     expect(ids(await get('accounts='))).toEqual([])
     expect(ids(await get('vs_ids=&corporation_id=10'))).toEqual([])
     expect(ids(await get('vs_ids=1&corporation_ids='))).toEqual([])
-    expect(ids(await get('vs_ids=&network=true&limit=1024'))).toEqual([...RECORDED, id.D])
+    expect(ids(await get('vs_ids=&network=true&limit=1024'))).toEqual([...RECORDED, ...labels('D', 'H')])
     expect(ids(await get('vs_ids=1&exchange_ids=&accounts='))).toEqual(labels('A', 'C', 'I'))
     expect((await get('vs_ids=')).status).toBe(200)
   })
@@ -309,7 +310,7 @@ describe('B40 filters on data', () => {
     expect(ids(await get('vs_ids=1&limit=1024'))).toEqual(labels('A', 'C', 'I'))
     expect(ids(await get('network=true&limit=1024', { 'At-Block-Height': '30' }))).toEqual([
       ...RECORDED.slice(0, 7),
-      id.D,
+      ...labels('D', 'H'),
     ])
   })
 })
@@ -377,7 +378,7 @@ describe('IndexerEvent rendering', () => {
       msg: 'MsgRotateVerifiableIdentifier',
       msg_type_url: '/verana.vs.v1.MsgRotateVerifiableIdentifier',
       msg_type: null,
-      message: { corporation: '10', vs_id: 1 },
+      message: { signer: '', transition: null, vid: '', vs_id: '1' },
       signer: ACC.a,
       corporation_id: '10',
       event: { module: 'vs', type: 'rotate_x' },

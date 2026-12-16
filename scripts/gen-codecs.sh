@@ -2,7 +2,7 @@
 # Generates src/gen from the node's protos (every verana/*/v1/tx.proto, de msg_type.proto and their imports).
 # Usage: scripts/gen-codecs.sh <node-src-dir>
 # The node commit is read from git, or from NODE_COMMIT when the directory is a source copy.
-# Also writes src/gen/legacy_dec_fields.ts (scripts/gen-legacy-dec.mjs; needs the cosmos-sdk and cosmos-group protos in the Go module cache).
+# Also writes src/gen/legacy_dec_fields.ts and src/gen/msg_schema.ts (scripts/gen-legacy-dec.mjs, gen-msg-schema.mjs; need the cosmos-sdk and cosmos-group protos in the Go module cache).
 # Needs buf and network access to buf.build (remote plugin and proto dependencies).
 set -euo pipefail
 
@@ -61,8 +61,10 @@ plugin: buf.build/community/stephenh-ts-proto:$PLUGIN
 options: esModuleInterop=true forceLong=string useOptionals=messages snakeToCamel=true useDate=false useJsonTimestamp=raw
 paths: verana/*/v1/tx.proto and verana/de/v1/msg_type.proto, plus the files they import
 legacy_dec_fields.ts: scripts/gen-legacy-dec.mjs
+msg_schema.ts: scripts/gen-msg-schema.mjs
 generated: $(date -u +%Y-%m-%d)
 command: NODE_COMMIT=$COMMIT scripts/gen-codecs.sh <node-src-dir>
 EOT
 NODE_COMMIT="$COMMIT" node "$HERE/gen-legacy-dec.mjs" "$NODE"
+NODE_COMMIT="$COMMIT" node "$HERE/gen-msg-schema.mjs" "$NODE"
 echo "generated $(find "$OUT" -name '*.ts' | wc -l | tr -d ' ') files into src/gen"

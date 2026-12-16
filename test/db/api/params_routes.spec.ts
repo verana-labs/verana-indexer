@@ -28,7 +28,7 @@ const DEC = { type: 'string', pattern: '^[0-9]+\\.[0-9]{18}$' }
 const DURATION = { type: 'string', pattern: '^[0-9]+s$' }
 const UINT = { type: 'string', pattern: '^(0|[1-9][0-9]*)$' }
 const NUMBER = { type: 'integer' }
-const TYPES: Record<string, Record<string, unknown>> = {
+const TYPES: Record<string, Record<string, Record<string, unknown>>> = {
   VsParams: {
     vs_registration_deposit: UINT,
     ecosystem_creation_deposit: UINT,

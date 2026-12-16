@@ -18,9 +18,9 @@ export function eventCoins(text: string): Coin[] {
 }
 
 // A bare integer in the native denom (deposit, amount, repay_amount, council_payout, ...): a single coin, zero kept
-export function nativeCoin(text: string): Coin {
+export function nativeCoin(text: string, denom: string = NATIVE_DENOM): Coin {
   if (!/^\d+$/.test(text)) throw new RangeError(`not a bare integer: "${text}"`)
-  return { denom: NATIVE_DENOM, amount: encodeInt64(text) }
+  return { denom, amount: encodeInt64(text) }
 }
 
 // `fee_allowance_total`: the literal 0 is an empty list, else a coins string

@@ -147,7 +147,15 @@ describe('ActivityItem fields (L949-967, R109-R118)', () => {
       eventModule: 'vs',
       eventType: 'create_x',
     })
-    expect(item.message).toEqual({ corporation: '4', signer: 'verana1abc', vs_id: '7' })
+    expect(item.message).toEqual({
+      corporation: '4',
+      signer: 'verana1abc',
+      vs_id: '7',
+      schema_id: '0',
+      role: 'UNSPECIFIED',
+      percent: '0.000000000000000000',
+      exclude: false,
+    })
   })
 
   test('a message without a MsgType value has msg_type null', async () => {

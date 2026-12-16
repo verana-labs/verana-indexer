@@ -13,8 +13,9 @@ import { compareAll, seedAll, storeGenesisProposals } from '../genesis/seed'
 import { resolveVprId } from '../genesis/vpr_id'
 import { EntityMetricWriter } from '../metrics/metric_writer'
 import { type Registry, topologicalOrder } from '../registry'
+import { corporationOf } from '../store/policy_map'
 import { VersionStore } from '../store/store'
-import { type BlockCtx, type DecodedBlock, type Logger, type Segment, type Trx } from '../types'
+import { type Batch, type BlockCtx, type DecodedBlock, type Logger, type Segment, type Trx } from '../types'
 import { BlockRows, SkipCounter } from './buffers'
 import { moduleOfEvent, VPR_MODULES, withModule } from './event_key'
 import { ProposalCache } from './proposals'
@@ -144,7 +145,7 @@ export class Applier {
     this.db = opts.db
     this.registry = opts.registry
     this.log = opts.log ?? noLog
-    this.items = new ActivityItemWriter(opts.items)
+    this.items = new ActivityItemWriter({ corporationOf, ...opts.items })
     this.schedule = new TickSchedule(opts.registry.modules.flatMap((m) => m.ticks))
     this.commitBlocks = opts.commitBlocks ?? 500
     this.commitMs = opts.commitMs ?? 2000
@@ -576,8 +577,18 @@ export class Applier {
           run.skips.add(module, raw.type, 'OTHER', height)
         }
       }
+      handled += await this.hook(ctx, batch)
     }
     return handled
+  }
+
+  // The hook of the batch's message, for messages that emit no event
+  private async hook(ctx: BlockCtx, batch: Batch): Promise<number> {
+    if (batch.ante || batch.failed || !batch.msg) return 0
+    const hook = this.registry.msgHooks.get(batch.msg.typeUrl)
+    if (!hook) return 0
+    await hook({ ...ctx, batch, msg: batch.msg, event: null })
+    return 1
   }
 
   // Expiry sources first, then the others; a source runs when the block time reaches its next due time

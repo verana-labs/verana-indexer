@@ -8,10 +8,10 @@ import { defineModule, type SeedRecord } from '../../src/core/types'
 import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb } from '../db/core/harness'
 import { NUMERIC_ENTITY } from '../fixtures/entities'
-import { RECORDINGS_DIR } from '../helper/recordings'
+import { RECORDING_SETS } from '../helper/recordings'
+import { readRecordingSet } from './recording_set'
 
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5')
-const full = RECORDINGS_DIR
 
 interface AppState {
   vs?: { verifiable_services?: { id: string; vid: string }[] }
@@ -67,6 +67,7 @@ async function replayBoth(seg1: string, seg2: string) {
     const [a, b] = [await genesis(seg1), await genesis(seg2)]
     const was = new Map((a.vs?.verifiable_services ?? []).map((v) => [v.id, v.vid]))
     const fresh = (b.vs?.verifiable_services ?? []).filter((v) => was.get(v.id) !== v.vid).length
+    const first = (a.vs?.verifiable_services ?? []).length
     const genesisItems = await t.db('activity_items').where('origin', 'GENESIS').count('* as n').first()
     const blocks = await t.db('blocks').count('* as n').first()
     const skipped = await t.db('event_skips').sum('count as n').first()
@@ -76,6 +77,7 @@ async function replayBoth(seg1: string, seg2: string) {
       segments,
       state,
       fresh,
+      first,
       genesisItems: Number(genesisItems?.n),
       blocks: Number(blocks?.n),
       skipped: Number(skipped?.n),
@@ -102,21 +104,30 @@ describe('applier over the recordings', () => {
     ])
     expect(r.state).toMatchObject({ history_complete: true, vpr_id: 'vna-idx5-1', processed_height: '961' })
     expect(r.blocks).toBe(340 + 43)
-    expect(r.genesisItems).toBe(3 + r.fresh)
+    expect(r.genesisItems).toBe(r.first + r.fresh)
     expect(r.skipped).toBeGreaterThan(0)
   })
 
-  test('segment 1 (918 blocks) then segment 2 (43 blocks): 919 = 918 + 1', async () => {
-    const r = await replayBoth(path.join(full, 'seg1.jsonl.gz'), path.join(full, 'seg2.jsonl.gz'))
+  test.each(
+    RECORDING_SETS
+  )('segment 1 then segment 2: the second starts one block after the first (%s)', async (_name, full) => {
+    const set = await readRecordingSet(full)
+    const r = await replayBoth(set.seg1.file, set.seg2.file)
+    const [one, two] = [set.seg1, set.seg2]
     expect(r.results.map((x) => [x.status, x.blocks])).toEqual([
-      ['done', 918],
-      ['done', 43],
+      ['done', one.blocks],
+      ['done', two.blocks],
     ])
     expect(r.segments).toMatchObject([
-      { seq: 1, initial_height: '1', last_height: '918' },
-      { seq: 2, initial_height: '919', last_height: null },
+      { seq: 1, initial_height: String(one.initialHeight), last_height: String(one.last) },
+      { seq: 2, initial_height: String(two.initialHeight), last_height: null },
     ])
-    expect(r.state).toMatchObject({ history_complete: true, vpr_id: 'vna-idx5-1', processed_height: '961' })
-    expect(r.genesisItems).toBe(3 + r.fresh)
+    expect(two.initialHeight).toBe(one.last + 1)
+    expect(r.state).toMatchObject({
+      history_complete: true,
+      vpr_id: one.chainId,
+      processed_height: String(two.last),
+    })
+    expect(r.genesisItems).toBe(r.first + r.fresh)
   })
 })

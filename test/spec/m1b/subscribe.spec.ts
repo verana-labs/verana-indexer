@@ -361,8 +361,7 @@ describe('W5, W8 replacing subscribe, refused subscribe keeps the previous one, 
     expect(ws.closed).toBeNull()
   })
 
-  // blocks 872-874 hold the epoch closings; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): blocks 872-874 hold events that the empty-list subscription does not get', async () => {
+  it('blocks 872-874 hold events that the empty-list subscription does not get', async () => {
     expect((await blockEvents(f.api, 874)).length).toBeGreaterThan(0)
   })
 

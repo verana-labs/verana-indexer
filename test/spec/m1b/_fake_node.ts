@@ -49,7 +49,7 @@ export class FakeNode {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 
-  private handle(req: IncomingMessage, res: ServerResponse) {
+  protected handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? '').split('?')[0]
     this.paths.push(path)
     const json = (status: number, body: unknown) => {

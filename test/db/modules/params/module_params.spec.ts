@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from '@jest/globals'
 import { genesisSource } from '../../../../src/core/activity/item_writer'
 import { RecordingSource } from '../../../../src/core/fetch/recording_source'
-import { loadRegistry, type Registry } from '../../../../src/core/registry'
+import type { Registry } from '../../../../src/core/registry'
 import { columnOf } from '../../../../src/core/store/entity_table'
 import type { ActivityItem, DecodedMsg, EntityDef, Fields, SeedCtx } from '../../../../src/core/types'
 import { type ParamDef, type ParamType } from '../../../../src/modules/_params/param_values'
@@ -14,7 +14,8 @@ import { GF_PARAMS } from '../../../../src/modules/gf/params'
 import { TD_PARAMS } from '../../../../src/modules/td/params'
 import { VS_PARAMS } from '../../../../src/modules/vs/params'
 import { XR_PARAMS } from '../../../../src/modules/xr/params'
-import { blockCtx, chainEvent, handlerCtx, openTestDb, type TestDb, txBatch } from '../../core/harness'
+import { loadM1Registry } from '../../../helper/m1_registry'
+import { blockCtx, chainEvent, handlerCtx, openEmptyDb, openTestDb, type TestDb, txBatch } from '../../core/harness'
 
 const fixtures = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5')
 const T0 = 1764597200n * 1000000000n
@@ -55,7 +56,7 @@ const header = async (file: string) =>
   ((await new RecordingSource(path.join(fixtures, file)).header()).genesis as { app_state: unknown }).app_state
 
 beforeAll(async () => {
-  registry = await loadRegistry()
+  registry = await loadM1Registry()
   appState1 = await header('seg1-cut.jsonl.gz')
   appState2 = await header('seg2.jsonl.gz')
 })
@@ -74,8 +75,10 @@ afterEach(async () => {
 async function seed(state: unknown): Promise<void> {
   await t.db.transaction(async (trx) => {
     const base = blockCtx(t, trx, 1, T0)
-    for (const mod of registry.seedOrder) {
-      for (const record of (await mod.seed?.(state, {} as SeedCtx)) ?? []) {
+    for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
+      for (const record of ((await mod.seed?.(state, {} as SeedCtx)) ?? []).filter(
+        (r) => r.entityType === 'MODULE_PARAMS'
+      )) {
         const def = registry.defFor(record.entityType, record.key) as EntityDef
         const id = await t.store.newEntry(trx, def, record.key)
         await t.items.emit(genesisSource(base, 1, T0), def, id, record.key, record.fields)
@@ -429,8 +432,10 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
     })
     expect(items[3].previous.foundation_account).toBe('verana190vt0vxc8c8vj24a7mm3fjsenfu8f5yxr5kgma')
 
-    for (const mod of registry.seedOrder) {
-      for (const record of (await mod.seed?.(appState2, {} as SeedCtx)) ?? []) {
+    for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
+      for (const record of ((await mod.seed?.(appState2, {} as SeedCtx)) ?? []).filter(
+        (r) => r.entityType === 'MODULE_PARAMS'
+      )) {
         expect({ module: record.key, fields: await current(record.key) }).toEqual({
           module: record.key,
           fields: record.fields,
@@ -442,7 +447,7 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
 
 describe('migrations create the tables of the defs', () => {
   test.each(Object.keys(PARAMS))('m1a_%s_001_params up and down', async (mod) => {
-    const bare = await openTestDb({}, [])
+    const bare = await openEmptyDb()
     try {
       const migration = await import(path.join(process.cwd(), 'src', 'migrations', `m1a_${mod}_001_params`))
       await migration.up(bare.db)

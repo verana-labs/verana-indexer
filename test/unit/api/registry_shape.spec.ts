@@ -91,4 +91,28 @@ describe('registry shape helper', () => {
     expect(() => shapeSchema('Nope', M1B)).toThrow(/no object/)
     expect(() => shapeSchema('ProblemDetails', { milestone: 'M9' as never })).toThrow(/milestone/)
   })
+
+  test('a field listed with its dotted members is an object with those members, or null', () => {
+    const rows = parseFieldRegistry(
+      'object\tfield\tkind\towner_milestone\tstatus\tspec_line\tnote\n' +
+        ['d', 'd.x', 'd.y'].map((f) => `O\t${f}\tderived\tM1b\tpending\t1\t\n`).join('')
+    )
+    const opts = { ...M1B, registry: rows, closed: true }
+    expectRegistryShape('O', { d: { x: 1, y: 2 } }, opts)
+    expectRegistryShape('O', { d: null }, opts)
+    expect(() => expectRegistryShape('O', {}, opts)).toThrow(/d/)
+    expect(() => expectRegistryShape('O', { d: { x: 1 } }, opts)).toThrow(/y/)
+    expect(() => expectRegistryShape('O', { d: { x: 1, y: 2, z: 3 } }, opts)).toThrow(/additional/)
+  })
+
+  test('an optional field is checked when present and not required', () => {
+    const rows = parseFieldRegistry(
+      'object\tfield\tkind\towner_milestone\tstatus\tspec_line\tnote\nO\ta\tstored\tM1b\tpending\t1\t\nO\tb\tstored\tM1b\tpending\t1\t\n'
+    )
+    const opts = { ...M1B, registry: rows, closed: true, optional: ['b'], types: { b: { type: 'string' } } }
+    expectRegistryShape('O', { a: 1 }, opts)
+    expectRegistryShape('O', { a: 1, b: 'x' }, opts)
+    expect(() => expectRegistryShape('O', { a: 1, b: 2 }, opts)).toThrow(/b/)
+    expect(() => expectRegistryShape('O', { b: 'x' }, opts)).toThrow(/a/)
+  })
 })

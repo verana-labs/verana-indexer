@@ -19,6 +19,8 @@ export interface VidRow {
 export interface OwnerQuery {
   entries?: string[]
   corporations?: string[]
+  // every entry there is
+  all?: boolean
 }
 
 export interface VidQuery {
@@ -47,7 +49,7 @@ export const unregisterRoutingResolver = (name: string): void => {
 export const listRoutingResolvers = (): RoutingResolver[] => [...registry.values()]
 
 export async function ownersOf(db: Db, query: OwnerQuery, resolvers: RoutingResolver[]): Promise<EntryOwner[]> {
-  if (!query.entries?.length && !query.corporations?.length) return []
+  if (!query.all && !query.entries?.length && !query.corporations?.length) return []
   const seen = new Map<string, EntryOwner>()
   for (const resolver of resolvers) {
     for (const row of (await resolver.owners?.(db, query)) ?? []) seen.set(`${row.entry}/${row.corporation}`, row)

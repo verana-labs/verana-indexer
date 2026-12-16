@@ -92,6 +92,7 @@ interface Cursor {
 }
 
 const OPEN = 1
+const RUNNING_WAIT_MS = 1000
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref())
 
@@ -563,6 +564,7 @@ class Hub implements SubscribeHub {
     await Promise.all(waits)
     await new Promise<void>((resolve) => this.wss.close(() => resolve()))
     this.clients.clear()
-    await this.running?.catch(() => undefined)
+    // a delivery step stuck on an unreachable database must not hold the shutdown
+    if (this.running) await Promise.race([this.running.catch(() => undefined), sleep(RUNNING_WAIT_MS)])
   }
 }

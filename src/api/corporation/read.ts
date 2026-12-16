@@ -1,0 +1,114 @@
+import type { Knex } from 'knex'
+import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { councilGroupAt } from '../council/lookup'
+import { atHeight, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
+import { membersOfGroups } from '../group/view'
+
+type Row = Record<string, unknown>
+type Json = Record<string, unknown>
+
+const versions = (ctx: RouteCtx, table: string, alias: string): Knex.QueryBuilder =>
+  atHeight(ctx.db(`${table} as ${alias}`), ctx.view, { alias, current: true })
+
+const countBy = (rows: Row[], key: string): Map<string, number> =>
+  new Map(rows.map((r) => [String(r[key]), Number(r.n)]))
+
+// The Corporation objects of M2 for stored rows of `corporation_v`; derived fields are read in a few queries for
+// the whole page. A field whose source is not indexed is null.
+export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Json[]> {
+  if (rows.length === 0) return []
+  const vsIds = [...new Set(rows.map((r) => String(r.vs_id)))]
+  const ids = rows.map((r) => String(r.entry_id))
+  const policies = rows.map((r) => String(r.policy_address).toLowerCase())
+  const nowNs = await responseTimeNs(ctx)
+
+  const vids = new Map(
+    (
+      (await versions(ctx, 'verifiable_service_v', 's')
+        .whereIn('s.entry_id', vsIds)
+        .select('s.entry_id', 's.vid')) as Row[]
+    ).map((r) => [String(r.entry_id), String(r.vid)])
+  )
+  const groupOf = new Map(
+    (
+      (await ctx
+        .db('policy_map')
+        .whereIn('policy_address', policies)
+        .where('anchored_height', '<=', String(ctx.height))
+        .select('policy_address', 'group_id')) as Row[]
+    ).map((r) => [String(r.policy_address), String(r.group_id)])
+  )
+  const groupIds = [...new Set(groupOf.values())]
+
+  const council = await councilGroupAt(ctx.db, ctx.height)
+  const councilMembers = new Set(
+    council === null
+      ? []
+      : (
+          (await membersOfGroups(ctx)
+            .where('m.group_id', council)
+            .whereIn('m.address', policies)
+            .select('m.address')) as Row[]
+        ).map((r) => String(r.address))
+  )
+  const serviceCount = countBy(
+    (await versions(ctx, 'verifiable_service_v', 's')
+      .whereIn('s.corporation_id', ids)
+      .groupBy('s.corporation_id')
+      .select('s.corporation_id')
+      .count('* as n')) as Row[],
+    'corporation_id'
+  )
+  const groups = new Map(
+    (
+      (await versions(ctx, 'group_state_v', 'g')
+        .whereIn('g.entry_id', groupIds)
+        .select('g.entry_id', 'g.total_weight', 'g.decision_policy')) as Row[]
+    ).map((r) => [String(r.entry_id), r])
+  )
+  const memberCount = countBy(
+    (await membersOfGroups(ctx)
+      .whereIn('m.group_id', groupIds)
+      .groupBy('m.group_id')
+      .select('m.group_id')
+      .count('* as n')) as Row[],
+    'group_id'
+  )
+  const open = countBy(
+    (await versions(ctx, 'group_proposal_v', 'p')
+      .whereIn('p.group_policy_address', policies)
+      .where('p.status', 'PROPOSAL_STATUS_SUBMITTED')
+      .where('p.voting_period_end', '>', nowNs.toString())
+      .groupBy('p.group_policy_address')
+      .select('p.group_policy_address')
+      .count('* as n')) as Row[],
+    'group_policy_address'
+  )
+
+  return rows.map((r) => {
+    const policy = String(r.policy_address).toLowerCase()
+    const group = groupOf.get(policy) ?? null
+    const state = group === null ? undefined : groups.get(group)
+    return {
+      id: encodeInt64(String(r.entry_id)),
+      policy_address: String(r.policy_address),
+      created: encodeTimeNs(BigInt(r.created as string), 'seconds'),
+      language: String(r.language),
+      vs_id: encodeInt64(String(r.vs_id)),
+      vid: vids.get(String(r.vs_id)) ?? null,
+      modified: modifiedOf({ modified: BigInt(r.modified as string), created: BigInt(r.created as string) }),
+      group_id: group,
+      council_member: councilMembers.has(policy),
+      verifiable_service_count: serviceCount.get(String(r.entry_id)) ?? 0,
+      group:
+        group === null || state === undefined
+          ? null
+          : {
+              member_count: memberCount.get(group) ?? 0,
+              total_weight: String(state.total_weight),
+              decision_policy: state.decision_policy,
+            },
+      open_proposals: open.get(policy) ?? 0,
+    }
+  })
+}

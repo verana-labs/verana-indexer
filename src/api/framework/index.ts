@@ -1,6 +1,8 @@
+export { responseTimeNs } from './block_time'
 export { finalizeBody, serialize } from './envelope'
 export { ApiError, badRequest, notFound, unavailable } from './errors'
 export type { View } from './height'
+export { modifiedOf, whereModifiedAfter } from './modified'
 export {
   applyAfterIdPage,
   applyIdPage,
