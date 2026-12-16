@@ -103,7 +103,7 @@ describe('decoded decimals of the recordings (L90-100)', () => {
 
   it.each(
     RECORDING_SETS
-  )('every rendered decimal of both full recordings has 18 fractional digits, td and ds params equal the node export (%s)', async (_name, dir) => {
+  )('every rendered decimal of both full recordings has 18 fractional digits, td and ds params equal the node export (%s)', async (name, dir) => {
     const set = await readRecordingSet(dir)
     const exported = (
       JSON.parse(fs.readFileSync(set.exportFile, 'utf8')) as {
@@ -124,7 +124,8 @@ describe('decoded decimals of the recordings (L90-100)', () => {
     // has decimals in what is decoded
     const acted = [set.seg1, set.seg2].flatMap((x) => [...x.actionHeights.keys()])
     const present = LISTED.filter((t) => decoded.has(t) || acted.includes(t))
-    expect(present.length).toBeGreaterThan(0)
+    // the m3a scenarios send no message of a listed type
+    if (name !== 'm3a') expect(present.length).toBeGreaterThan(0)
     for (const t of present) expect([t, found.get(t) ?? 0]).not.toEqual([t, 0])
   })
 })

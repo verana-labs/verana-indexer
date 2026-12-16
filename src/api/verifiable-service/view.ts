@@ -6,7 +6,7 @@ import { fromDb } from '../../core/store/values'
 import { type Db, type Fields, type Json, toRowNumber, type Version } from '../../core/types'
 import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { formerRowsOf, type VidHistoryRow } from '../../modules/vs/vid_history'
-import { type Body, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
+import { atHeight, type Body, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
 
 export const store = new VersionStore()
 
@@ -72,6 +72,22 @@ async function identifiersOf(ctx: RouteCtx, versions: Version[]): Promise<Set<nu
   return out
 }
 
+// Ecosystems whose `vs_id` is each entry at the response block, ascending
+async function ecosystemIdsOf(ctx: RouteCtx, ids: number[]): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>()
+  if (ids.length === 0) return out
+  const rows = (await atHeight(ctx.db('ecosystem_v as e'), ctx.view, { alias: 'e', current: true })
+    .whereIn('e.vs_id', ids.map(String))
+    .orderBy('e.entry_id')
+    .select('e.entry_id', 'e.vs_id')) as { entry_id: string; vs_id: string }[]
+  for (const r of rows) {
+    const list = out.get(Number(r.vs_id)) ?? []
+    list.push(encodeInt64(r.entry_id))
+    out.set(Number(r.vs_id), list)
+  }
+  return out
+}
+
 // `budget` of the node at the response block; null when there is none or the node does not answer in time
 async function budgetOf(ctx: RouteCtx, id: number): Promise<Json> {
   const proxy = asChainProxy(ctx.proxy)
@@ -94,6 +110,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
   }
   const deposits = await depositsOf(ctx.db, ids, ctx.height)
   const identifiers = await identifiersOf(ctx, versions)
+  const ecosystems = await ecosystemIdsOf(ctx, ids)
   const budgets = new Map<number, Json>()
   await Promise.all(
     versions
@@ -117,6 +134,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     deposit: deposits.get(v.entryId) ?? null,
     corporation_identifier: identifiers.has(v.entryId),
     former_vids: (former.get(v.entryId) ?? []).map(rowFields) as Json[],
+    ecosystem_ids: ecosystems.get(v.entryId) ?? [],
     budget: budgets.get(v.entryId) ?? null,
   }))
 }

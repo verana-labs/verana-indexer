@@ -5,6 +5,7 @@ import { dispatchKey, VPR_MODULES } from '../../../src/core/apply/event_key'
 import { buildRegistry, loadRegistry } from '../../../src/core/registry'
 import { defineModule, type ModuleDef } from '../../../src/core/types'
 import { M2_TODO } from '../../../src/modules/_m2_todo'
+import { M3A_TODO, m3aTodo } from '../../../src/modules/_m3a_todo'
 import { PENDING_EVENTS } from '../../../src/modules/_pending/events'
 import { pendingSkips } from '../../../src/modules/_pending/skips'
 import { parseEventsTsv, pendingEvents } from '../../../src/scripts/pending_events'
@@ -104,6 +105,42 @@ describe('pending events (closed world)', () => {
 
   test('the M2 todo list is empty', () => {
     expect(Object.values(M2_TODO).flat()).toEqual([])
+  })
+
+  test('the events of M3a are not pending, the later ones are', () => {
+    const pending = Object.values(PENDING_EVENTS).flat()
+    const m3a = rows
+      .filter((r) => r.owner === 'M3a' && r.module !== 'sdk' && r.type !== '(none)')
+      .map((r) => `${r.module}/${r.type}`)
+    expect(m3a).toHaveLength(11)
+    for (const key of m3a) expect(pending).not.toContain(key)
+    for (const module of ['ec', 'cs', 'xr']) expect(PENDING_EVENTS[module]).toBeUndefined()
+    expect(PENDING_EVENTS.gf).toContain('gf/increase_active_governance_framework_version')
+  })
+
+  test('every M3a event of the table is skipped by its module until a unit handles it', async () => {
+    const registry = await loadRegistry()
+    for (const r of rows.filter((x) => x.owner === 'M3a' && x.module !== 'sdk' && x.type !== '(none)')) {
+      const key = `${r.module}/${r.type}`
+      expect({ key, covered: registry.skips.has(key) || registry.handlers.has(key) }).toEqual({ key, covered: true })
+    }
+  })
+
+  test('the M3a events of the table are either in the todo list or handled', async () => {
+    const registry = await loadRegistry()
+    const m3a = rows
+      .filter((r) => r.owner === 'M3a' && r.module !== 'sdk' && r.type !== '(none)')
+      .map((r) => `${r.module}/${r.type}`)
+    const listed = Object.values(M3A_TODO).flat()
+    const handled = m3a.filter((key) => registry.handlers.has(key))
+    expect([...listed, ...handled].sort()).toEqual([...m3a].sort())
+    expect(handled.filter((key) => listed.includes(key))).toEqual([])
+    expect(m3aTodo('ec')).toEqual([])
+    expect(m3aTodo('co')).toEqual([])
+  })
+
+  test('the M3a todo list is empty', () => {
+    expect(Object.values(M3A_TODO).flat()).toEqual([])
   })
 
   test('VPR_MODULES is the module set of events.tsv without sdk', () => {

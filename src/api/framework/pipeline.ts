@@ -19,7 +19,7 @@ import {
 import { resolveView } from './height'
 import { decodeQueryComponent, parseQuery } from './params'
 import type { RouteTable } from './registry'
-import { type ParsedRequest, parseRequest, type Route, type RouteCtx } from './route'
+import { type ParsedRequest, parseRequest, RawBody, type Route, type RouteCtx } from './route'
 import { type ApiState, gate, readApiStateGuarded, type StateCache, statusHeaders } from './state'
 
 export interface PipelineDeps {
@@ -81,8 +81,8 @@ class Responder {
     if (status === 413) this.res.once('finish', () => this.req.destroy())
   }
 
-  ok(text: string): void {
-    this.send(200, JSON_TYPE, text)
+  ok(text: string, type: string = JSON_TYPE): void {
+    this.send(200, type, text)
   }
 
   fail(error: unknown, path: string): void {
@@ -136,6 +136,11 @@ const live = (signal: AbortSignal, retryAfterSeconds: number): void => {
   if (signal.aborted) throw new DeadlineError(retryAfterSeconds)
 }
 
+interface Answer {
+  text: string
+  type: string
+}
+
 // State gate, parameters, snapshot, view, handler, envelope
 async function execute(
   deps: PipelineDeps,
@@ -146,7 +151,7 @@ async function execute(
   out: Responder,
   signal: AbortSignal,
   deadlineAt: number
-): Promise<string> {
+): Promise<Answer> {
   const retry = deps.config.retryAfterSeconds
   const beating = () => ({ nowMs: deps.clock().getTime(), blockIntervalMs: deps.config.blockIntervalMs })
   const cached = await deps.state.get()
@@ -193,9 +198,12 @@ async function execute(
     }
     const body = await route.handler(ctx)
     live(signal, retry)
-    const text = serialize(finalizeBody(route, body, view))
+    const answer: Answer =
+      body instanceof RawBody
+        ? { text: body.text, type: body.type }
+        : { text: serialize(finalizeBody(route, body, view)), type: JSON_TYPE }
     await trx.commit()
-    return text
+    return answer
   } catch (error) {
     await trx.rollback().catch(() => undefined)
     throw error
@@ -237,10 +245,10 @@ async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, pat
   const found = deps.table.match(path)
   if (!found) throw notFound('no such method')
   guardBody(deps, req, out, path)
-  const text = await withDeadline(deps, (signal, deadlineAt) =>
+  const answer = await withDeadline(deps, (signal, deadlineAt) =>
     execute(deps, found.route, req, queryText, found.segments, out, signal, deadlineAt)
   )
-  out.ok(text)
+  out.ok(answer.text, answer.type)
 }
 
 export function createRequestHandler(deps: PipelineDeps): (req: IncomingMessage, res: ServerResponse) => void {

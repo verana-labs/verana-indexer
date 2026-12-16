@@ -70,11 +70,14 @@ export const enc = encodeURIComponent
 
 const ns = (t: string): bigint => parseNs(t)
 
+// The fields M3a adds; the M2 model does not hold ecosystems
+export const withoutEcosystems = ({ ecosystem_ids: _e, controlled_ecosystem_ids: _c, ...rest }: any): any => rest
+
 // A VerifiableService object against the model. `modified` also counts the items of later milestones (de and ac events
 // on the entry), so for an entry with such events it may only be later than the M2 items give.
 export function expectVs(m: Model, actual: any, id: string, h: number, budget: any = null): void {
   const { modified: want, ...rest } = vsJson(m, id, h)
-  const { modified, ...got } = actual
+  const { modified, ...got } = withoutEcosystems(actual)
   expect(got).toEqual({ ...rest, budget })
   if (m.laterVs.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)
@@ -82,7 +85,7 @@ export function expectVs(m: Model, actual: any, id: string, h: number, budget: a
 
 export function expectCorp(m: Model, actual: any, id: string, h: number): void {
   const { modified: want, ...rest } = corpJson(m, id, h)
-  const { modified, ...got } = actual
+  const { modified, ...got } = withoutEcosystems(actual)
   expect(got).toEqual(rest)
   if (m.laterCorps.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)

@@ -56,7 +56,7 @@ describe('budget is the node answer for the entry at the response block', () => 
     expect(reply.json.verifiable_service.msg_types.length).toBeGreaterThan(0)
     expect(reply.json.verifiable_service.budget).toEqual(budget)
     expect(calls).toEqual([{ route: '/vs/v1/get?id=7', height: Number(reply.json.block_height) }])
-    expectRegistryShape('VerifiableService', reply.json.verifiable_service, { milestone: 'M2' })
+    expectRegistryShape('VerifiableService', reply.json.verifiable_service, { milestone: 'M3a' })
   })
 
   test('the node failing, or answering without a budget, gives null', async () => {

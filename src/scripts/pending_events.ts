@@ -1,8 +1,7 @@
-// Milestones in delivery order; the events of every milestone after the last delivered one are skipped until their
-// module handles them. The events of M2 are listed in modules/_m2_todo.ts until its units handle them.
+// Milestones in delivery order; the events of every milestone after the last delivered one are skipped until handled
 const MILESTONES = ['M1a', 'M1b', 'M2', 'M3a', 'M3b', 'M4', 'M5a1', 'M5a2', 'M6', 'M7', 'M8a', 'M8b', 'M9']
 
-const DELIVERED = 'M2'
+const DELIVERED = 'M3a'
 
 export interface EventRow {
   module: string
@@ -26,7 +25,7 @@ export function parseEventsTsv(text: string): EventRow[] {
   })
 }
 
-// `<module>/<type>` keys of the VPR module events whose owner comes after M2, by module; sdk rows are not VPR modules
+// `<module>/<type>` keys of the VPR module events whose owner comes after M3a, by module; sdk rows are not VPR modules
 export function pendingEvents(rows: EventRow[]): Record<string, string[]> {
   const out: Record<string, Set<string>> = {}
   for (const row of rows) {

@@ -3,10 +3,10 @@ import { attrOf, msgField } from '../../core/batch/msg_fields'
 import { parseTimeNs } from '../../core/decode/time'
 import { setPolicy } from '../../core/store/policy_map'
 import type { Handler, HandlerCtx } from '../../core/types'
+import { wholeSecondsNs } from '../_values'
 import { createVerifiableService } from '../vs/handlers'
 import { CORPORATION, GOVERNANCE_FRAMEWORK_DOCUMENT, GOVERNANCE_FRAMEWORK_VERSION } from './entities'
 
-const NS_PER_SECOND = BigInt(1000000000)
 const CREATE_GROUP = 'cosmos.group.v1.EventCreateGroup'
 
 function required(ctx: HandlerCtx, name: string): string {
@@ -67,7 +67,7 @@ export const createCorporation: Handler = async (ctx) => {
     corporation_id: id,
     created: now,
     version: 1,
-    active_since: block.timeNs - (block.timeNs % NS_PER_SECOND),
+    active_since: wholeSecondsNs(block.timeNs),
     acceptance_deadline: null,
   })
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_DOCUMENT, Number(gfdId), gfdId, {

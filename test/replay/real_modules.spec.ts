@@ -160,10 +160,21 @@ describe('real modules over the recordings', () => {
             ...(await ownVersions(genesis1)).map((v) => ['GOVERNANCE_FRAMEWORK_VERSION', v, first]),
             ...(await ownDocuments(genesis1)).map((d) => ['GOVERNANCE_FRAMEWORK_DOCUMENT', d, first]),
             ...listOf(genesis1, 'group', 'groups').map((g) => ['GROUP', String(g.id), first]),
+            ...listOf(genesis1, 'xr', 'exchange_rates').map((r) => ['EXCHANGE_RATE', String(r.id), first]),
+            ...listOf(genesis1, 'xr', 'exchange_rate_authorizations').map((a) => [
+              'EXCHANGE_RATE_AUTHORIZATION',
+              `${a.xr_id}/${a.feeder}`,
+              first,
+            ]),
           ].sort()
         )
         const restart = String(two.initialHeight)
-        const CO_ENTITIES = ['CORPORATION', 'GOVERNANCE_FRAMEWORK_VERSION', 'GOVERNANCE_FRAMEWORK_DOCUMENT']
+        const CO_ENTITIES = [
+          'CORPORATION',
+          'ECOSYSTEM',
+          'GOVERNANCE_FRAMEWORK_VERSION',
+          'GOVERNANCE_FRAMEWORK_DOCUMENT',
+        ]
         for (const i of genesis.filter((g) => g.height !== first)) {
           expect([CO_ENTITIES.includes(i.entity_type), i.height]).toEqual([true, restart])
         }

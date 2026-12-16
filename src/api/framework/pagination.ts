@@ -34,6 +34,8 @@ export interface PageOptions {
   order?: 'asc' | 'desc'
   // kind 'sort'
   sortColumns?: SortColumn[]
+  // sort columns of a later version: accepted names, answered with 400
+  laterSorts?: string[]
 }
 
 export interface NoPage {
@@ -130,10 +132,11 @@ interface SortValue {
 }
 
 // id, +id, -id and the same for each declared column; `+` must arrive percent-encoded
-function sortParser(columns: SortColumn[]) {
+function sortParser(columns: SortColumn[], later: string[] = []) {
   const byName = new Map(columns.map((c) => [c.name, c]))
   return (raw: string): SortValue => {
     const m = /^([+-]?)([a-z][a-z0-9_]*)$/.exec(raw)
+    if (m && later.includes(m[2])) throw new ParseError('is not available in this version')
     if (!m || (m[2] !== 'id' && !byName.has(m[2]))) throw new ParseError('is not a sort the method accepts')
     return { column: m[2] === 'id' ? null : (byName.get(m[2]) as SortColumn), descending: m[1] === '-' }
   }
@@ -152,7 +155,8 @@ export function pageParams(kind: PaginationKind, options: PageOptions): ParamDef
     ]
   }
   const list: ParamDef[] = [limit, param('min_id', parseUint64OrZero), param('max_id', parseUint64OrZero)]
-  if (kind === 'sort' || options.sort !== false) list.push(param('sort', sortParser(options.sortColumns ?? [])))
+  if (kind === 'sort' || options.sort !== false)
+    list.push(param('sort', sortParser(options.sortColumns ?? [], options.laterSorts)))
   if (kind === 'sort') list.push(param('cursor', stringParser(1024)))
   return list
 }

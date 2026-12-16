@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { checkItem } from '../m1b/_expect'
 import { at, expectOk, get } from '../m1b/_http'
 import { corpJson, groupJson, proposalJson, seatJson, voteJson, vsJson } from './_expected'
-import { close, type Fx, open } from './_fixture'
+import { close, type Fx, open, withoutEcosystems } from './_fixture'
 import { expectItems, whole } from './_history'
 import { corpItems, groupItems, proposalItems, useSource, vsItems } from './_items'
 import { Model } from './_model'
@@ -116,14 +116,14 @@ describeIf('M2 recording of unit U6', () => {
     )
     for (const v of vs.verifiable_services) {
       const { modified: _a, budget: _b, ...want } = vsJson(fx.m, v.id, h)
-      const { modified: _c, budget: _d, ...got } = v
+      const { modified: _c, budget: _d, ...got } = withoutEcosystems(v)
       expect(got).toEqual(want)
     }
     const co = expectOk(await get(api, '/v5/corporation/list?limit=1024', h1))
     expect(co.corporations.map((c: any) => c.id)).toEqual([...fx.m.corpIds(h)].sort((a, b) => Number(b) - Number(a)))
     for (const c of co.corporations) {
       const { modified: _a, ...want } = corpJson(fx.m, c.id, h)
-      const { modified: _c, ...got } = c
+      const { modified: _c, ...got } = withoutEcosystems(c)
       expect(got).toEqual(want)
       const g = expectOk(await get(api, `/v5/group/get/${c.id}`, h1)).group
       const wantG = groupJson(fx.m, c.id, h)

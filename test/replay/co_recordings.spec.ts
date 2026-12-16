@@ -314,6 +314,7 @@ describe('co restart from the export of the first segment', () => {
       .db('governance_framework_version_v')
       .where('valid_from', '<=', String(cutAt + 1))
       .whereNull('valid_to')
+      .whereNotNull('corporation_id')
       .orderBy('entry_id')
     expect(rows.map((r) => r.entry_id)).toEqual(own.map((v) => String(v.id)).sort((a, b) => Number(a) - Number(b)))
   })

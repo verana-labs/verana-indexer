@@ -17,6 +17,12 @@ import { XR_PARAMS } from '../../../../src/modules/xr/params'
 import { loadM1Registry } from '../../../helper/m1_registry'
 import { blockCtx, chainEvent, handlerCtx, openEmptyDb, openTestDb, type TestDb, txBatch } from '../../core/harness'
 
+// the xr rates read the store at the block before the genesis
+const seedCtx = {
+  store: { get: async () => null },
+  genesis: { initialHeight: 1, genesisTimeNs: 0n, vprId: 'vna-idx5-1' },
+} as unknown as SeedCtx
+
 const fixtures = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5')
 const T0 = 1764597200n * 1000000000n
 const PARAMS: Record<string, ParamDef[]> = {
@@ -76,9 +82,7 @@ async function seed(state: unknown): Promise<void> {
   await t.db.transaction(async (trx) => {
     const base = blockCtx(t, trx, 1, T0)
     for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
-      for (const record of ((await mod.seed?.(state, {} as SeedCtx)) ?? []).filter(
-        (r) => r.entityType === 'MODULE_PARAMS'
-      )) {
+      for (const record of ((await mod.seed?.(state, seedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')) {
         const def = registry.defFor(record.entityType, record.key) as EntityDef
         const id = await t.store.newEntry(trx, def, record.key)
         await t.items.emit(genesisSource(base, 1, T0), def, id, record.key, record.fields)
@@ -433,7 +437,7 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
     expect(items[3].previous.foundation_account).toBe('verana190vt0vxc8c8vj24a7mm3fjsenfu8f5yxr5kgma')
 
     for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
-      for (const record of ((await mod.seed?.(appState2, {} as SeedCtx)) ?? []).filter(
+      for (const record of ((await mod.seed?.(appState2, seedCtx)) ?? []).filter(
         (r) => r.entityType === 'MODULE_PARAMS'
       )) {
         expect({ module: record.key, fields: await current(record.key) }).toEqual({

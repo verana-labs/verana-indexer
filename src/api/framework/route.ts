@@ -5,12 +5,20 @@ import type { ApiConfig } from '../config'
 import { badRequest, notFound, quote } from './errors'
 import type { View } from './height'
 import { buildPage, fingerprintOf, type Page, type PageOptions, type PaginationKind, pageParams } from './pagination'
-import { type ParamDef, ParseError, type Parser, parseUint64 } from './params'
+import { type ParamDef, ParseError, type Parser, parseUint64, parseUint64OrZero } from './params'
 import type { ApiState } from './state'
 
 // biome-ignore lint/suspicious/noExplicitAny: parsed values are typed by the route that declares them
 export type Params = Record<string, any>
 export type Body = Record<string, unknown>
+
+// A response that is not a JSON object: the text goes out as it is, with this content type and no envelope
+export class RawBody {
+  constructor(
+    readonly text: string,
+    readonly type: string
+  ) {}
+}
 
 // What a handler is given
 export interface RouteCtx<P = Params> {
@@ -55,7 +63,7 @@ export interface RouteDef<P = Params> {
   response: string
   // answers while the indexer is not running
   whenStopped?: boolean
-  handler: (ctx: RouteCtx<P>) => Body | Promise<Body>
+  handler: (ctx: RouteCtx<P>) => Body | RawBody | Promise<Body | RawBody>
 }
 
 // One `{name}` segment of a route path
@@ -79,7 +87,7 @@ export interface Route {
   response: string
   whenStopped: boolean
   // biome-ignore lint/suspicious/noExplicitAny: the route's own parameter type is erased once defined
-  handler: (ctx: RouteCtx<any>) => Body | Promise<Body>
+  handler: (ctx: RouteCtx<any>) => Body | RawBody | Promise<Body | RawBody>
   // every parameter a request may carry, pagination included
   params: ParamDef[]
   exclusive: string[][]
@@ -153,6 +161,8 @@ export function defineRoute<P = Params>(def: RouteDef<P>): Route {
   }
 }
 
+const INT64_MAX = BigInt('9223372036854775807')
+
 export interface ParsedRequest {
   params: Params
   page: Page
@@ -207,6 +217,16 @@ export function parseRequest(
   for (const p of route.pathParams) {
     const value = params[p.name]
     if (typeof value === 'bigint' && value > BigInt(Number.MAX_SAFE_INTEGER)) throw notFound('no such resource')
+  }
+  // a filter or bound above the stored range matches no row, as its comparison with the top of the range
+  for (const def of route.params) {
+    const value = params[def.name]
+    if (
+      (def.parse === parseUint64 || def.parse === parseUint64OrZero) &&
+      typeof value === 'bigint' &&
+      value > INT64_MAX
+    )
+      params[def.name] = INT64_MAX
   }
   const page = buildPage(route.pagination, route.page, params, fingerprintOf(segments.join('/'), query, header))
   return { params, page }

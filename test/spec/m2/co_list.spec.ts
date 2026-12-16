@@ -46,7 +46,7 @@ describe('Q21 L1913 response, order and bounds', () => {
   it('every listed corporation is the Corporation object of Get at the response block', async () => {
     const body = expectOk(await list('limit=1024'))
     for (const c of body.corporations) {
-      shape(OBJECTS.corp, c)
+      shape(OBJECTS.corp, c, 'M3a')
       expectCorp(fx.m, c, c.id, 961)
     }
   })

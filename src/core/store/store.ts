@@ -97,6 +97,17 @@ export class VersionStore implements Store {
     return row ? this.toVersion(def, row) : null
   }
 
+  async getMany(db: Db, def: EntityDef, entryIds: number[], height: number): Promise<Map<number, Version>> {
+    const out = new Map<number, Version>()
+    if (entryIds.length === 0) return out
+    const rows = (await this.atHeight(db, def, height).whereIn('v.entry_id', entryIds)) as Row[]
+    for (const row of rows) {
+      const version = this.toVersion(def, row)
+      out.set(version.entryId, version)
+    }
+    return out
+  }
+
   async list(db: Db, def: EntityDef, where: ListWhere, height: number, page: Page): Promise<Version[]> {
     const known = new Map(persistedFields(def).map((f) => [f.name, f]))
     const query = this.atHeight(db, def, height)

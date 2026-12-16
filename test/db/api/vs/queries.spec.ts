@@ -57,7 +57,7 @@ describe('VS-QRY-1 get by id', () => {
         vid: currentVid(id),
         vs_account: e.vsAccount,
       })
-      expectRegistryShape('VerifiableService', s, { milestone: 'M2' })
+      expectRegistryShape('VerifiableService', s, { milestone: 'M3a' })
     }
   })
 
@@ -283,14 +283,7 @@ describe('VS-QRY-2 list', () => {
   })
 
   test('parameters of later milestones are refused', async () => {
-    for (const q of [
-      'schema_id=1',
-      'ecosystem_id=1',
-      'has_accreditations=true',
-      'q=a',
-      'trusted=true',
-      'trust_data=true',
-    ]) {
+    for (const q of ['schema_id=1', 'has_accreditations=true', 'q=a', 'trusted=true', 'trust_data=true']) {
       const reply = await fx.get(`${SVC}/list?${q}`)
       expect(reply.status).toBe(400)
       expect(reply.json.detail ?? reply.text).toMatch(/not available in this version/)
@@ -303,7 +296,7 @@ describe('VS-QRY-2 list', () => {
     const got = page.verifiable_services.map((s: { id: string }) => Number(s.id)).sort((a: number, b: number) => a - b)
     const want = [...oracle.entries.values()].filter((e) => e.createdHeight <= 114).map((e) => e.id)
     expect(got).toEqual(want.sort((a, b) => a - b))
-    expectRegistryShape('VerifiableService', page.verifiable_services[0], { milestone: 'M2' })
+    expectRegistryShape('VerifiableService', page.verifiable_services[0], { milestone: 'M3a' })
   })
 })
 

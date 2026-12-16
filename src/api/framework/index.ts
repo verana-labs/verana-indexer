@@ -15,5 +15,5 @@ export {
   upToHeight,
 } from './pagination'
 export * from './params'
-export { type Body, defineRoute, type Params, type Route, type RouteCtx, type RouteDef } from './route'
+export { type Body, defineRoute, type Params, RawBody, type Route, type RouteCtx, type RouteDef } from './route'
 export type { ApiState } from './state'

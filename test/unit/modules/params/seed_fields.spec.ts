@@ -7,6 +7,12 @@ import { persistedFields } from '../../../../src/core/store/entity_table'
 import type { EntityDef, SeedCtx } from '../../../../src/core/types'
 
 const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+// the xr rates read the store at the block before the genesis
+const seedCtx = {
+  store: { get: async () => null },
+  genesis: { initialHeight: 1, genesisTimeNs: 0n, vprId: 'vna-idx5-1' },
+} as unknown as SeedCtx
+
 let registry: Registry
 let appState: unknown
 
@@ -19,7 +25,7 @@ beforeAll(async () => {
 describe('params seeders name every stored field (restart compare reads only the named fields)', () => {
   test.each(MODULES)('%s seed record lists every persisted field of its MODULE_PARAMS entity', async (name) => {
     const mod = registry.modules.find((m) => m.name === name)
-    const records = ((await mod?.seed?.(appState, {} as SeedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')
+    const records = ((await mod?.seed?.(appState, seedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')
     expect(records).toHaveLength(1)
     const def = registry.defFor('MODULE_PARAMS', name) as EntityDef
     expect(Object.keys(records[0].fields).sort()).toEqual(
@@ -31,7 +37,7 @@ describe('params seeders name every stored field (restart compare reads only the
 
   test('the jsonb key order of max_gas_per_msg_type does not make the state differ', async () => {
     const mod = registry.modules.find((m) => m.name === 'td')
-    const [record] = (await mod?.seed?.(appState, {} as SeedCtx)) ?? []
+    const [record] = (await mod?.seed?.(appState, seedCtx)) ?? []
     const def = registry.defFor('MODULE_PARAMS', 'td') as EntityDef
     const reordered = (record.fields.max_gas_per_msg_type as Record<string, unknown>[]).map((e) => ({
       max_gas: e.max_gas,

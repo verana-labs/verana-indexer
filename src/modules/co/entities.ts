@@ -2,6 +2,7 @@ import { encoders } from '../../core/encode'
 import { type EntityDef, type Fields, type RouteHook } from '../../core/types'
 import { derived, modifiedField, stored } from '../_fields'
 import { asNumber, unique } from '../_values'
+import { ecosystemOfId } from '../ec/entities'
 
 export const CORPORATION_TYPE = 'CORPORATION'
 export const GOVERNANCE_FRAMEWORK_VERSION_TYPE = 'GOVERNANCE_FRAMEWORK_VERSION'
@@ -50,14 +51,21 @@ export const CORPORATION: EntityDef = {
     derived('group_id', 'group of policy_address from the policy map'),
     derived('council_member', 'policy_address is a member of the council group at the response block'),
     derived('verifiable_service_count', 'entries owned by the corporation at the response block'),
+    derived(
+      'controlled_ecosystem_ids',
+      'ecosystems whose vs_id is owned by the corporation at the response block, ascending'
+    ),
     derived('group', 'member_count, total_weight and decision_policy of the corporation group'),
     derived('open_proposals', 'submitted proposals of policy_address whose voting period has not ended'),
   ],
   route: corporationRoute,
 }
 
-// Corporation of a version: its own `corporation_id`, linked to the entry of the corporation
+// Corporation of a version: its own `corporation_id`, linked to the entry of the corporation; the version of an
+// ecosystem links the entry of the ecosystem and its owner
 const gfvRoute: RouteHook = async (ctx, entry) => {
+  const ecosystem = asNumber(entry.fields.ecosystem_id)
+  if (ecosystem !== null) return ecosystemOfId(ctx, ecosystem, entry.validFrom)
   const id = asNumber(entry.fields.corporation_id)
   const owner = id === null ? undefined : await ctx.store.get(ctx.trx, CORPORATION, id, entry.validFrom)
   return {

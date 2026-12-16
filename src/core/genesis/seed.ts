@@ -101,7 +101,7 @@ const encodeField = (def: EntityDef, name: string, value: unknown): Json => {
 export function sameState(def: EntityDef, current: Fields, record: Fields): boolean {
   const persisted = new Set(persistedFields(def).map((f) => f.name))
   for (const [name, value] of Object.entries(record)) {
-    if (!persisted.has(name)) continue
+    if (!persisted.has(name) || def.hidden?.includes(name)) continue
     const a = canonicalJson(encodeField(def, name, value))
     const b = canonicalJson(encodeField(def, name, current[name]))
     if (a !== b) return false

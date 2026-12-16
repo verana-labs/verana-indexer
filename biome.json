@@ -7,7 +7,13 @@
   },
   "files": {
     "maxSize": 10000000,
-    "includes": ["**", "!**/test/fixtures/v5/schemas", "!**/test/fixtures/recordings", "!**/src/gen"]
+    "includes": [
+      "**",
+      "!**/test/fixtures/v5/schemas",
+      "!**/test/fixtures/v5/ecs",
+      "!**/test/fixtures/recordings",
+      "!**/src/gen"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

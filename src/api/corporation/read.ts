@@ -59,6 +59,19 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       .count('* as n')) as Row[],
     'corporation_id'
   )
+  const controlled = new Map<string, string[]>()
+  const ecosystems = (await versions(ctx, 'ecosystem_v', 'e')
+    .join('verifiable_service_v as s', 's.entry_id', 'e.vs_id')
+    .whereIn('s.corporation_id', ids)
+    .andWhere((b) => b.whereNull('s.valid_to').orWhere('s.valid_to', '>', ctx.height))
+    .where('s.valid_from', '<=', ctx.height)
+    .orderBy('e.entry_id')
+    .select('e.entry_id', 's.corporation_id')) as Row[]
+  for (const r of ecosystems) {
+    const list = controlled.get(String(r.corporation_id)) ?? []
+    list.push(encodeInt64(String(r.entry_id)))
+    controlled.set(String(r.corporation_id), list)
+  }
   const groups = new Map(
     (
       (await versions(ctx, 'group_state_v', 'g')
@@ -100,6 +113,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       group_id: group,
       council_member: councilMembers.has(policy),
       verifiable_service_count: serviceCount.get(String(r.entry_id)) ?? 0,
+      controlled_ecosystem_ids: controlled.get(String(r.entry_id)) ?? [],
       group:
         group === null || state === undefined
           ? null

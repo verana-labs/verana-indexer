@@ -19,7 +19,6 @@ export const PENDING_EVENTS: Record<string, string[]> = {
     'ac/withdraw_onboarding_request',
   ],
   co: ['co/set_sponsor'],
-  cs: ['cs/archive_credential_schema', 'cs/create_credential_schema', 'cs/update_credential_schema'],
   de: [
     'de/grant_delegate_authorization',
     'de/grant_fee_allowance',
@@ -33,7 +32,6 @@ export const PENDING_EVENTS: Record<string, string[]> = {
   ],
   di: ['di/expire_digest', 'di/expire_digest_skipped', 'di/revoke_digest', 'di/store_digest'],
   ds: ['ds/close_epoch', 'ds/pay_validator'],
-  ec: ['ec/archive_ecosystem', 'ec/create_ecosystem', 'ec/update_ecosystem'],
   gf: [
     'gf/accept_corporation_governance_framework',
     'gf/accept_governance_framework_version',
@@ -46,12 +44,5 @@ export const PENDING_EVENTS: Record<string, string[]> = {
     'td/repay_slash',
     'td/set_corporation_exclusion',
     'td/slash_trust_deposit',
-  ],
-  xr: [
-    'xr/create_exchange_rate',
-    'xr/grant_exchange_rate_authorization',
-    'xr/revoke_exchange_rate_authorization',
-    'xr/set_exchange_rate_state',
-    'xr/update_exchange_rate',
   ],
 }

@@ -46,7 +46,7 @@ describe('Q8 L1592 response, order and bounds', () => {
     const body = expectOk(await list('limit=1024'))
     expect(body.verifiable_services).toHaveLength(145)
     for (const v of body.verifiable_services) {
-      shape(OBJECTS.vs, v)
+      shape(OBJECTS.vs, v, 'M3a')
       expectVs(fx.m, v, v.id, 961)
     }
   })
@@ -326,7 +326,6 @@ describe('V12 the budget of every listed entry is proxied', () => {
 describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
   const later = [
     'schema_id=1',
-    'ecosystem_id=1',
     'has_accreditations=true',
     'q=abc',
     'trusted=true',

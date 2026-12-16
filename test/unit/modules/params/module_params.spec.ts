@@ -51,7 +51,11 @@ const PARAM_NAMES: Record<string, string[]> = {
   xr: ['twap_window'],
 }
 
-const seedCtx = {} as SeedCtx
+// the xr rates read the store at the block before the genesis
+const seedCtx = {
+  store: { get: async () => null },
+  genesis: { initialHeight: 1, genesisTimeNs: 0n, vprId: 'vna-idx5-1' },
+} as unknown as SeedCtx
 // only the params seeders: the others read the store
 const seedOf = async (mod: ModuleDef, appState: unknown): Promise<SeedRecord[]> =>
   mod.entities.some((e) => e.type === 'MODULE_PARAMS')

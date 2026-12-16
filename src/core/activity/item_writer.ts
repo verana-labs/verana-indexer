@@ -157,7 +157,7 @@ export class ActivityItemWriter implements ItemWriter {
 
     const encoded: Record<string, Json> = {}
     for (const [name, value] of Object.entries(changes)) {
-      if (value === undefined) continue
+      if (value === undefined || def.hidden?.includes(name)) continue
       const field = known.get(name)
       if (!field) throw new Error(`${def.type}: unknown field "${name}" in item`)
       encoded[name] = value === null ? null : field.encode(value)

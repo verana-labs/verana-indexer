@@ -36,7 +36,7 @@ describe('Q15 L1822 get by id', () => {
   })
 
   it('L1755-1782 the object holds the fields up to M2 and none of a later milestone (registry)', async () => {
-    for (const id of ['1', '3', '4', '9', '13', '56']) shape(OBJECTS.corp, expectOk(await byId(id)).corporation)
+    for (const id of ['1', '3', '4', '9', '13', '56']) shape(OBJECTS.corp, expectOk(await byId(id)).corporation, 'M3a')
     const c = expectOk(await byId(4)).corporation
     for (const later of [
       'active_version',
@@ -47,7 +47,6 @@ describe('Q15 L1822 get by id', () => {
       'ngf_pending',
       'ngf_in_grace',
       'sponsorship_active',
-      'controlled_ecosystem_ids',
       'accreditations',
       'participations',
       'delegate_count',

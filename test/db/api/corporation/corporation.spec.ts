@@ -11,7 +11,7 @@ import { loadM1Registry } from '../../../helper/m1_registry'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
 
-const M2 = { milestone: 'M2', closed: true } as const
+const M2 = { milestone: 'M3a', closed: true } as const
 const addr = (n: number): string => toBech32('verana', new Uint8Array(32).fill(n))
 const COUNCIL = addr(200)
 
@@ -149,6 +149,7 @@ describe('CO-QRY-1 get', () => {
       'group_id',
       'council_member',
       'verifiable_service_count',
+      'controlled_ecosystem_ids',
       'group',
       'open_proposals',
     ])

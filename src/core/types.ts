@@ -160,6 +160,8 @@ export interface EntityDef {
   route: RouteHook
   // entries come from genesis: a restart ends the live ones the export no longer carries
   seeded?: boolean
+  // stored fields no item carries and the restart compare ignores
+  hidden?: readonly string[]
 }
 
 // Store, items, metrics
@@ -186,6 +188,8 @@ export interface Store {
   // rewrites the version of block `height` when one exists, else closes the current one and inserts
   write(trx: Trx, def: EntityDef, entryId: number, height: number, fields: Fields): Promise<WriteResult>
   get(db: Db, def: EntityDef, entryId: number, height: number): Promise<Version | null>
+  // the versions of the entries that exist at `height`, one read; absent entries are not in the map
+  getMany(db: Db, def: EntityDef, entryIds: number[], height: number): Promise<Map<number, Version>>
   list(db: Db, def: EntityDef, where: ListWhere, height: number, page: Page): Promise<Version[]>
   // live entry of a key, null when none
   liveKey(db: Db, def: EntityDef, key: string): Promise<number | null>

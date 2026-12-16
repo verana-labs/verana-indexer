@@ -188,10 +188,10 @@ Ecosystem	modified	item	M3a	pending	1970
 Ecosystem	archived_at	derived	M3a	pending	1971	
 Ecosystem	deposit	derived	M3a	pending	1972	
 Ecosystem	ecosystem_vs_history	derived	M3a	pending	1973	
-Ecosystem	acceptances	derived	M3a	pending	1974	
+Ecosystem	acceptances	derived	M3b	pending	1974	
 Ecosystem	acceptances_current	derived	M3b	pending	1975	
 Ecosystem	barred_corporations	derived	M5a2	pending	1976	
-Ecosystem	active_schemas	derived	M5b	pending	1977	
+Ecosystem	active_schemas	derived	M3a	pending	1977	
 Ecosystem	archived_schemas	derived	M3a	pending	1977	
 Ecosystem	accreditations	derived	M5b	pending	1978	
 Ecosystem	accreditations_ecosystem	derived	M5b	pending	1978	
@@ -211,9 +211,9 @@ Ecosystem	tu	derived	M5b	pending	1978
 Ecosystem	issued	derived	M6	pending	1978	
 Ecosystem	verified	derived	M6	pending	1978	
 Ecosystem	ecosystem_slash_events	derived	M5b	pending	1978	
-Ecosystem	fiat_value	derived	M3a	pending	1979	
+Ecosystem	fiat_value	derived	M5b	pending	1979	
 Ecosystem	participant_corporations	derived	M5a1	pending	1980	
-Ecosystem	versions	stored	M3a	pending	1981	
+Ecosystem	versions	stored	M3b	pending	1981	
 Ecosystem	resolved_names	derived	M8b	pending	1982	
 Ecosystem	trust_data	derived	M8b	pending	1983	
 EcosystemParticipant	corporation_id	derived	M5a1	pending	2096	

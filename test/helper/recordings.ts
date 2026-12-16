@@ -6,6 +6,7 @@ const override = process.env.IDX5_RECORDINGS_DIR
 // The committed chain recordings; IDX5_RECORDINGS_DIR points at another folder with the same files
 export const M0_DIR = path.join(fixtures, 'm0')
 export const M2_DIR = path.join(fixtures, 'm2')
+export const M3A_DIR = path.join(fixtures, 'm3a')
 export const RECORDINGS_DIR = override ?? M0_DIR
 export const M2_RECORDINGS_DIR = override ?? M2_DIR
 export const recordingFile = (name: string): string => path.join(RECORDINGS_DIR, name)
@@ -16,4 +17,5 @@ export const RECORDING_SETS: [string, string][] = override
   : [
       ['m0', M0_DIR],
       ['m2', M2_DIR],
+      ['m3a', M3A_DIR],
     ]
