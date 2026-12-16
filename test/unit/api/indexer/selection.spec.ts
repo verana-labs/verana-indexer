@@ -1,0 +1,315 @@
+import { toBech32 } from '@cosmjs/encoding'
+import { describe, expect, test } from '@jest/globals'
+import {
+  type Filter,
+  FilterError,
+  filterCondition,
+  filterOfParams,
+  filterParams,
+  isEmptyFilter,
+  matches,
+  NO_RESOLUTION,
+  parseFilter,
+  type Resolution,
+  type RoutedItem,
+} from '../../../../src/api/indexer/selection'
+
+const account = (n: number, length = 20): string => toBech32('verana', new Uint8Array(length).fill(n))
+const accounts = (count: number): string[] => Array.from({ length: count }, (_, i) => account(i + 1))
+
+const fails = (fn: () => unknown, text?: string) => {
+  expect(fn).toThrow(FilterError)
+  if (text) expect(fn).toThrow(text)
+}
+
+const query = (input: Record<string, string>) => parseFilter(input, 'query')
+const subscribe = (input: Record<string, unknown>) => parseFilter(input, 'subscribe')
+
+describe('B40 B42 query strings', () => {
+  test('no parameter is no filter, network=false is no network', () => {
+    expect(isEmptyFilter(query({}))).toBe(true)
+    expect(isEmptyFilter(query({ network: 'false' }))).toBe(true)
+    expect(isEmptyFilter(query({ network: 'true' }))).toBe(false)
+  })
+
+  test('B42 an empty list is a given filter, not an error', () => {
+    for (const name of ['vs_ids', 'vids', 'corporation_ids', 'exchange_ids', 'accounts']) {
+      const f = query({ [name]: '' })
+      expect(Object.values(f)).toEqual([[]])
+      expect(isEmptyFilter(f)).toBe(false)
+    }
+  })
+
+  test('lists are comma separated, duplicates drop, ids are canonical decimals', () => {
+    expect(query({ vs_ids: '3,1,3', corporation_ids: '2,9' })).toEqual({
+      vsIds: ['3', '1'],
+      corporationIds: ['2', '9'],
+    })
+    expect(query({ corporation_id: '18446744073709551615' }).corporationId).toBe('18446744073709551615')
+  })
+
+  test('B42 a malformed list is 400: empty entry, zero, leading zero, sign, word, too big', () => {
+    for (const bad of ['1,,2', ',1', '1,', '0', '01', '-1', 'x', '1,x', '18446744073709551616']) {
+      fails(() => query({ vs_ids: bad }), 'vs_ids')
+      fails(() => query({ corporation_ids: bad }), 'corporation_ids')
+    }
+    for (const bad of ['', '0', '01', 'a']) fails(() => query({ corporation_id: bad }), 'corporation_id')
+    fails(() => query({ vids: 'did:web:a,,did:web:b' }), 'vids')
+  })
+
+  test('A4 corporation_ids and accounts hold at most 64 entries, the other lists have no cap', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1)).join(',')
+    expect(query({ corporation_ids: ids(64) }).corporationIds).toHaveLength(64)
+    fails(() => query({ corporation_ids: ids(65) }), 'at most 64')
+    expect(query({ accounts: accounts(64).join(',') }).accounts).toHaveLength(64)
+    fails(() => query({ accounts: accounts(65).join(',') }), 'at most 64')
+    expect(query({ vs_ids: ids(100) }).vsIds).toHaveLength(100)
+    expect(query({ exchange_ids: ids(100) }).exchangeIds).toHaveLength(100)
+  })
+
+  test('exchange ids are lower case, accounts are lower case bech32 of 20 or 32 bytes', () => {
+    expect(query({ exchange_ids: 'AbC,abc,X' }).exchangeIds).toEqual(['abc', 'x'])
+    expect(query({ accounts: account(1).toUpperCase() }).accounts).toEqual([account(1)])
+    expect(query({ accounts: account(2, 32) }).accounts).toEqual([account(2, 32)])
+    for (const bad of ['verana1abc', account(1, 19), toBech32('cosmos', new Uint8Array(20)), 'x', `${account(1)},`]) {
+      fails(() => query({ accounts: bad }), 'accounts')
+    }
+  })
+
+  test('network is true or false only', () => {
+    for (const bad of ['1', 'True', 'yes', '']) fails(() => query({ network: bad }), 'network')
+  })
+
+  test('an unknown parameter is refused, paging parameters pass', () => {
+    fails(() => query({ foo: '1' }), 'foo')
+    expect(query({ after_id: '4', limit: '3', after_block_height: '9' })).toEqual({})
+  })
+
+  test('the route parameters parse the same way and rebuild the filter', () => {
+    const defs = filterParams()
+    expect(defs.map((d) => d.name)).toEqual([
+      'vs_ids',
+      'vids',
+      'corporation_id',
+      'corporation_ids',
+      'exchange_ids',
+      'accounts',
+      'network',
+    ])
+    const values = Object.fromEntries(defs.map((d) => [d.name, undefined as unknown]))
+    values.vs_ids = defs[0].parse('1,2')
+    values.network = defs[6].parse('true')
+    expect(filterOfParams(values)).toEqual({ vsIds: ['1', '2'], network: true })
+  })
+})
+
+describe('A6 W4 W6 subscribe messages', () => {
+  test('every field is optional, action is not a filter field', () => {
+    expect(subscribe({ action: 'subscribe' })).toEqual({})
+    expect(isEmptyFilter(subscribe({ action: 'subscribe', network: false }))).toBe(true)
+  })
+
+  test('arrays of strings parse like the query lists', () => {
+    expect(
+      subscribe({
+        action: 'subscribe',
+        vs_ids: ['7', '8', '7'],
+        vids: ['did:web:a'],
+        corporation_id: '4',
+        corporation_ids: ['5'],
+        exchange_ids: ['AB'],
+        accounts: [account(1).toUpperCase()],
+        network: true,
+      })
+    ).toEqual({
+      vsIds: ['7', '8'],
+      vids: ['did:web:a'],
+      corporationId: '4',
+      corporationIds: ['5'],
+      exchangeIds: ['ab'],
+      accounts: [account(1)],
+      network: true,
+    })
+  })
+
+  test('B42 an empty array is a given filter', () => {
+    expect(subscribe({ vs_ids: [], accounts: [] })).toEqual({ vsIds: [], accounts: [] })
+  })
+
+  test('types are strict: a number, null, a string for a list, a comma string, a string for network', () => {
+    fails(() => subscribe({ vs_ids: [1] }), 'entry 1 must be a string')
+    fails(() => subscribe({ vs_ids: [null] }), 'vs_ids')
+    fails(() => subscribe({ vs_ids: '1' }), 'must be an array')
+    fails(() => subscribe({ vs_ids: '1,2' }), 'must be an array')
+    fails(() => subscribe({ vs_ids: null }), 'vs_ids')
+    fails(() => subscribe({ corporation_id: 4 }), 'corporation_id')
+    fails(() => subscribe({ corporation_id: ['4'] }), 'corporation_id')
+    fails(() => subscribe({ corporation_ids: [4] }), 'corporation_ids')
+    fails(() => subscribe({ network: 'true' }), 'network')
+    fails(() => subscribe({ network: null }), 'network')
+    fails(() => subscribe({ network: 1 }), 'network')
+    fails(() => subscribe({ accounts: [account(1), 5] }), 'entry 2')
+  })
+
+  test('malformed values and unknown fields are refused', () => {
+    fails(() => subscribe({ vs_ids: ['0'] }), 'vs_ids')
+    fails(() => subscribe({ vs_ids: ['1', ''] }), 'entry 2')
+    fails(() => subscribe({ accounts: ['verana1x'] }), 'accounts')
+    fails(() => subscribe({ foo: 1 }), '"foo"')
+    fails(() => subscribe({ limit: '3' }), '"limit"')
+    fails(() => parseFilter(null as never, 'subscribe'))
+    fails(() => parseFilter([] as never, 'subscribe'))
+  })
+
+  test('A4 more than 64 corporation_ids or accounts is refused, 64 is not', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1))
+    expect(subscribe({ corporation_ids: ids(64) }).corporationIds).toHaveLength(64)
+    fails(() => subscribe({ corporation_ids: ids(65) }), 'at most 64')
+    fails(() => subscribe({ accounts: accounts(65) }), 'at most 64')
+    expect(subscribe({ vs_ids: ids(200) }).vsIds).toHaveLength(200)
+  })
+})
+
+const item = (over: Partial<RoutedItem> = {}): RoutedItem => ({
+  id: '1',
+  height: 10,
+  signer: null,
+  corporationId: null,
+  vsIds: [],
+  corporationIds: [],
+  corpAll: false,
+  vidRefs: [],
+  accounts: [],
+  exchangeId: null,
+  network: false,
+  ...over,
+})
+
+describe('B40 selection rules in memory', () => {
+  test('rule 3 no filter selects every event', () => {
+    expect(matches(item(), {})).toBe(true)
+    expect(matches(item({ network: true }), { network: false })).toBe(true)
+  })
+
+  test('vs_ids selects events linked to one of them', () => {
+    const f: Filter = { vsIds: ['7', '9'] }
+    expect(matches(item({ vsIds: ['9'] }), f)).toBe(true)
+    expect(matches(item({ vsIds: ['8'] }), f)).toBe(false)
+    expect(matches(item(), f)).toBe(false)
+  })
+
+  test('rule 4 an empty list matches nothing, also next to other filters of its branch', () => {
+    expect(matches(item({ vsIds: ['7'] }), { vsIds: [] })).toBe(false)
+    expect(matches(item({ network: true }), { vsIds: [] })).toBe(false)
+    expect(matches(item({ vsIds: ['7'] }), { vsIds: [], vids: [] })).toBe(false)
+    expect(matches(item({ corporationId: '4' }), { corporationIds: [] })).toBe(false)
+  })
+
+  test('rule 4 an empty list in one branch empties the intersection', () => {
+    const i = item({ vsIds: ['7'], corporationIds: ['4'] })
+    expect(matches(i, { vsIds: ['7'], corporationIds: [] })).toBe(false)
+    expect(matches(i, { vsIds: [], corporationId: '4' })).toBe(false)
+  })
+
+  test('rule 4 an empty exchange_ids or accounts adds nothing and does not empty the rest', () => {
+    const i = item({ vsIds: ['7'], exchangeId: 'AB', accounts: [account(1)] })
+    expect(matches(i, { vsIds: ['7'], exchangeIds: [], accounts: [] })).toBe(true)
+    expect(matches(i, { exchangeIds: [] })).toBe(false)
+    expect(matches(i, { accounts: [] })).toBe(false)
+  })
+
+  test('rule 1 both branches must match', () => {
+    const f: Filter = { vsIds: ['7'], corporationId: '4' }
+    expect(matches(item({ vsIds: ['7'], corporationIds: ['4'] }), f)).toBe(true)
+    expect(matches(item({ vsIds: ['7'], corporationIds: ['5'] }), f)).toBe(false)
+    expect(matches(item({ vsIds: ['8'], corporationIds: ['4'] }), f)).toBe(false)
+  })
+
+  test('the corporation branch is the union of corporation_id and corporation_ids, acting corporation included', () => {
+    const f: Filter = { corporationId: '4', corporationIds: ['5', '6'] }
+    expect(matches(item({ corporationId: '4' }), f)).toBe(true)
+    expect(matches(item({ corporationIds: ['6'] }), f)).toBe(true)
+    expect(matches(item({ corporationId: '7', corporationIds: ['8'] }), f)).toBe(false)
+  })
+
+  test('rule 2 exchange_ids compare in lower case and add their events', () => {
+    const f: Filter = { vsIds: ['7'], exchangeIds: ['ab'] }
+    expect(matches(item({ exchangeId: 'AB' }), f)).toBe(true)
+    expect(matches(item({ exchangeId: 'cd' }), f)).toBe(false)
+    expect(matches(item({ vsIds: ['7'] }), f)).toBe(true)
+  })
+
+  test('rule 2 accounts match the stored accounts only', () => {
+    const f: Filter = { accounts: [account(1)] }
+    expect(matches(item({ accounts: [account(2), account(1)] }), f)).toBe(true)
+    expect(matches(item({ signer: account(1) }), f)).toBe(false)
+    expect(matches(item({ signer: account(3), accounts: [account(2)] }), f)).toBe(false)
+  })
+
+  test('rule 2 network=true alone selects only network events, and adds them to a branch', () => {
+    expect(matches(item({ network: true }), { network: true })).toBe(true)
+    expect(matches(item({ vsIds: ['7'] }), { network: true })).toBe(false)
+    expect(matches(item({ network: true }), { vsIds: ['7'], network: true })).toBe(true)
+    expect(matches(item({ vsIds: ['7'] }), { vsIds: ['7'], network: true })).toBe(true)
+    expect(matches(item({ network: true }), { vsIds: ['7'], network: false })).toBe(false)
+  })
+})
+
+describe('B40 read-time expansion through a resolution', () => {
+  const resolution: Resolution = {
+    vsOwners: [{ entry: '7', corporation: '4', from: 5 }],
+    vidRows: [
+      { ref: '1', entry: '7', vid: 'did:a', from: 5, to: 20, owner: { corporation: '4', from: 5 } },
+      { ref: '2', entry: '8', vid: 'did:a', from: 30, to: null, owner: { corporation: '6', from: 30 } },
+    ],
+    corporationEntries: ['7', '9'],
+  }
+
+  test('a corporation matches events linked to an entry it owns', () => {
+    expect(matches(item({ vsIds: ['9'] }), { corporationId: '4' }, resolution)).toBe(true)
+    expect(matches(item({ vsIds: ['10'] }), { corporationId: '4' }, resolution)).toBe(false)
+    expect(matches(item({ vsIds: ['9'] }), { corporationId: '4' }, NO_RESOLUTION)).toBe(false)
+  })
+
+  test('a corp_all event is linked to the entries the corporation owns from their creation block', () => {
+    const all = item({ corpAll: true, corporationIds: ['4'], height: 10 })
+    expect(matches(all, { vsIds: ['7'] }, resolution)).toBe(true)
+    expect(matches({ ...all, height: 4 }, { vsIds: ['7'] }, resolution)).toBe(false)
+    expect(matches(all, { vsIds: ['8'] }, { ...resolution, vsOwners: [], vidRows: [] })).toBe(false)
+    expect(matches({ ...all, corpAll: false }, { vsIds: ['7'] }, resolution)).toBe(false)
+  })
+
+  test('a vid matches events linked to an entry that held it at the event block, window ends included', () => {
+    const f: Filter = { vids: ['did:a'] }
+    expect(matches(item({ vsIds: ['7'], height: 5 }), f, resolution)).toBe(true)
+    expect(matches(item({ vsIds: ['7'], height: 20 }), f, resolution)).toBe(true)
+    expect(matches(item({ vsIds: ['7'], height: 21 }), f, resolution)).toBe(false)
+    expect(matches(item({ vsIds: ['7'], height: 4 }), f, resolution)).toBe(false)
+    expect(matches(item({ vsIds: ['8'], height: 29 }), f, resolution)).toBe(false)
+    expect(matches(item({ vsIds: ['8'], height: 1000 }), f, resolution)).toBe(true)
+  })
+
+  test('a vid matches the events that reference its history row', () => {
+    expect(matches(item({ vidRefs: ['2'], height: 1 }), { vids: ['did:a'] }, resolution)).toBe(true)
+    expect(matches(item({ vidRefs: ['3'], height: 1 }), { vids: ['did:a'] }, resolution)).toBe(false)
+  })
+
+  test('without a resolver only direct columns match', () => {
+    expect(matches(item({ vsIds: ['7'] }), { vids: ['did:a'] }, NO_RESOLUTION)).toBe(false)
+    expect(matches(item({ vsIds: ['7'] }), { vsIds: ['7'] }, NO_RESOLUTION)).toBe(true)
+  })
+})
+
+describe('SQL condition', () => {
+  test('no filter has no condition, an empty list is false', () => {
+    expect(filterCondition({})).toBeNull()
+    expect(filterCondition({ network: false })).toBeNull()
+    expect(filterCondition({ vsIds: [] })?.sql).toContain('false')
+  })
+
+  test('values travel as bindings, never in the text', () => {
+    const c = filterCondition({ exchangeIds: ["x'); drop table activity_items;--"] })
+    expect(c?.sql).not.toContain('drop')
+    expect(c?.bindings).toHaveLength(1)
+  })
+})

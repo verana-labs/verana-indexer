@@ -22,7 +22,13 @@ function InterNamespaceMiddleware(opts: any) {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-expect-error
         this.logger.info(`Create internamespace broker for '${ns} namespace...'`)
-        const brokerOpts = _.defaultsDeep({}, nsOpts, { nodeID: null, middlewares: null }, broker.options)
+        // only the outer broker handles SIGTERM: an inner one would exit the process before the services stop
+        const brokerOpts = _.defaultsDeep(
+          {},
+          nsOpts,
+          { nodeID: null, middlewares: null, skipProcessEventRegistration: true },
+          broker.options
+        )
         brokers[ns] = new ServiceBroker(brokerOpts)
       })
     },

@@ -1,49 +1,48 @@
-import { Action, Service } from '@ourparentcenter/moleculer-decorators-extended'
-import type { IncomingMessage, ServerResponse } from 'http'
-import { ServiceBroker } from 'moleculer'
-import ApiGateway from 'moleculer-web'
+import type http from 'node:http'
+import { Event, Service } from '@ourparentcenter/moleculer-decorators-extended'
+import Knex from 'knex'
+import type { Context, ServiceBroker } from 'moleculer'
+import { apiConfig } from '../../api/config'
+import type { ApiServer } from '../../api/server'
+import { startApi } from '../../api/start'
 import BaseService from '../../base/base.service'
-import { buildCorsSettings } from './cors_settings'
+import type { Logger } from '../../core/types'
+import { getConfigForEnv } from '../../knexfile'
 
-const DEFAULT_ROUTE_CONFIG = {
-  mappingPolicy: 'restrict' as const,
-  bodyParsers: {
-    json: true,
-    urlencoded: { extended: true },
-  },
-}
-
-function createOnError() {
-  return (_req: IncomingMessage, res: ServerResponse, err: any) => {
-    const rawStatus = err?.code ?? 500
-    const status = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 500
-    if (!res.headersSent) {
-      res.writeHead(status, { 'Content-Type': 'application/json' })
-    }
-    res.end(JSON.stringify({ error: err?.message || 'Internal Server Error', code: status }))
-  }
-}
-
-export function createRoute(path: string, aliases: Record<string, string>) {
-  return { path, aliases, ...DEFAULT_ROUTE_CONFIG, onError: createOnError() }
-}
-
-@Service({
-  name: 'api',
-  mixins: [ApiGateway],
-  settings: {
-    port: process.env.PORT || 3001,
-    cors: buildCorsSettings(),
-    routes: [createRoute('/', { 'GET health': 'api.health' })],
-  },
-})
+@Service({ name: 'api' })
 export default class ApiService extends BaseService {
+  public server: http.Server | null = null
+  private api: ApiServer | null = null
+  private db: ReturnType<typeof Knex> | null = null
+
   public constructor(public broker: ServiceBroker) {
     super(broker)
   }
 
-  @Action()
-  health() {
-    return { status: 'ok' }
+  async started() {
+    const config = apiConfig()
+    const base = getConfigForEnv()
+    this.db = Knex({ ...base, pool: { ...base.pool, min: 0, max: config.readPoolMax } })
+    const log: Logger = {
+      debug: (m, d) => this.logger.debug(m, d),
+      info: (m, d) => this.logger.info(m, d),
+      warn: (m, d) => this.logger.warn(m, d),
+      error: (m, d) => this.logger.error(m, d),
+    }
+    const started = await startApi({ db: this.db, port: Number(process.env.PORT ?? 3001), log })
+    this.api = started.api
+    this.server = started.api.server
+    this.logger.info(`API listening on ${started.port}`)
+  }
+
+  @Event({ name: 'indexer.block.processed' })
+  onBlockProcessed(ctx: Context<{ height?: number }>) {
+    this.api?.notifyProcessed(ctx.params?.height)
+  }
+
+  async stopped() {
+    await this.api?.close()
+    await this.db?.destroy()
+    await super.stopped()
   }
 }

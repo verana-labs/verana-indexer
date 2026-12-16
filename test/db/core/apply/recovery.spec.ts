@@ -47,7 +47,7 @@ describe('status and recovery', () => {
     })
     const last = (await state(t.db)).last_error as { message: string; service: string; timestamp: string }
     expect(last.message).toBe('HTTP 503 from [address]')
-    expect(last.service).toBe('applier')
+    expect(last.service).toBe('apply')
     expect(last.message).not.toMatch(/10\.1\.2\.3/)
   })
 

@@ -448,8 +448,8 @@ describe('migrations create the tables of the defs', () => {
       await migration.up(bare.db)
       expect(await bare.db.schema.hasTable(`module_params_${mod}_v`)).toBe(true)
       expect(await bare.db.schema.hasTable(`module_params_${mod}_keys`)).toBe(true)
-      const columns = Object.keys(await bare.db(`module_params_${mod}_v`).columnInfo())
-      expect(columns).toEqual(['entry_id', 'valid_from', 'valid_to', ...defOf(mod).fields.map(columnOf)])
+      const columns = Object.keys(await bare.db(`module_params_${mod}_v`).columnInfo()).sort()
+      expect(columns).toEqual(['entry_id', 'valid_from', 'valid_to', ...defOf(mod).fields.map(columnOf)].sort())
       await migration.down(bare.db)
       expect(await bare.db.schema.hasTable(`module_params_${mod}_v`)).toBe(false)
     } finally {

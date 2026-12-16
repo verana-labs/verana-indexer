@@ -60,17 +60,6 @@ function violations(blocks: DecodedBlock[], proposals: Map<string, ProposalRecor
   return { bad, checked, origins }
 }
 
-// Events of the recordings whose origin the table does not list. None is a splitter fault: each is the table.
-const TABLE_GAPS: Record<string, string> = {
-  'sdk/message PROPOSAL':
-    'rule 2 gives the top-level message event of a group MsgExec to the first inner message; bank also emits message with only sender',
-  'sdk/message END_BLOCK': 'bank emits message with only sender for the transfers of the ds payouts and burns',
-  'sdk/coin_spent PROPOSAL': 'module-call bank events take the origin of the message that causes them',
-  'sdk/coin_received PROPOSAL': 'module-call bank events take the origin of the message that causes them',
-  'sdk/transfer PROPOSAL': 'module-call bank events take the origin of the message that causes them',
-  'sdk/set_feegrant PROPOSAL': 'a de message executed by a proposal calls x/feegrant, a module call',
-}
-
 async function recorded(files: string[]) {
   const codecs = createCodecs()
   const proposals = new Map<string, ProposalRecord>()
@@ -136,16 +125,16 @@ describe('R22 the origin of every event is one the Event table allows', () => {
     expect([r.checked, r.bad.size]).toEqual([1, 0])
   })
 
-  test('the slices of both recordings: no origin outside the table but the listed gaps', async () => {
+  test('the slices of both recordings: no origin outside the table', async () => {
     const r = await recorded([path.join(fixtures, 'seg1-cut.jsonl.gz'), path.join(fixtures, 'seg2.jsonl.gz')])
     expect(r.checked).toBeGreaterThan(1000)
     expect([...r.origins].sort()).toEqual(['END_BLOCK', 'PROPOSAL', 'TX'])
-    expect(Object.keys(Object.fromEntries(r.bad)).filter((k) => !(k in TABLE_GAPS))).toEqual([])
+    expect([...r.bad]).toEqual([])
   })
 
-  test('both full recordings: the origins outside the table are exactly the listed gaps', async () => {
+  test('both full recordings: no origin outside the table', async () => {
     const r = await recorded([path.join(dir, 'seg1.jsonl.gz'), path.join(dir, 'seg2.jsonl.gz')])
     expect(r.checked).toBeGreaterThan(9000)
-    expect(Object.keys(Object.fromEntries(r.bad)).sort()).toEqual(Object.keys(TABLE_GAPS).sort())
+    expect([...r.bad]).toEqual([])
   })
 })

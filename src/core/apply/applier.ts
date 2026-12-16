@@ -22,6 +22,7 @@ import { TickSchedule } from './schedule'
 import { blockTime, closeSegment, type IndexerState, insertSegment, readSegments, readState } from './state'
 import {
   backoffMs,
+  beat,
   fullMessage,
   isTransient,
   markRunning,
@@ -57,6 +58,8 @@ export interface ApplierOptions {
   phase2?: (trx: Trx, height: number) => Promise<void>
   sleep?: (ms: number) => Promise<void>
   now?: () => number
+  // called after a commit that moved processed_height
+  onProcessed?: (height: number) => void
 }
 
 export interface RunResult {
@@ -167,7 +170,19 @@ export class Applier {
   // Runs until the tip (follow = false), until stopped, or until a permanent error
   async run(): Promise<RunResult> {
     const startedAt = this.now()
-    await markRunning(this.db)
+    await markRunning(this.db, new Date(startedAt))
+    const timer = setInterval(() => {
+      beat(this.db, new Date(this.now())).catch(() => undefined)
+    }, this.blockIntervalMs)
+    timer.unref()
+    try {
+      return await this.loop(startedAt)
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
+  private async loop(startedAt: number): Promise<RunResult> {
     const result = async (status: RunResult['status'], error: PublicError | null): Promise<RunResult> => {
       if (status === 'aborted') await markShutdown(this.db).catch(() => undefined)
       return {
@@ -260,6 +275,15 @@ export class Applier {
       throw error
     }
     this.state = { ...this.state, processedHeight: height, processedTimeNs: timeNs }
+    this.announce(height)
+  }
+
+  private announce(height: number): void {
+    try {
+      this.opts.onProcessed?.(height)
+    } catch (error) {
+      this.log.warn('onProcessed failed', { error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   // What the node's genesis means for the indexed chain: the first segment, a continuation, or a restart
@@ -402,6 +426,7 @@ export class Applier {
                 processed_time_ns: timeNs.toString(),
                 processed_at_ns: processedAt(this.now()),
               }),
+          heartbeat_at_ns: processedAt(this.now()),
           ...runningStatus,
         })
       await run.trx.commit()
@@ -428,6 +453,7 @@ export class Applier {
       this.pending = null
     }
     if (run.resolverWork) await this.finishPhase2(height, timeNs)
+    else this.announce(height)
   }
 
   private blockCtx(run: Run, block: DecodedBlock): BlockCtx {

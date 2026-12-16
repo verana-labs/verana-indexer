@@ -11,7 +11,7 @@ import { normalise, type Params, paramsAt, readRecording } from './recorded_para
 const dir = RECORDINGS_DIR
 
 const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
-const WALL_CLOCK = ['processed_at_ns', 'stopped_at', 'last_error']
+const WALL_CLOCK = ['processed_at_ns', 'heartbeat_at_ns', 'stopped_at', 'last_error']
 // genesis, around and at each update (37, 677, 690, 703, 884), last of segment 1, first and last of segment 2
 const HEIGHTS = [1, 36, 37, 676, 677, 689, 690, 702, 703, 883, 884, 918, 919, 961]
 

@@ -1,7 +1,7 @@
 import { Service } from '@ourparentcenter/moleculer-decorators-extended'
 import type { ServiceBroker } from 'moleculer'
 import BaseService from '../../base/base.service'
-import knex from '../../common/utils/db_connection'
+import knex, { closeDb } from '../../common/utils/db_connection'
 import { Applier } from '../../core/apply/applier'
 import { applierSettings } from '../../core/apply/settings'
 import { RpcSource } from '../../core/fetch/rpc_source'
@@ -42,6 +42,9 @@ export default class ApplierService extends BaseService {
       prefetch: { maxBytes: settings.prefetchBytes },
       blockIntervalMs: settings.blockIntervalMs,
       follow: true,
+      onProcessed: (height) => {
+        void this.broker.emit('indexer.block.processed', { height })
+      },
       log,
     })
     this.done = this.applier.run().then((result) => {
@@ -52,6 +55,7 @@ export default class ApplierService extends BaseService {
   async stopped() {
     this.applier?.stop()
     await this.done
+    await closeDb()
     await super.stopped()
   }
 }

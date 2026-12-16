@@ -1,0 +1,46 @@
+import { describe, expect, test } from '@jest/globals'
+import { apiConfig } from '../../../src/api/config'
+
+describe('api config', () => {
+  test('B15 A9 the block interval comes from BLOCK_INTERVAL_MS, default 1000', () => {
+    expect(apiConfig({}).blockIntervalMs).toBe(1000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: '6000' }).blockIntervalMs).toBe(6000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: 'x' }).blockIntervalMs).toBe(1000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: '0' }).blockIntervalMs).toBe(1000)
+  })
+
+  test('spec point 12 the request deadline defaults to 10 s; the read pool, body and query limits have defaults', () => {
+    const c = apiConfig({})
+    expect([c.requestTimeoutMs, c.maxQueryBytes, c.maxBodyBytes, c.stateCacheMs]).toEqual([
+      10_000, 16_384, 65_536, 1000,
+    ])
+    expect(apiConfig({ API_REQUEST_TIMEOUT_MS: '250', API_READ_POOL_MAX: '3' })).toMatchObject({
+      requestTimeoutMs: 250,
+      readPoolMax: 3,
+    })
+  })
+
+  test('B17 CORS follows the existing settings', () => {
+    expect(apiConfig({}).cors).toEqual({ origin: '*', methods: ['GET', 'POST', 'OPTIONS'] })
+    expect(apiConfig({ CORS_ENABLED: 'false' }).cors).toBeUndefined()
+    expect(apiConfig({ CORS_ORIGINS: 'https://a.org' }).cors?.origin).toEqual(['https://a.org'])
+  })
+
+  test('A5 W12 the WebSocket limits have defaults and read the environment', () => {
+    expect(apiConfig({}).ws).toEqual({
+      maxBufferedBytes: 8 * 1024 * 1024,
+      backpressureWindowMs: 10_000,
+      maxConnections: 10_000,
+      pingIntervalMs: 30_000,
+      subscribeTimeoutMs: 30_000,
+      closeGraceMs: 5000,
+    })
+    expect(
+      apiConfig({ WS_MAX_BUFFERED_BYTES: '1024', WS_BACKPRESSURE_WINDOW_MS: '50', WS_MAX_CONNECTIONS: '3' }).ws
+    ).toMatchObject({ maxBufferedBytes: 1024, backpressureWindowMs: 50, maxConnections: 3 })
+  })
+
+  test('overrides win', () => {
+    expect(apiConfig({}, { requestTimeoutMs: 5 }).requestTimeoutMs).toBe(5)
+  })
+})

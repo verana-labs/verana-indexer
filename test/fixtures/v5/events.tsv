@@ -66,7 +66,7 @@ xr	grant_exchange_rate_authorization		PROPOSAL	/verana.xr.v1.MsgGrantExchangeRat
 xr	revoke_exchange_rate_authorization		PROPOSAL	/verana.xr.v1.MsgRevokeExchangeRateAuthorization	/verana.xr.v1.MsgRevokeExchangeRateAuthorization	EXCHANGE_RATE_AUTHORIZATION	M3a	pending	1350
 xr	update_module_parameters		PROPOSAL	/verana.xr.v1.MsgUpdateParams	/verana.xr.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1351
 xr	(none)		END_BLOCK			EXCHANGE_RATE	M3a	pending	1352
-sdk	message		TX				M1a	pending	1362
+sdk	message		TX,PROPOSAL,END_BLOCK				M1a	pending	1362
 sdk	cosmos.group.v1.EventCreateGroup		TX,PROPOSAL			GROUP	M2	pending	1363
 sdk	cosmos.group.v1.EventCreateGroupPolicy		TX,PROPOSAL			GROUP	M2	pending	1363
 sdk	cosmos.group.v1.EventUpdateGroup		TX,PROPOSAL			GROUP	M2	pending	1363
@@ -78,14 +78,14 @@ sdk	cosmos.group.v1.EventWithdrawProposal		TX,PROPOSAL			GROUP_PROPOSAL	M2	pendi
 sdk	cosmos.group.v1.EventExec		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1363
 sdk	cosmos.group.v1.EventProposalPruned		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1363
 sdk	cosmos.group.v1.EventTallyError		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1363
-sdk	set_feegrant		TX			FEE_GRANT	M4	pending	1364
+sdk	set_feegrant		TX,PROPOSAL			FEE_GRANT	M4	pending	1364
 sdk	revoke_feegrant		TX			FEE_GRANT	M4	pending	1364
 sdk	use_feegrant		TX			FEE_GRANT	M4	pending	1364
 sdk	update_feegrant		TX			FEE_GRANT	M4	pending	1364
 sdk	tx		TX				M4	pending	1365
-sdk	transfer		TX,END_BLOCK				M5a1	pending	1366
-sdk	coin_spent		TX,END_BLOCK				M5a1	pending	1366
-sdk	coin_received		TX,END_BLOCK				M5a1	pending	1366
+sdk	transfer		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
+sdk	coin_spent		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
+sdk	coin_received		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
 sdk	burn		TX,END_BLOCK				M6	pending	1366
 sdk	create_validator		TX,PROPOSAL			VALIDATOR	M2	pending	1367
 sdk	complete_unbonding		END_BLOCK			VALIDATOR	M2	pending	1367

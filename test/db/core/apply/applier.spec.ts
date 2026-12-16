@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import type { Applier } from '../../../../src/core/apply/applier'
 import { type DecodedBlock, defineModule, type Mode } from '../../../../src/core/types'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, sdk, T0, tx, vev } from '../../../fixtures/core/apply/blocks'
 import { control } from '../../../fixtures/modules_m1a/control'
@@ -128,7 +129,7 @@ describe('dispatch', () => {
     const result = await makeApplier(t, new MemorySource(doc, blocks)).run()
     expect(result.status).toBe('stopped')
     expect(result.error?.message).toBe('block 2: unknown event vs/fx_nope')
-    expect(result.error?.service).toBe('applier')
+    expect(result.error?.service).toBe('apply')
     expect(await t.db('activity_items')).toHaveLength(0)
     expect(await t.db('blocks')).toHaveLength(0)
     expect(await t.db('segments')).toHaveLength(0)
@@ -140,7 +141,7 @@ describe('dispatch', () => {
     })
     expect((await state(t.db)).last_error).toMatchObject({
       message: 'block 2: unknown event vs/fx_nope',
-      service: 'applier',
+      service: 'apply',
     })
   })
 
@@ -346,6 +347,66 @@ describe('commits', () => {
       processed_at_ns: '1700000000123000000',
       processed_time_ns: (T0 + SEC).toString(),
     })
+  })
+
+  test('the heartbeat is written with the start and with each commit, from the injected clock', async () => {
+    let now = 1_700_000_000_000
+    const seen: string[] = []
+    t.db.on('query', (q: { sql: string; bindings?: unknown[] }) => {
+      if (/heartbeat_at_ns/.test(q.sql)) seen.push(String(q.bindings?.[0]))
+    })
+    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 4, T0)), {
+      commitBlocks: 2,
+      now: () => (now += 1000),
+    }).run()
+    expect(seen.length).toBeGreaterThanOrEqual(3)
+    expect((await state(t.db)).heartbeat_at_ns).toMatch(/^17000000\d{2}000000000$/)
+  })
+
+  test('the heartbeat keeps beating at the tip and while the applier waits for the node', async () => {
+    const beats = async (applier: Applier, runFor: number): Promise<bigint[]> => {
+      const done = applier.run()
+      const values: bigint[] = []
+      const until = Date.now() + runFor
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 15))
+        values.push(BigInt(String((await state(t.db)).heartbeat_at_ns)))
+      }
+      applier.stop()
+      await done
+      return values
+    }
+    const distinct = (values: bigint[]) => new Set(values).size
+
+    const tip = await beats(
+      makeApplier(t, new MemorySource(doc, emptyBlocks(1, 2, T0)), {
+        follow: true,
+        blockIntervalMs: 20,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        now: Date.now,
+      }),
+      400
+    )
+    expect(distinct(tip)).toBeGreaterThanOrEqual(5)
+
+    // the node does not answer: the backoff sleep of 10 s does not stop the beat
+    const source = new MemorySource(doc, emptyBlocks(1, 2, T0))
+    source.latestHeight = async () => {
+      throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+    }
+    let wake: () => void = () => undefined
+    const backoff = new Promise<void>((resolve) => {
+      wake = resolve
+    })
+    const applier = makeApplier(t, source, { blockIntervalMs: 20, sleep: () => backoff, now: Date.now })
+    const stop = applier.stop.bind(applier)
+    applier.stop = () => {
+      stop()
+      wake()
+    }
+    const down = await beats(applier, 400)
+    expect(distinct(down)).toBeGreaterThanOrEqual(5)
+    expect(await state(t.db)).toMatchObject({ is_crawling: false, stopped_reason: 'waiting for the node' })
   })
 
   test('empty blocks cost no statement beyond the buffered rows', async () => {

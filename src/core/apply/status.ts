@@ -2,7 +2,7 @@ import { cleanText, jsonText } from '../encode/sanitize'
 import { HeightNotFound, RpcError, resultsPending } from '../fetch/errors'
 import type { Db } from '../types'
 
-export const SERVICE = 'applier'
+export const SERVICE = 'apply'
 
 export interface PublicError {
   message: string
@@ -89,8 +89,17 @@ export const backoffMs = (attempt: number): number =>
 
 const nowNs = (now: Date): string => (BigInt(now.getTime()) * BigInt(1_000_000)).toString()
 
-export async function markRunning(db: Db): Promise<void> {
-  await db('indexer_state').where('id', 1).update({ is_running: true })
+export async function markRunning(db: Db, now = new Date()): Promise<void> {
+  await db('indexer_state')
+    .where('id', 1)
+    .update({ is_running: true, heartbeat_at_ns: nowNs(now) })
+}
+
+// Sign of life, written between commits and while the applier waits for the node
+export async function beat(db: Db, now = new Date()): Promise<void> {
+  await db('indexer_state')
+    .where('id', 1)
+    .update({ heartbeat_at_ns: nowNs(now) })
 }
 
 // Crawling stopped, the process still answers

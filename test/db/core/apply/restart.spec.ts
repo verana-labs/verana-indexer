@@ -180,7 +180,7 @@ describe('restart step 1 refusals', () => {
     expect(await t.db('segments')).toHaveLength(1)
     expect(await t.db('blocks')).toHaveLength(5)
     expect(await state(t.db)).toMatchObject({ is_crawling: false, processed_height: '5' })
-    expect((await state(t.db)).last_error).toMatchObject({ service: 'applier' })
+    expect((await state(t.db)).last_error).toMatchObject({ service: 'apply' })
     expect(result.error?.message).toContain('genesis does not continue the indexed chain: start a separate index')
     return result.error?.message as string
   }

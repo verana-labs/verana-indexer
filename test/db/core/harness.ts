@@ -40,7 +40,9 @@ export async function openTestDb(
   const schema = `u1_${randomBytes(6).toString('hex')}`
   await admin.raw('CREATE SCHEMA ??', [schema])
   const db = knexFactory({ ...base, searchPath: [schema], pool: { min: 0, max: 4 } })
-  for (const file of listMigrationFiles(migrationsDir, '.ts').filter((f) => f.startsWith('m1a_core_'))) {
+  for (const file of listMigrationFiles(migrationsDir, '.ts').filter(
+    (f) => f.startsWith('m1a_core_') || f.startsWith('m1b_core_')
+  )) {
     await (await import(path.join(migrationsDir, file))).up(db)
   }
   for (const def of defs) await createEntityTables(db, def)

@@ -19,19 +19,14 @@ console.log(
   `[DB Connection] Initialized with pool size: ${cfg.pool?.max || 10} (env: ${environment}, POSTGRES_POOL_MAX: ${(Config as Record<string, unknown>).POSTGRES_POOL_MAX || 'not set'})`
 )
 
-let isShuttingDown = false
+let closing: Promise<void> | null = null
 
-async function gracefulShutdown() {
-  if (isShuttingDown) return
-  isShuttingDown = true
-  try {
-    await knex.destroy()
-  } catch (error) {
+// Called by a service once it has written its last state: closing the pool on SIGTERM itself would fail that write
+export function closeDb(): Promise<void> {
+  closing ??= knex.destroy().catch((error) => {
     console.error('[DB] Error destroying connection pool:', error)
-  }
+  })
+  return closing
 }
-
-process.on('SIGTERM', gracefulShutdown)
-process.on('SIGINT', gracefulShutdown)
 
 export default knex

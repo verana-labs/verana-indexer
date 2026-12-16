@@ -3,7 +3,15 @@ import knexFactory, { type Knex } from 'knex'
 // Compares every table of two databases row by row (md5 of the sorted row texts), leaving out wall-clock columns.
 //   tsx test/live/compare.ts <dbA> <dbB>      (host 127.0.0.1:55432, idx5/idx5; PGHOST/PGPORT override)
 const WALL_CLOCK: Record<string, string[]> = {
-  indexer_state: ['processed_at_ns', 'stopped_at', 'last_error', 'is_running', 'is_crawling', 'stopped_reason'],
+  indexer_state: [
+    'processed_at_ns',
+    'heartbeat_at_ns',
+    'stopped_at',
+    'last_error',
+    'is_running',
+    'is_crawling',
+    'stopped_reason',
+  ],
 }
 const SKIP = new Set(['knex_migrations', 'knex_migrations_lock'])
 

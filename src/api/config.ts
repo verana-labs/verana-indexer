@@ -1,0 +1,59 @@
+import { buildCorsSettings, type CorsSettings } from '../services/api/cors_settings'
+
+export interface ApiConfig {
+  // expected block interval; the status route reports it and the fallback poll uses it
+  blockIntervalMs: number
+  // per-request deadline: past it the answer is 503, never a partial page
+  requestTimeoutMs: number
+  retryAfterSeconds: number
+  // longer query strings are 400
+  maxQueryBytes: number
+  // request bodies are not used; a larger one is 413
+  maxBodyBytes: number
+  // age limit of the cached indexer state
+  stateCacheMs: number
+  // connections of the read pool
+  readPoolMax: number
+  cors: CorsSettings | undefined
+  ws: WsConfig
+}
+
+export interface WsConfig {
+  // a socket whose send buffer stays above this for the window is closed with 1011
+  maxBufferedBytes: number
+  backpressureWindowMs: number
+  // new peers over the limit are closed with 1013
+  maxConnections: number
+  pingIntervalMs: number
+  // no accepted subscribe within it closes with 1008
+  subscribeTimeoutMs: number
+  // a close that the peer does not answer is cut after it
+  closeGraceMs: number
+}
+
+const int = (value: string | undefined, fallback: number): number => {
+  const n = Number(value)
+  return value !== undefined && value !== '' && Number.isInteger(n) && n > 0 ? n : fallback
+}
+
+export function apiConfig(env: NodeJS.ProcessEnv = process.env, over: Partial<ApiConfig> = {}): ApiConfig {
+  return {
+    blockIntervalMs: int(env.BLOCK_INTERVAL_MS, 1000),
+    requestTimeoutMs: int(env.API_REQUEST_TIMEOUT_MS, 10_000),
+    retryAfterSeconds: int(env.API_RETRY_AFTER_SECONDS, 5),
+    maxQueryBytes: 16 * 1024,
+    maxBodyBytes: int(env.API_MAX_BODY_BYTES, 64 * 1024),
+    stateCacheMs: 1000,
+    readPoolMax: int(env.API_READ_POOL_MAX, 10),
+    cors: buildCorsSettings(env),
+    ws: {
+      maxBufferedBytes: int(env.WS_MAX_BUFFERED_BYTES, 8 * 1024 * 1024),
+      backpressureWindowMs: int(env.WS_BACKPRESSURE_WINDOW_MS, 10_000),
+      maxConnections: int(env.WS_MAX_CONNECTIONS, 10_000),
+      pingIntervalMs: 30_000,
+      subscribeTimeoutMs: 30_000,
+      closeGraceMs: 5000,
+    },
+    ...over,
+  }
+}

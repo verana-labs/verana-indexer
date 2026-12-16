@@ -20,7 +20,7 @@ describe('public error', () => {
     expect(toPublicError(new Error('boom'), new Date('2026-01-02T03:04:05.000Z'))).toEqual({
       message: 'boom',
       timestamp: '2026-01-02T03:04:05.000Z',
-      service: 'applier',
+      service: 'apply',
     })
   })
 })

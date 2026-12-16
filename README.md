@@ -41,7 +41,8 @@ The application is configured through environment variables; `.env.example` list
 - `SERVICEDIR` / `SERVICES` – which service files Moleculer loads (`dist/src/services` and `**/*.service.js` in production, `src/services/` and `**/*.service.ts` in development)
 - `PORT` – API gateway port (default `3001`)
 - `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` – CORS answered by the gateway
-- `WS_MAX_BUFFERED_BYTES` – per-client WebSocket backpressure limit (default 8 MiB)
+- `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` – a subscriber whose send buffer stays over the byte limit (default 8 MiB) for the window (default 10000) is closed with 1011
+- `WS_MAX_CONNECTIONS` – subscription connections; new peers over the limit are closed with 1013 (default 10000)
 - `MOLECULER_NAMESPACE`, `NAMESPACE`, `NODEID`, `REDIS_DB_NUMBER` – isolation between indexers sharing a Redis
 - `LOGLEVEL`, `LOGGERTYPE`, `LOG_TO_CONSOLE`, `LOG_TO_FILE`, `LOG_FILE_PATH` and the other `LOGGER*` keys – logging
 - `MIGRATION_MODE=lightweight` – minimal pool sizes for migrations; `src/scripts/migrate-if-needed.ts` sets it

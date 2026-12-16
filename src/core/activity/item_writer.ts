@@ -5,7 +5,9 @@ import { cleanRow, jsonText } from '../encode/sanitize'
 import { itemFields } from '../store/entity_table'
 import {
   type ActivityItem,
+  type Batch,
   type BlockCtx,
+  type ChainEvent,
   type Db,
   type DecodedMsg,
   type EntityDef,
@@ -95,11 +97,31 @@ function messageAccounts(signer: string | null, msg: DecodedMsg | null): string[
 const corporationOfMessage = (msg: DecodedMsg | null): string | null =>
   idString((msg?.value as Record<string, unknown> | null | undefined)?.corporation)
 
+// A proposal item carries the msg attribute of the node: it is the only record of the message once the proposal is pruned
+function proposalMessage(
+  origin: string,
+  batch: Batch | null | undefined,
+  event: ChainEvent | null | undefined
+): unknown {
+  if (origin !== 'PROPOSAL') return null
+  const text = event?.attrs.msg ?? batch?.events.find((e) => e.attrs.msg !== undefined)?.attrs.msg
+  if (text === undefined) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
 export class ActivityItemWriter implements ItemWriter {
   private nextId: number | null = null
   private buffer: ActivityItem[] = []
 
   constructor(private readonly options: ItemWriterOptions = {}) {}
+
+  private messageJson(msg: DecodedMsg): unknown {
+    return (this.options.messageJson ?? ((m) => toProtoJson(m.value)))(msg)
+  }
 
   reset(): void {
     this.nextId = null
@@ -171,7 +193,7 @@ export class ActivityItemWriter implements ItemWriter {
       msg: msg ? shortMsgName(msg.typeUrl) : null,
       msgTypeUrl: msg ? msg.typeUrl : null,
       msgType: msg ? msgTypeOf(msg.typeUrl) : null,
-      message: msg ? (this.options.messageJson ?? ((m) => toProtoJson(m.value)))(msg) : null,
+      message: msg ? (proposalMessage(src.origin, batch, event) ?? this.messageJson(msg)) : null,
       signer,
       corporationId,
       eventModule: event ? event.module : null,
