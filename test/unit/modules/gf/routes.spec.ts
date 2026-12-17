@@ -47,16 +47,18 @@ describe('governance framework routes', () => {
     })
   })
 
-  test('AC8 kind is required and an unknown kind is 400; pending is not available yet', () => {
+  test('AC8 kind is required and an unknown kind is 400; pending is a boolean', () => {
     expect(() => parseRequest(acceptances, query(''), null)).toThrow(/kind/)
     expect(() => parseRequest(acceptances, query('kind=OTHER'), null)).toThrow(/kind/)
     expect(parseRequest(acceptances, query('kind=NETWORK&history=true'), null).params).toMatchObject({
       kind: 'NETWORK',
       history: true,
     })
-    expect(() => parseRequest(acceptances, query('kind=NETWORK&pending=true'), null)).toThrow(
-      /pending is not available in this version/
-    )
+    expect(parseRequest(acceptances, query('kind=CORPORATION&pending=true'), null).params).toMatchObject({
+      kind: 'CORPORATION',
+      pending: true,
+    })
+    expect(() => parseRequest(acceptances, query('kind=CORPORATION&pending=maybe'), null)).toThrow(/pending/)
   })
 
   test('the method without parameters and the check', () => {

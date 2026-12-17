@@ -124,8 +124,8 @@ describe('decoded decimals of the recordings (L90-100)', () => {
     // has decimals in what is decoded
     const acted = [set.seg1, set.seg2].flatMap((x) => [...x.actionHeights.keys()])
     const present = LISTED.filter((t) => decoded.has(t) || acted.includes(t))
-    // the m3a and m3b scenarios send no message of a listed type
-    if (name !== 'm3a' && name !== 'm3b') expect(present.length).toBeGreaterThan(0)
+    // the m3a, m3b and m4 scenarios send no message of a listed type
+    if (name !== 'm3a' && name !== 'm3b' && name !== 'm4') expect(present.length).toBeGreaterThan(0)
     for (const t of present) expect([t, found.get(t) ?? 0]).not.toEqual([t, 0])
   })
 })

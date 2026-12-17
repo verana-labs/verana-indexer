@@ -19,3 +19,17 @@ export function whereModifiedAfter(query: Knex.QueryBuilder, column: string, aft
   if (after < -INT64_MAX - 1n) return query
   return query.where(column, '>', after.toString())
 }
+
+// `column >= t` for a time that may lie outside the stored range
+export function whereTimeFrom(query: Knex.QueryBuilder, column: string, t: bigint): Knex.QueryBuilder {
+  if (t > INT64_MAX) return query.whereRaw('false')
+  if (t < -INT64_MAX - 1n) return query
+  return query.where(column, '>=', t.toString())
+}
+
+// `column < t` for a time that may lie outside the stored range
+export function whereTimeBefore(query: Knex.QueryBuilder, column: string, t: bigint): Knex.QueryBuilder {
+  if (t > INT64_MAX) return query
+  if (t <= -INT64_MAX - 1n) return query.whereRaw('false')
+  return query.where(column, '<', t.toString())
+}

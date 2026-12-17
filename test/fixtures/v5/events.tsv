@@ -91,5 +91,6 @@ sdk	create_validator		TX,PROPOSAL			VALIDATOR	M2	pending	1367
 sdk	complete_unbonding		END_BLOCK			VALIDATOR	M2	pending	1367
 sdk	slash		END_BLOCK			VALIDATOR	M2	pending	1368
 sdk	cosmos.authz.v1beta1.EventGrant		skip				M1a	skip	
+sdk	prune_feegrant		skip				M4	skip	
 poa	hold_validator_record		END_BLOCK			VALIDATOR	M2	pending	-
 poa	release_validator_record		END_BLOCK			VALIDATOR	M2	pending	-

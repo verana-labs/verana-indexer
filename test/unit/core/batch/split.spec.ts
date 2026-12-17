@@ -220,8 +220,8 @@ describe('authz MsgExec', () => {
     const out = splitBlock(block([tx([authzExec(members, storeMsg('D1'))], events)]), none).slice(1, -1)
 
     expect(out.map((x) => x.msg)).toEqual([members, expect.objectContaining({ typeUrl: STORE })])
-    // R114: `admin` is not a signer field
-    expect(out[0].signer).toBeNull()
+    // R114: the signer is the field of the `cosmos.msg.v1.signer` option
+    expect(out[0].signer).toBe(POLICY)
     expect(types(out)).toEqual([['cosmos.group.v1.EventUpdateGroup'], ['store_digest']])
   })
 
@@ -371,8 +371,8 @@ describe('proposal executions', () => {
       ['cosmos.group.v1.EventProposalPruned', 'cosmos.group.v1.EventExec'],
     ])
     expect(out[1]).toMatchObject({ signer: POLICY, msgIndex: 0 })
-    // R114: `proposers` is not a signer field
-    expect(out[0].signer).toBeNull()
+    // R114: the first proposer signs
+    expect(out[0].signer).toBe(SIGNER)
   })
 
   test('L1190 MsgVote with EXEC_TRY runs the proposal captured by an earlier block', () => {
@@ -604,7 +604,7 @@ describe('proposal executions', () => {
         ['PROPOSAL', '2', OTHER],
         ['PROPOSAL', '1', POLICY],
         ['PROPOSAL', '1', POLICY],
-        ['TX', null, null],
+        ['TX', null, SIGNER],
       ])
     })
 

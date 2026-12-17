@@ -177,8 +177,8 @@ describe('ActivityItem fields (L949-967, R109-R118)', () => {
     expect((await change(5, { name: 'a' }, { batch })).corporationId).toBe('4')
   })
 
-  test('the signer falls back to the signer, authority or validator_address field of the message', async () => {
-    const batch = txBatch(msg('/verana.td.v1.MsgUpdateParams', { authority: 'verana1gov' }), { signer: null })
+  test('the signer falls back to the field the message type declares as its signer', async () => {
+    const batch = txBatch(msg('/cosmos.bank.v1beta1.MsgUpdateParams', { authority: 'verana1gov' }), { signer: null })
     expect((await change(5, { name: 'a' }, { batch })).signer).toBe('verana1gov')
   })
 

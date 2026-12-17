@@ -56,6 +56,7 @@ const MAX_IDENT = 63
 export const columnOf = (f: FieldDef): string => f.column ?? f.name
 
 const cache = new WeakMap<EntityDef, FieldDef[]>()
+const itemFieldCache = new WeakMap<EntityDef, Map<string, FieldDef>>()
 
 // The persisted fields of an entity: stored and item-driven fields, then the DeletedMarker fields when deletable
 export function persistedFields(def: EntityDef): FieldDef[] {
@@ -83,9 +84,12 @@ export function persistedFields(def: EntityDef): FieldDef[] {
 
 // Fields an item may carry for the entity: the persisted ones plus derived and proxied declarations
 export function itemFields(def: EntityDef): Map<string, FieldDef> {
+  const hit = itemFieldCache.get(def)
+  if (hit) return hit
   const map = new Map<string, FieldDef>()
   for (const f of def.fields) map.set(f.name, f)
   for (const f of persistedFields(def)) if (!map.has(f.name)) map.set(f.name, f)
+  itemFieldCache.set(def, map)
   return map
 }
 

@@ -361,20 +361,46 @@ describe('GF-QRY-4 pagination and errors', () => {
       expect({ q, status: (await w.get(MANY(q))).status }).toEqual({ q, status: 400 })
   })
 
-  test('AC14 AC11 pending and kind CORPORATION are not available in this version', async () => {
-    for (const q of [
-      'kind=NETWORK&pending=true',
-      'kind=NETWORK&pending=false',
-      'kind=ECOSYSTEM&ecosystem_id=1&pending=true',
-      'kind=NETWORK&pending=true&history=true',
-      'kind=NETWORK&pending=true&version=1',
-      'kind=CORPORATION',
-      'kind=CORPORATION&corporation_id=2',
-      'kind=CORPORATION&corporation_id=2&history=true',
-    ]) {
+  test('AC14 pending of kind ECOSYSTEM is not available in this version', async () => {
+    for (const q of ['kind=ECOSYSTEM&ecosystem_id=1&pending=true', 'kind=ECOSYSTEM&ecosystem_id=1&pending=false']) {
       const reply = await w.get(MANY(q))
       expect({ q, status: reply.status }).toEqual({ q, status: 400 })
       expect(reply.json.detail).toMatch(/not available/)
+    }
+  })
+
+  test('AC14 pending of kind NETWORK lists the corporations that did not accept the version in force', async () => {
+    const pairs = (list: Record<string, unknown>[]) => pick(list, 'corporation_id', 'version', 'current', 'in_grace')
+    expect(await rows('kind=NETWORK&pending=true', 19)).toEqual([])
+    expect(pairs(await rows('kind=NETWORK&pending=true', 29))).toEqual([
+      ['3', 1, false, true],
+      ['1', 1, false, true],
+    ])
+    expect(pairs(await rows('kind=NETWORK&pending=true', 45))).toEqual([
+      ['3', 1, false, false],
+      ['1', 1, false, false],
+    ])
+    expect(pick(await rows('kind=NETWORK&pending=true&corporation_id=1', 29), 'id')).toEqual([['1']])
+    expect(await rows('kind=NETWORK&pending=true&corporation_id=2', 29)).toEqual([])
+    for (const r of await rows('kind=NETWORK&pending=true', 29)) shape('Acceptance', r)
+    expect(await rows('kind=NETWORK&pending=false', 29)).toEqual(await rows('kind=NETWORK', 29))
+  })
+
+  test('AC14 pending with history or version is 400', async () => {
+    for (const q of [
+      'kind=NETWORK&pending=true&history=true',
+      'kind=NETWORK&pending=true&version=1',
+      'kind=ECOSYSTEM&ecosystem_id=1&pending=true&history=true',
+    ])
+      expect({ q, status: (await w.get(MANY(q))).status }).toEqual({ q, status: 400 })
+  })
+
+  test('AC11 kind CORPORATION needs the corporation or the delegate and answers an empty list without entries', async () => {
+    expect((await w.get(MANY('kind=CORPORATION'))).status).toBe(400)
+    for (const q of ['kind=CORPORATION&corporation_id=2', 'kind=CORPORATION&corporation_id=2&history=true']) {
+      const reply = await w.get(MANY(q))
+      expect({ q, status: reply.status }).toEqual({ q, status: 200 })
+      expect(reply.json.acceptances).toEqual([])
     }
   })
 

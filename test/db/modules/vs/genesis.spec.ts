@@ -62,6 +62,11 @@ const items = () => t.db('activity_items').where('entity_type', 'VERIFIABLE_SERV
 const rowsOf = (id: number) => vidRowsOf(t.db, id, 1_000_000)
 
 describe('genesis entries', () => {
+  test('the vs_account of an entry is stored in lower case', async () => {
+    await seed(1, GENESIS_TIME, appState([entry(1, 'did:a', { vs_account: 'VERANA1XYZ' })]), false)
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 1, 1))?.fields.vs_account).toBe('verana1xyz')
+  })
+
   test('each entry gets one open identifier row from its creation, linked by its GENESIS item', async () => {
     const created = BigInt(Date.parse('2026-01-01T00:00:00Z')) * BigInt(1_000_000)
     await seed(

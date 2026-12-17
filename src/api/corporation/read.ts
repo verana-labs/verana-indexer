@@ -16,6 +16,25 @@ const versions = (ctx: RouteCtx, table: string, alias: string): Knex.QueryBuilde
 const countBy = (rows: Row[], key: string): Map<string, number> =>
   new Map(rows.map((r) => [String(r[key]), Number(r.n)]))
 
+// Ids of the corporations whose elected sponsor has a live sponsorship of them that is active: a period, no expiration
+// or an expiration after the response block
+async function activeSponsorships(ctx: RouteCtx, rows: Row[], nowNs: bigint): Promise<Set<string>> {
+  const elected = rows.filter((r) => r.sponsor_corporation_id !== null)
+  if (elected.length === 0) return new Set()
+  const found = (await versions(ctx, 'sponsorship_v', 'p')
+    .where('p.deleted', false)
+    .whereIn(
+      'p.sponsored_corporation_id',
+      elected.map((r) => String(r.entry_id))
+    )
+    .where((b) => b.whereNotNull('p.period').orWhereNull('p.expiration').orWhere('p.expiration', '>', nowNs.toString()))
+    .select('p.sponsor_corporation_id', 'p.sponsored_corporation_id')) as Row[]
+  const live = new Set(found.map((r) => `${r.sponsor_corporation_id}/${r.sponsored_corporation_id}`))
+  return new Set(
+    elected.filter((r) => live.has(`${r.sponsor_corporation_id}/${r.entry_id}`)).map((r) => String(r.entry_id))
+  )
+}
+
 // Corporation objects for stored rows of `corporation_v`; derived fields are read in a few queries for the page
 export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Json[]> {
   if (rows.length === 0) return []
@@ -58,6 +77,15 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       .whereIn('s.corporation_id', ids)
       .groupBy('s.corporation_id')
       .select('s.corporation_id')
+      .count('* as n')) as Row[],
+    'corporation_id'
+  )
+  const delegates = countBy(
+    (await versions(ctx, 'delegate_authorization_v', 'd')
+      .whereIn('d.corporation_id', ids)
+      .where('d.deleted', false)
+      .groupBy('d.corporation_id')
+      .select('d.corporation_id')
       .count('* as n')) as Row[],
     'corporation_id'
   )
@@ -109,6 +137,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
     ctx.params.preferred_language
   )
   const network = await networkAt(ctx)
+  const active = await activeSponsorships(ctx, rows, nowNs)
 
   return rows.map((r) => {
     const policy = String(r.policy_address).toLowerCase()
@@ -126,12 +155,18 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
         r.acceptance_deadline === null ? null : encodeTimeNs(BigInt(r.acceptance_deadline as string), 'seconds'),
       ngf_pending: pending,
       ngf_in_grace: inGrace(pending, network.deadline, nowNs),
+      sponsor_corporation_id: r.sponsor_corporation_id === null ? null : encodeInt64(String(r.sponsor_corporation_id)),
+      sponsorship_active: active.has(String(r.entry_id)),
       vs_id: encodeInt64(String(r.vs_id)),
       vid: vids.get(String(r.vs_id)) ?? null,
-      modified: modifiedOf({ modified: BigInt(r.modified as string), created: BigInt(r.created as string) }),
+      modified: modifiedOf({
+        modified: BigInt(r.modified as string),
+        created: BigInt(r.created as string),
+      }),
       group_id: group,
       council_member: councilMembers.has(policy),
       verifiable_service_count: serviceCount.get(String(r.entry_id)) ?? 0,
+      delegate_count: delegates.get(String(r.entry_id)) ?? 0,
       controlled_ecosystem_ids: controlled.get(String(r.entry_id)) ?? [],
       group:
         group === null || state === undefined

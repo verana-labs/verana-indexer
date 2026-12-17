@@ -40,10 +40,10 @@ describe('Q2 L1487 get by id', () => {
     for (const id of ids) expectVs(fx.m, expectOk(await byId(id)).verifiable_service, id, 961)
   })
 
-  it('L1436-1458 the object holds the fields up to M2 and none of a later milestone (registry)', async () => {
-    for (const id of ['1', '5', '7', '16', '140']) shape(OBJECTS.vs, expectOk(await byId(id)).verifiable_service, 'M3a')
+  it('L1436-1458 the object holds the fields up to M4 and none of a later milestone (registry)', async () => {
+    for (const id of ['1', '5', '7', '16', '140']) shape(OBJECTS.vs, expectOk(await byId(id)).verifiable_service, 'M4')
     const v = expectOk(await byId(16)).verifiable_service
-    for (const later of ['roles', 'fee_allowance', 'issued', 'verified', 'resolved_names', 'trust_data']) {
+    for (const later of ['roles', 'issued', 'verified', 'resolved_names', 'trust_data']) {
       expect(Object.hasOwn(v, later)).toBe(false)
     }
   })

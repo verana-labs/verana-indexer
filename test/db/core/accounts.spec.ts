@@ -36,7 +36,7 @@ async function accountsOf(
 // S7 accounts at write time (L5193-5200)
 describe('accounts of an item at write time', () => {
   test('the signer of the message', async () => {
-    expect(await accountsOf(msg('/verana.vs.v1.MsgX', { signer: acct(1) }))).toEqual([acct(1)])
+    expect(await accountsOf(msg('/verana.vs.v1.MsgRegisterVerifiableService', { signer: acct(1) }))).toEqual([acct(1)])
   })
 
   test('x/group actors: admin, proposers, voter, executor, address', async () => {
@@ -56,7 +56,7 @@ describe('accounts of an item at write time', () => {
   })
 
   test('the policy signer of a PROPOSAL item whose message names no signer', async () => {
-    const inner = msg('/verana.vs.v1.MsgX', { corporation: 'c' })
+    const inner = msg('/verana.vs.v1.MsgRegisterVerifiableService', { corporation: 'c' })
     expect(await accountsOf(inner, { origin: 'PROPOSAL', proposalId: '3', signer: acct(11) })).toEqual([acct(11)])
     const row = await t.db('activity_items').orderBy('id', 'desc').first()
     expect(row.signer).toBe(acct(11))
@@ -64,14 +64,18 @@ describe('accounts of an item at write time', () => {
 
   test('the signer given by the batch, bech32 only, lower case, once', async () => {
     const upper = acct(9).toUpperCase()
-    expect(await accountsOf(msg('/verana.vs.v1.MsgX', { signer: 'not-an-address' }))).toEqual([])
-    expect(await accountsOf(msg('/verana.vs.v1.MsgX', { signer: upper }), { signer: upper })).toEqual([acct(9)])
+    expect(await accountsOf(msg('/verana.vs.v1.MsgRegisterVerifiableService', { signer: 'not-an-address' }))).toEqual(
+      []
+    )
+    expect(
+      await accountsOf(msg('/verana.vs.v1.MsgRegisterVerifiableService', { signer: upper }), { signer: upper })
+    ).toEqual([acct(9)])
     const dup = msg('/cosmos.group.v1.MsgVote', { voter: acct(9), signer: acct(9) })
     expect(await accountsOf(dup)).toEqual([acct(9)])
   })
 
   test('a module account stays next to the message accounts; an ante item adds none', async () => {
-    const m = msg('/verana.de.v1.MsgGrant', { signer: acct(1) })
+    const m = msg('/verana.de.v1.MsgGrantDelegateAuthorization', { signer: acct(1) })
     const both = await accountsOf(m, {}, COMPOSITE_ENTITY, `1/${acct(10)}`, { limit: '1' })
     expect(both).toEqual([acct(1), acct(10)].sort())
     expect(await accountsOf(null, { ante: true })).toEqual([])

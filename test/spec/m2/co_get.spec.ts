@@ -35,15 +35,17 @@ describe('Q15 L1822 get by id', () => {
     for (const id of ids) expectCorp(fx.m, expectOk(await byId(id)).corporation, id, 961)
   })
 
-  it('L1755-1782 the object holds the fields up to M2 and none of a later milestone (registry)', async () => {
-    for (const id of ['1', '3', '4', '9', '13', '56']) shape(OBJECTS.corp, expectOk(await byId(id)).corporation, 'M3b')
+  it('L1755-1782 the object holds the fields up to M4 (registry); the M4 fields are optional here', async () => {
+    for (const id of ['1', '3', '4', '9', '13', '56'])
+      shape(OBJECTS.corp, expectOk(await byId(id)).corporation, 'M4', [
+        'sponsor_corporation_id',
+        'sponsorship_active',
+        'delegate_count',
+      ])
     const c = expectOk(await byId(4)).corporation
     for (const later of [
-      'sponsor_corporation_id',
-      'sponsorship_active',
       'accreditations',
       'participations',
-      'delegate_count',
       'pending_validations',
       'trust_deposit',
       'resolved_names',

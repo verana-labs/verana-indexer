@@ -56,7 +56,7 @@ export function seedVs(appState: unknown): SeedRecord[] {
         id,
         corporation_id: Number(e.corporation_id),
         vid: String(e.vid),
-        vs_account: typeof e.vs_account === 'string' ? e.vs_account : '',
+        vs_account: typeof e.vs_account === 'string' ? e.vs_account.toLowerCase() : '',
         ...configFields(configOfExport(e)),
         created,
       },

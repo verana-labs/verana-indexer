@@ -131,6 +131,13 @@ describe('register_verifiable_service', () => {
     expect(item.attributes.deposit).toBe('5000000')
   })
 
+  test('the vs_account is stored in lower case on register and on update', async () => {
+    await register(10, 7, 'did:a', 3, { vs_account: 'VERANA1XYZ' }, config(['MSG_TYPE_STORE_DIGEST'], '3600s', []))
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 10))?.fields.vs_account).toBe('verana1xyz')
+    await update(11, 7, { vs_account: 'VERANA1ABC' }, config(['MSG_TYPE_STORE_DIGEST'], '3600s', []))
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields.vs_account).toBe('verana1abc')
+  })
+
   test('without a vs_account or message types the configuration is empty; a zero period is none', async () => {
     await register(10, 8, 'did:b', 3, {}, config([], '0s', []))
     await register(11, 9, 'did:c', 3, { vs_account: 'verana1xyz' }, config(['MSG_TYPE_STORE_DIGEST'], '0s', []))

@@ -42,7 +42,13 @@ describe('pending events (closed world)', () => {
   test('an event handled by no module and skipped by none is reported', async () => {
     const registry = await loadRegistry()
     const cut = registry.modules.map((m) =>
-      m.name === 'co' ? { ...m, skips: m.skips.filter((k) => k !== 'co/set_sponsor') } : m
+      m.name === 'de'
+        ? {
+            ...m,
+            skips: m.skips.filter((k) => k !== 'co/set_sponsor'),
+            handlers: Object.fromEntries(Object.entries(m.handlers).filter(([k]) => k !== 'co/set_sponsor')),
+          }
+        : m
     )
     expect(audit(cut).neither).toEqual(['co/set_sponsor'])
   })

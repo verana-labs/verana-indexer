@@ -1,5 +1,5 @@
 import { fromBech32 } from '@cosmjs/encoding'
-import { groupActorsOf, msgField, signerOf } from '../batch/msg_fields'
+import { msgField, signerOf, signersOf } from '../batch/msg_fields'
 import { renderNodeJson } from '../encode/node_json'
 import { cleanRow, jsonText } from '../encode/sanitize'
 import { itemFields } from '../store/entity_table'
@@ -90,9 +90,9 @@ function isAccount(text: string): boolean {
   }
 }
 
-// Accounts the event concerns by its message: the signer and the signers of a decoded x/group message
+// Accounts the event concerns by its message: the signer and the signers of the message
 function messageAccounts(signer: string | null, msg: DecodedMsg | null): string[] {
-  return [...(signer === null ? [] : [signer]), ...groupActorsOf(msg)].filter(isAccount)
+  return [...new Set([...(signer === null ? [] : [signer]), ...signersOf(msg)])].filter(isAccount)
 }
 
 // The `corporation` of a message is a policy address (resolved through the lookup) or an id

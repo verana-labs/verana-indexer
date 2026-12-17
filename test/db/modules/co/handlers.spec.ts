@@ -130,6 +130,13 @@ describe('create_corporation', () => {
     })
   })
 
+  test('the policy address is stored in lower case', async () => {
+    await create({ event: createEvent({ policy_address: POLICY.toUpperCase() }) })
+    expect(await t.db('corporation_v').where('entry_id', '4').first('policy_address')).toEqual({
+      policy_address: POLICY,
+    })
+  })
+
   test('C5 C6 the policy is mapped to the group of the batch and anchored by the corporation', async () => {
     await create({ height: 10 })
     expect(await policyAt(t.db, POLICY, 10)).toMatchObject({ groupId: 5, corporationId: 4, anchoredHeight: 10 })

@@ -87,9 +87,22 @@ export async function syncRecording(name: string, recording: string, opts: { to?
   }
 }
 
-export async function startApi(name: string, opts: { proxy?: FakeNode; log?: Logger } = {}): Promise<Api> {
+export async function startApi(
+  name: string,
+  opts: { proxy?: FakeNode; allChains?: boolean; log?: Logger } = {}
+): Promise<Api> {
   const db = knexFactory({ ...connection(name), pool: { min: 0, max: 10 } })
-  const env: NodeJS.ProcessEnv = { ...process.env, NODE_REST_URL: opts.proxy?.url ?? '', NODE_REST_URLS: '' }
+  // with `allChains` the fake node also answers for the earlier chain ids, so proxied fields are served in each segment
+  const chains =
+    opts.proxy && opts.allChains
+      ? ((await db('segments').distinct('chain_id')) as { chain_id: string }[]).map((r) => r.chain_id)
+      : []
+  const urls = Object.fromEntries(chains.map((chainId) => [chainId, opts.proxy?.url]))
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_REST_URL: opts.proxy?.url ?? '',
+    NODE_REST_URLS: chains.length > 0 ? JSON.stringify(urls) : '',
+  }
   const { api, port } = await startRealApi({ db, port: 0, host: '127.0.0.1', env, log: opts.log })
   const entry = { api }
   if (!running.has(name)) running.set(name, new Set())

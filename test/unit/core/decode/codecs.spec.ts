@@ -36,6 +36,15 @@ describe('codec registry', () => {
     }
   })
 
+  it('decodes MsgPruneAllowances, which cosmjs-types lacks, to its pruner', () => {
+    const value = new Uint8Array([10, 5, 118, 49, 97, 98, 99])
+    expect(codecs.decode({ typeUrl: '/cosmos.feegrant.v1beta1.MsgPruneAllowances', value }, 1)).toEqual({
+      typeUrl: '/cosmos.feegrant.v1beta1.MsgPruneAllowances',
+      value: { pruner: 'v1abc' },
+      inner: null,
+    })
+  })
+
   it('lists no response types', () => {
     expect(codecs.typeUrls().filter((u) => u.endsWith('Response'))).toEqual([])
   })

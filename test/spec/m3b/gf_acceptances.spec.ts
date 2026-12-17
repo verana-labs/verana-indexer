@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // IDX-GF-QRY-4 List Acceptances (L2211-2257): kinds ECOSYSTEM and NETWORK as current state and as history,
-// pagination on id, parameter rules; `pending` and `kind=CORPORATION` belong to later milestones (A9)
+// pagination on id, parameter rules; `pending` of NETWORK is served (L2250), that of ECOSYSTEM waits for M5a1,
+// `kind=CORPORATION` is served with the delegation methods
 import { makeAccount, RE } from '../m1b/_expect'
 import { expectOk, expectProblem } from '../m1b/_http'
 import { alive, blockItems, close, type Fx, getAt, interesting, open, pages, shape, spread } from './_fixture'
@@ -245,6 +246,38 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
       }
     })
 
+    it.each(
+      spread(interesting(w), 12).map((h) => [h])
+    )('L2250 block %i: pending=true lists the corporations whose accepted version is not the NGF in force, as ngf_pending=true; pending=false is the current state', async (h) => {
+      const all = w
+        .netRows(h)
+        .map(({ id: _i, ...r }) => r)
+        .reverse()
+      const pending = all.filter((r) => !r.current)
+      const got = await rows('kind=NETWORK&pending=true', h)
+      expect(stripId(got)).toEqual(pending)
+      for (const r of got) {
+        expect(r.id).toBe(r.corporation_id)
+        expect(r.current).toBe(false)
+      }
+      expect(stripId(await rows('kind=NETWORK&pending=false', h))).toEqual(all)
+      const listed = await pages(fx.api, '/v5/corporation/list', 'corporations', 'ngf_pending=true', {
+        'At-Block-Height': String(h),
+      })
+      expect(got.map((r) => r.corporation_id).sort()).toEqual(listed.map((c) => c.id).sort())
+    })
+
+    it('L2250 pending=true keeps the filters of the current state and the pagination', async () => {
+      const pending = w.netRows(w.lastHeight).filter((r) => !r.current)
+      for (const r of pending.slice(0, 5))
+        expect(stripId(await rows(`kind=NETWORK&pending=true&corporation_id=${r.corporation_id}`))).toEqual(
+          [r].map(({ id: _i, ...x }) => x)
+        )
+      const ids = pending.map((r: any) => r.id).reverse()
+      const page = expectOk(await getAt(fx, `${P}?kind=NETWORK&pending=true&limit=2`)).acceptances
+      expect(page.map((r: any) => r.id)).toEqual(ids.slice(0, 2))
+    })
+
     it('the corporations created by an event carry accepted = the now of create_corporation, the genesis ones null (A9)', async () => {
       const got = await rows('kind=NETWORK')
       for (const r of got) {
@@ -255,23 +288,6 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
   })
 
   describe('L2243-2247 history: one row per acceptance event', () => {
-    // m0: the restart re-seeds corporation 40, whose sponsor event is not handled yet: one GENESIS row the model lacks
-    const known = ds.name === 'm0' ? { corporation_id: '40', height: String(w.segStarts[1]) } : null
-    const isKnown = (r: any) =>
-      known !== null &&
-      r.kind === 'NETWORK' &&
-      r.tx_hash === null &&
-      r.corporation_id === known.corporation_id &&
-      r.height === known.height
-    const withoutKnown = (list: any[]) => list.filter((r) => !isKnown(r))
-
-    if (known)
-      it('the restart adds exactly one NETWORK history row the model does not expect', async () => {
-        const got = await rows('kind=NETWORK&history=true')
-        expect(got.filter(isKnown)).toHaveLength(1)
-        expect(withoutKnown(got)).toEqual(await history('NETWORK', w.lastHeight))
-      })
-
     for (const kind of ['ECOSYSTEM', 'NETWORK'] as const) {
       it(`kind=${kind} history equals the events of the recordings, with the activity id of the item`, async () => {
         const eco = w.ecoHist[0]?.ecosystem_id ?? Object.keys(last.ecos)[0]
@@ -282,7 +298,7 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
         if (kind === 'ECOSYSTEM' && w.ecoHist.length === 0) expect(want).toEqual([])
         else expect(want.length).toBeGreaterThan(0)
         for (const r of want) expect(r.id).toMatch(RE.id)
-        expect(withoutKnown(await rows(`kind=${kind}&history=true${extra}`))).toEqual(want)
+        expect(await rows(`kind=${kind}&history=true${extra}`)).toEqual(want)
       })
     }
 
@@ -316,7 +332,7 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
 
     it('NETWORK history of every corporation at the last block: its creation, its acceptances, its genesis row', async () => {
       for (const c of Object.keys(last.corps).slice(0, 30)) {
-        expect(withoutKnown(await rows(`kind=NETWORK&history=true&corporation_id=${c}`))).toEqual(
+        expect(await rows(`kind=NETWORK&history=true&corporation_id=${c}`)).toEqual(
           await history('NETWORK', w.lastHeight, { corporation_id: c })
         )
       }
@@ -324,7 +340,7 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
 
     it('version filters history rows', async () => {
       for (const v of [1, 2, 99]) {
-        expect(withoutKnown(await rows(`kind=NETWORK&history=true&version=${v}`))).toEqual(
+        expect(await rows(`kind=NETWORK&history=true&version=${v}`)).toEqual(
           await history('NETWORK', w.lastHeight, { version: v })
         )
         expect(
@@ -337,7 +353,7 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
 
     for (const h of spread(interesting(w), 10)) {
       it(`block ${h}: only the rows of events at or before the block`, async () => {
-        expect(withoutKnown(await rows('kind=NETWORK&history=true', h))).toEqual(await history('NETWORK', h))
+        expect(await rows('kind=NETWORK&history=true', h)).toEqual(await history('NETWORK', h))
         const ecos = [...new Set(w.ecoHist.filter((r) => r.height <= h).map((r) => r.ecosystem_id as string))].slice(
           0,
           6
@@ -467,11 +483,9 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
       )
     })
 
-    it('A9d pending belongs to a later milestone: every use of the parameter is 400 "not available in this version"', async () => {
+    it('A9d pending of ECOSYSTEM belongs to a later milestone: every use of the parameter is 400 "not available in this version"', async () => {
       for (const q of [
         `kind=ECOSYSTEM&ecosystem_id=${e}&pending=true`,
-        'kind=NETWORK&pending=true',
-        'kind=NETWORK&pending=false',
         `kind=ECOSYSTEM&ecosystem_id=${e}&pending=false`,
       ]) {
         const res = await getAt(fx, `${P}?${q}`)
@@ -490,17 +504,11 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
       }
     })
 
-    it('A9e kind=CORPORATION belongs to a later milestone: 400 "not available", with or without its keys', async () => {
-      for (const q of [
-        `kind=CORPORATION&corporation_id=${c}`,
-        'kind=CORPORATION',
-        `kind=CORPORATION&delegate=${DELEGATE}`,
-        `kind=CORPORATION&corporation_id=${c}&history=true`,
-      ]) {
-        const res = await getAt(fx, `${P}?${q}`)
-        expectProblem(res, 400)
-        expect(res.json.detail).toMatch(/not available/i)
+    it('A9e kind=CORPORATION is served from its delegate authorizations: it needs corporation_id or delegate, else 400', async () => {
+      for (const q of [`kind=CORPORATION&corporation_id=${c}`, `kind=CORPORATION&delegate=${DELEGATE}`]) {
+        expectOk(await getAt(fx, `${P}?${q}`))
       }
+      expectProblem(await getAt(fx, `${P}?kind=CORPORATION`), 400)
     })
 
     it('At-Block-Height outside the indexed range is 400', async () => {

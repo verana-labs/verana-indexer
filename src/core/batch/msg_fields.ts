@@ -1,4 +1,6 @@
 import { Buffer } from 'node:buffer'
+import { fromBech32, toBech32 } from '@cosmjs/encoding'
+import { MSG_SIGNERS } from '../../gen/msg_signers'
 import { fieldOf } from '../encode/fields'
 import type { ChainEvent, DecodedMsg } from '../types'
 
@@ -28,35 +30,34 @@ export function attrOf(ev: ChainEvent, name: string): string | null {
   return text.length >= 2 && text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text
 }
 
-const SIGNER_FIELDS = ['signer', 'authority', 'validator_address']
-
-// The message's `signer`, `authority` or `validator_address` field
-export function signerOf(msg: DecodedMsg | null): string | null {
-  if (!msg) return null
-  for (const name of SIGNER_FIELDS) {
-    const v = msgField(msg, name)
-    if (v) return v
-  }
-  return null
+const textsAt = (value: unknown, path: string[]): string[] => {
+  if (Array.isArray(value)) return value.flatMap((v) => textsAt(v, path))
+  if (path.length === 0) return typeof value === 'string' && value !== '' ? [value] : []
+  return textsAt(fieldOf(value, path[0]), path.slice(1))
 }
+
+// A validator operator address names the account with the same bytes
+function accountOf(address: string): string {
+  try {
+    const { prefix, data } = fromBech32(address)
+    return prefix.endsWith('valoper') ? toBech32(prefix.slice(0, -'valoper'.length), data) : address
+  } catch {
+    return address
+  }
+}
+
+// The accounts that sign a decoded message: the fields of its `cosmos.msg.v1.signer` option, empty when the type is
+// unknown
+export function signersOf(msg: DecodedMsg | null): string[] {
+  if (!msg) return []
+  const paths = MSG_SIGNERS[msg.typeUrl.slice(1)]
+  return (paths ?? []).flatMap((p) => textsAt(msg.value, p.split('.')).map(accountOf))
+}
+
+export const signerOf = (msg: DecodedMsg | null): string | null => signersOf(msg)[0] ?? null
 
 // The group policy a MsgSubmitProposal names
 export const policyOf = (msg: DecodedMsg): string | null => msgField(msg, 'group_policy_address')
-
-const GROUP_ACTOR_FIELDS = ['admin', 'voter', 'executor', 'address']
-
-// The accounts that sign a decoded x/group message: its `cosmos.msg.v1.signer` fields
-export function groupActorsOf(msg: DecodedMsg | null): string[] {
-  if (!msg?.typeUrl.startsWith('/cosmos.group.v1.')) return []
-  const out: string[] = []
-  for (const name of GROUP_ACTOR_FIELDS) {
-    const v = msgField(msg, name)
-    if (v) out.push(v)
-  }
-  const proposers = fieldOf(msg.value, 'proposers')
-  if (Array.isArray(proposers)) for (const p of proposers) if (typeof p === 'string' && p) out.push(p)
-  return out
-}
 
 // Proposal execution requested by a MsgSubmitProposal or MsgVote
 export function isExecTry(msg: DecodedMsg): boolean {

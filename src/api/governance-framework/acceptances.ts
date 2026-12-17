@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 import { encodeInt64 } from '../../core/encode'
 import { storedNs, timeText } from '../../modules/_values'
 import { inGrace, ngfPending } from '../../modules/gf/check_acceptance'
+import { listDelegateAcceptances } from '../delegation/delegate_acceptances'
 import {
   applyIdPage,
   type Body,
@@ -96,23 +97,26 @@ async function acceptedAt(ctx: RouteCtx, corporationIds: string[]): Promise<Map<
   return out
 }
 
-async function networkRows(ctx: RouteCtx): Promise<Body[]> {
+// One row per corporation; `pending` keeps those whose accepted version is not the one in force
+async function networkRows(ctx: RouteCtx, pending: boolean): Promise<Body[]> {
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
   const p = ctx.params
+  const network = await networkAt(ctx)
+  const inForce = network.inForce?.version ?? null
   const q = versionsOf(ctx, 'corporation_v', 'c')
   if (p.corporation_id !== undefined) q.where('c.entry_id', String(p.corporation_id))
   if (p.version !== undefined) versionIs(q, 'c.accepted_ngf_version', p.version as bigint)
+  // with no version in force every corporation is pending
+  if (pending && inForce !== null) q.where('c.accepted_ngf_version', '<>', inForce)
   const rows = (await applyIdPage(q.select('c.entry_id', 'c.accepted_ngf_version'), ctx.page, 'c.entry_id')) as Row[]
   if (rows.length === 0) return []
-  const network = await networkAt(ctx)
-  const inForce = network.inForce?.version ?? null
   const now = await responseTimeNs(ctx)
   const accepted = await acceptedAt(
     ctx,
     rows.map((r) => String(r.entry_id))
   )
   return rows.map((r) => {
-    const pending = ngfPending(Number(r.accepted_ngf_version), network.inForce)
+    const behind = ngfPending(Number(r.accepted_ngf_version), network.inForce)
     return {
       id: encodeInt64(r.entry_id as string),
       kind: 'NETWORK',
@@ -122,8 +126,8 @@ async function networkRows(ctx: RouteCtx): Promise<Body[]> {
       version: Number(r.accepted_ngf_version),
       accepted: accepted.get(String(r.entry_id)) ?? null,
       version_in_force: inForce,
-      current: !pending,
-      in_grace: inGrace(pending, network.deadline, now),
+      current: !behind,
+      in_grace: inGrace(behind, network.deadline, now),
       ...NO_ITEM,
     }
   })
@@ -189,9 +193,13 @@ async function historyRows(ctx: RouteCtx): Promise<Body[]> {
 // Acceptances of a kind: the current state, or with `history` one row per acceptance event
 export async function listAcceptances(ctx: RouteCtx): Promise<Body> {
   const p = ctx.params
-  if (p.kind === 'CORPORATION') throw badRequest('kind CORPORATION is not available in this version')
+  if (p.pending !== undefined && p.kind === 'ECOSYSTEM')
+    throw badRequest('parameter pending is not available in this version')
+  if (p.kind === 'CORPORATION') return listDelegateAcceptances(ctx)
+  if (p.pending === true && (p.history === true || p.version !== undefined))
+    throw badRequest('parameter pending cannot be combined with history or version')
   if (p.kind === 'ECOSYSTEM' && p.ecosystem_id === undefined && p.corporation_id === undefined)
     throw badRequest('kind ECOSYSTEM needs ecosystem_id or corporation_id')
   if (p.history === true) return { acceptances: await historyRows(ctx) }
-  return { acceptances: p.kind === 'ECOSYSTEM' ? await ecosystemRows(ctx) : await networkRows(ctx) }
+  return { acceptances: p.kind === 'ECOSYSTEM' ? await ecosystemRows(ctx) : await networkRows(ctx, p.pending === true) }
 }

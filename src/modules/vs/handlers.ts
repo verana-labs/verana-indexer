@@ -33,7 +33,7 @@ export async function createVerifiableService(ctx: HandlerCtx): Promise<void> {
     id,
     corporation_id: idOf(event, 'corporation_id'),
     vid,
-    vs_account: event.attrs.vs_account ?? '',
+    vs_account: (event.attrs.vs_account ?? '').toLowerCase(),
     ...configFields(configOfMessage(ctx.batch.msg)),
     created: now,
   })
@@ -46,7 +46,7 @@ export const updateVerifiableService: Handler = async (ctx) => {
   const id = idOf(event, 'vs_id')
   const current = await ctx.store.get(ctx.trx, VERIFIABLE_SERVICE, id, ctx.block.height)
   if (!current) throw new Error(`vs/update_verifiable_service: entry ${id} is not indexed`)
-  const account = event.attrs.vs_account ?? ''
+  const account = (event.attrs.vs_account ?? '').toLowerCase()
   const next: Fields = {
     vs_account: account,
     ...configFields(account === '' ? EMPTY_CONFIG : configOfMessage(ctx.batch.msg)),

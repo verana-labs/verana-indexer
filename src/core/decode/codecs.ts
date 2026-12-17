@@ -22,6 +22,7 @@ import type { DecodedMsg } from '../types'
 import { installAnyJson } from './any_json'
 import { renderLegacyDecs } from './legacy_dec'
 import { installProtoJson, renderTimestamps } from './proto_json'
+import { MsgPruneAllowances, PRUNE_ALLOWANCES_URL } from './prune_allowances'
 import { renderAllowance, SDK_RENDERERS } from './sdk_json'
 import { isCodec, isRequestName, type Module, type MsgCodec, veranaCodecs } from './verana_modules'
 
@@ -83,6 +84,9 @@ export function createCodecs(): Codecs {
   }
   // MsgUnjail is registered by hand when the library lacks it
   if (!map.has('/cosmos.slashing.v1beta1.MsgUnjail')) map.set('/cosmos.slashing.v1beta1.MsgUnjail', slashing.MsgUnjail)
+
+  // MsgPruneAllowances is not in cosmjs-types of this version
+  if (!map.has(PRUNE_ALLOWANCES_URL)) map.set(PRUNE_ALLOWANCES_URL, MsgPruneAllowances)
 
   const extra = new Map<string, MsgCodec>()
   for (const m of ANY_ONLY) fromAnyOnly(m, extra)

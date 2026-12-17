@@ -431,3 +431,44 @@ describe('ProxyClient segments', () => {
     expect(f.calls).toHaveLength(0)
   })
 })
+
+describe('ProxyClient concurrent callers', () => {
+  const slow =
+    (body: unknown, ms = 20) =>
+    () =>
+      new Promise<ReturnType<typeof json>>((r) => setTimeout(() => r(json(body)), ms))
+
+  it('X8 shares one node call among concurrent callers of the same route and height, also at the processed height', async () => {
+    const { client, calls } = make(slow({ v: 1 }), {}, 100)
+    const got = await Promise.all(Array.from({ length: 10 }, () => client.get('/x', 100)))
+    expect(got).toEqual(Array.from({ length: 10 }, () => ({ v: 1 })))
+    expect(calls).toHaveLength(1)
+    await client.get('/x', 100)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('X8 does not share across routes or heights', async () => {
+    const { client, calls } = make(slow({ v: 1 }), {}, 100)
+    await Promise.all([client.get('/x', 100), client.get('/y', 100), client.get('/x', 99)])
+    expect(calls).toHaveLength(3)
+  })
+
+  it('X8 gives a caller whose leader failed its own attempt', async () => {
+    let n = 0
+    const { client, calls } = make(
+      () => new Promise((r) => setTimeout(() => r(++n === 1 ? json({ message: 'x' }, 500) : json({ v: n })), 10))
+    )
+    const [a, b] = await Promise.all([client.get('/x', 100), client.get('/x', 100)])
+    expect(a).toBeNull()
+    expect(b).toEqual({ v: 2 })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('X8 returns null to a waiting caller whose deadline passes before the shared answer', async () => {
+    const { client, calls } = make(slow({ v: 1 }, 100))
+    const leader = client.get('/x', 100)
+    expect(await client.get('/x', 100, { deadline: createDeadline(5) })).toBeNull()
+    expect(await leader).toEqual({ v: 1 })
+    expect(calls).toHaveLength(1)
+  })
+})

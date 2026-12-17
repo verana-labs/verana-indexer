@@ -40,6 +40,8 @@ export interface RouteCtx<P = Params> {
   deadline: Deadline
   log: Logger
   headers: IncomingHttpHeaders
+  // ends the snapshot early so the connection is free while a node answers; `db` is unusable after
+  release: () => Promise<void>
 }
 
 export interface RouteDef<P = Params> {

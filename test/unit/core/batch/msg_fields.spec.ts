@@ -1,4 +1,5 @@
-import { attrOf, groupActorsOf, signerOf } from '../../../../src/core/batch/msg_fields'
+import { toBech32 } from '@cosmjs/encoding'
+import { attrOf, signerOf, signersOf } from '../../../../src/core/batch/msg_fields'
 import { fieldOf } from '../../../../src/core/encode'
 import type { ChainEvent, DecodedMsg } from '../../../../src/core/types'
 
@@ -26,27 +27,43 @@ describe('attrOf', () => {
   })
 })
 
+const valoper = toBech32('veranavaloper', new Uint8Array(20).fill(7))
+const account = toBech32('verana', new Uint8Array(20).fill(7))
+
 describe('signerOf (R114)', () => {
-  test('signer, authority and validator_address in this order, in either spelling', () => {
-    expect(signerOf(msg('/x.M', { signer: 's', authority: 'a' }))).toBe('s')
-    expect(signerOf(msg('/x.M', { authority: 'a' }))).toBe('a')
-    expect(signerOf(msg('/x.M', { validatorAddress: 'v' }))).toBe('v')
+  test('the field of the `cosmos.msg.v1.signer` option of the type, in either spelling', () => {
+    expect(signerOf(msg('/verana.td.v1.MsgRepaySlash', { signer: 's' }))).toBe('s')
+    expect(signerOf(msg('/cosmos.bank.v1beta1.MsgUpdateParams', { authority: 'a' }))).toBe('a')
+    expect(signerOf(msg('/cosmos.bank.v1beta1.MsgSend', { fromAddress: 'f' }))).toBe('f')
+    expect(
+      signerOf(msg('/cosmos.staking.v1beta1.MsgDelegate', { delegator_address: 'd', validator_address: 'v' }))
+    ).toBe('d')
   })
 
-  test('x/group actor fields are not signers', () => {
-    for (const field of ['admin', 'voter', 'executor', 'address', 'from_address']) {
-      expect(signerOf(msg('/cosmos.group.v1.M', { [field]: 'x' }))).toBeNull()
-    }
-    expect(signerOf(msg('/cosmos.group.v1.MsgSubmitProposal', { proposers: ['p'] }))).toBeNull()
+  test('fields that are not the signer option are ignored, unknown types and none have no signer', () => {
+    expect(signerOf(msg('/verana.td.v1.MsgRepaySlash', { authority: 'a' }))).toBeNull()
+    expect(signerOf(msg('/x.M', { signer: 's' }))).toBeNull()
+    expect(signerOf(msg('/cosmos.gov.v1.MsgVote', { signer: 's' }))).toBeNull()
     expect(signerOf(null)).toBeNull()
+  })
+
+  test('a validator operator address names the account with the same bytes', () => {
+    expect(signerOf(msg('/cosmos.slashing.v1beta1.MsgUnjail', { validatorAddr: valoper }))).toBe(account)
   })
 })
 
-describe('groupActorsOf (S7)', () => {
-  test('the accounts that sign an x/group message', () => {
-    expect(groupActorsOf(msg('/cosmos.group.v1.MsgSubmitProposal', { proposers: ['p1', 'p2'] }))).toEqual(['p1', 'p2'])
-    expect(groupActorsOf(msg('/cosmos.group.v1.MsgVote', { voter: 'v' }))).toEqual(['v'])
-    expect(groupActorsOf(msg('/verana.vs.v1.M', { admin: 'a' }))).toEqual([])
+describe('signersOf (S7)', () => {
+  test('the proposers of a group proposal and the voter of a vote', () => {
+    expect(signersOf(msg('/cosmos.group.v1.MsgSubmitProposal', { proposers: ['p1', 'p2'] }))).toEqual(['p1', 'p2'])
+    expect(signersOf(msg('/cosmos.group.v1.MsgVote', { voter: 'v' }))).toEqual(['v'])
+    expect(signersOf(msg('/cosmos.group.v1.MsgCreateGroup', { admin: 'a' }))).toEqual(['a'])
+  })
+
+  test('a multi-send is signed by every input', () => {
+    expect(
+      signersOf(msg('/cosmos.bank.v1beta1.MsgMultiSend', { inputs: [{ address: 'i1' }, { address: 'i2' }] }))
+    ).toEqual(['i1', 'i2'])
+    expect(signersOf(msg('/cosmos.bank.v1beta1.MsgMultiSend', { inputs: [] }))).toEqual([])
   })
 })
 

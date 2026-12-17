@@ -32,7 +32,7 @@ export const createCorporation: Handler = async (ctx) => {
   const msg = batch.msg
   if (!msg) throw new Error('create_corporation: the batch has no message')
   const id = required(ctx, 'corporation_id')
-  const policy = required(ctx, 'policy_address')
+  const policy = required(ctx, 'policy_address').toLowerCase()
   const vsId = required(ctx, 'vs_id')
   const gfvId = required(ctx, 'gfv_id')
   const gfdId = required(ctx, 'gfd_id')

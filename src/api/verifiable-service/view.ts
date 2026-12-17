@@ -6,6 +6,7 @@ import { fromDb } from '../../core/store/values'
 import { type Db, type Fields, type Json, toRowNumber, type Version } from '../../core/types'
 import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { formerRowsOf, type VidHistoryRow } from '../../modules/vs/vid_history'
+import { renderFeeGrants } from '../delegation/fee_grant_view'
 import { atHeight, type Body, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
 
 export const store = new VersionStore()
@@ -98,6 +99,26 @@ async function budgetOf(ctx: RouteCtx, id: number): Promise<Json> {
   return answer?.budget ?? null
 }
 
+// The live VS_ACCOUNT fee grant of each entry that has a `vs_account`, keyed `<corporation>/<account>`
+async function feeAllowancesOf(ctx: RouteCtx, versions: Version[]): Promise<Map<string, Body>> {
+  const pairs = versions
+    .filter((v) => v.fields.vs_account !== '')
+    .map((v) => [String(v.fields.corporation_id), String(v.fields.vs_account).toLowerCase()])
+  const out = new Map<string, Body>()
+  if (pairs.length === 0) return out
+  const rows = (await atHeight(ctx.db('fee_grant_v as v'), ctx.view, { alias: 'v', current: true })
+    .where('v.kind', 'VS_ACCOUNT')
+    .where('v.deleted', false)
+    .whereIn('v.grantor_corporation_id', [...new Set(pairs.map((p) => p[0]))])
+    .whereIn('v.grantee', [...new Set(pairs.map((p) => p[1]))])
+    .select('v.*')) as Record<string, unknown>[]
+  const wanted = new Set(pairs.map((p) => p.join('/')))
+  const matching = rows.filter((r) => wanted.has(`${r.grantor_corporation_id}/${r.grantee}`))
+  const rendered = await renderFeeGrants(ctx, matching)
+  for (const [i, r] of matching.entries()) out.set(`${r.grantor_corporation_id}/${r.grantee}`, rendered[i])
+  return out
+}
+
 // VerifiableService objects, in the order of `versions`, as of the response block
 export async function renderServices(ctx: RouteCtx, versions: Version[]): Promise<Body[]> {
   const ids = versions.map((v) => v.entryId)
@@ -111,6 +132,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
   const deposits = await depositsOf(ctx.db, ids, ctx.height)
   const identifiers = await identifiersOf(ctx, versions)
   const ecosystems = await ecosystemIdsOf(ctx, ids)
+  const allowances = await feeAllowancesOf(ctx, versions)
   const budgets = new Map<number, Json>()
   await Promise.all(
     versions
@@ -136,5 +158,9 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     former_vids: (former.get(v.entryId) ?? []).map(rowFields) as Json[],
     ecosystem_ids: ecosystems.get(v.entryId) ?? [],
     budget: budgets.get(v.entryId) ?? null,
+    fee_allowance:
+      v.fields.vs_account === ''
+        ? null
+        : (allowances.get(`${v.fields.corporation_id}/${String(v.fields.vs_account).toLowerCase()}`) ?? null),
   }))
 }

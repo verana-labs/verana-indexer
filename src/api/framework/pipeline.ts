@@ -173,6 +173,12 @@ async function execute(
   const { params, page } = parsed
 
   const trx = await (deps.db as Knex).transaction({ isolationLevel: 'repeatable read', readOnly: true })
+  let closed = false
+  const release = async (): Promise<void> => {
+    if (closed) return
+    closed = true
+    await trx.commit()
+  }
   try {
     live(signal, retry)
     await trx.raw(`SET LOCAL statement_timeout = ${Math.max(1, Math.floor(deadlineAt - Date.now()))}`)
@@ -195,6 +201,7 @@ async function execute(
       deadline: createDeadline(Math.floor(Math.max(0, deadlineAt - Date.now()) / 2)),
       log: deps.log,
       headers: req.headers,
+      release,
     }
     const body = await route.handler(ctx)
     live(signal, retry)
@@ -202,10 +209,10 @@ async function execute(
       body instanceof RawBody
         ? { text: body.text, type: body.type }
         : { text: serialize(finalizeBody(route, body, view)), type: JSON_TYPE }
-    await trx.commit()
+    await release()
     return answer
   } catch (error) {
-    await trx.rollback().catch(() => undefined)
+    if (!closed) await trx.rollback().catch(() => undefined)
     throw error
   }
 }

@@ -46,7 +46,7 @@ describe('Q8 L1592 response, order and bounds', () => {
     const body = expectOk(await list('limit=1024'))
     expect(body.verifiable_services).toHaveLength(145)
     for (const v of body.verifiable_services) {
-      shape(OBJECTS.vs, v, 'M3a')
+      shape(OBJECTS.vs, v, 'M4')
       expectVs(fx.m, v, v.id, 961)
     }
   })

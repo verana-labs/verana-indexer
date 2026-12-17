@@ -12,6 +12,8 @@ let fx: ApiFixture
 let base: string
 let close: () => Promise<void>
 const calls: { route: string; height: number }[] = []
+// the fee allowance of an account is asked from the node too
+const vsCalls = () => calls.filter((c) => c.route.startsWith('/vs/'))
 let answer: (route: string) => unknown = () => null
 
 beforeAll(async () => {
@@ -55,8 +57,8 @@ describe('budget is the node answer for the entry at the response block', () => 
     expect(reply.status).toBe(200)
     expect(reply.json.verifiable_service.msg_types.length).toBeGreaterThan(0)
     expect(reply.json.verifiable_service.budget).toEqual(budget)
-    expect(calls).toEqual([{ route: '/vs/v1/get?id=7', height: Number(reply.json.block_height) }])
-    expectRegistryShape('VerifiableService', reply.json.verifiable_service, { milestone: 'M3a' })
+    expect(vsCalls()).toEqual([{ route: '/vs/v1/get?id=7', height: Number(reply.json.block_height) }])
+    expectRegistryShape('VerifiableService', reply.json.verifiable_service, { milestone: 'M4' })
   })
 
   test('the node failing, or answering without a budget, gives null', async () => {
@@ -71,7 +73,7 @@ describe('budget is the node answer for the entry at the response block', () => 
     answer = () => ({ budget: { x: 1 } })
     const reply = await get('/v5/verifiable-service/get/1')
     expect(reply.json.verifiable_service.budget).toBeNull()
-    expect(calls).toEqual([])
+    expect(vsCalls()).toEqual([])
   })
 
   test('the list asks for every entry that has message types', async () => {
@@ -80,7 +82,7 @@ describe('budget is the node answer for the entry at the response block', () => 
     const reply = await get('/v5/verifiable-service/list?limit=1024')
     const withTypes = reply.json.verifiable_services.filter((s: { msg_types: string[] }) => s.msg_types.length > 0)
     expect(withTypes.length).toBeGreaterThan(0)
-    expect(calls.length).toBe(withTypes.length)
+    expect(vsCalls().length).toBe(withTypes.length)
     for (const s of reply.json.verifiable_services) expect(s.budget).toEqual(s.msg_types.length > 0 ? { x: 1 } : null)
   })
 })

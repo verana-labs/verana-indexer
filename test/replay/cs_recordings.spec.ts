@@ -152,8 +152,8 @@ describe('credential schema items route through the ecosystem rows', () => {
             .where((q) => q.whereNull('valid_to').orWhere('valid_to', '>', h))
             .first()
         const items = await t.db('activity_items').where({ entity_type: 'CREDENTIAL_SCHEMA' }).orderBy('id')
-        // the m3b recording has ecosystems and no schema
-        if (name === 'm3b') expect(items).toEqual([])
+        // the m3b and m4 recordings have ecosystems and no schema
+        if (name === 'm3b' || name === 'm4') expect(items).toEqual([])
         else expect(items.length).toBeGreaterThan(0)
         const seen = new Set<string>()
         for (const item of items) {
@@ -174,7 +174,7 @@ describe('credential schema items route through the ecosystem rows', () => {
           })
           seen.add(String(eco.vs_id))
         }
-        if (name !== 'm3b') expect(seen.size).toBeGreaterThan(1)
+        if (name !== 'm3b' && name !== 'm4') expect(seen.size).toBeGreaterThan(1)
       } finally {
         await t.close()
       }

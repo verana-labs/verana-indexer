@@ -203,9 +203,10 @@ describe('the gf module', () => {
     ])
   })
 
-  test('the M4 event is skipped, the M3b ones are handled and not skipped', async () => {
+  test('the acceptance of a corporation is handled by de, the M3b events by gf, none skipped', async () => {
     const registry = await loadRegistry()
-    expect(registry.skips.has('gf/accept_corporation_governance_framework')).toBe(true)
+    expect(registry.handlers.has('gf/accept_corporation_governance_framework')).toBe(true)
+    expect(registry.skips.has('gf/accept_corporation_governance_framework')).toBe(false)
     for (const key of [
       'gf/add_governance_framework_document',
       'gf/increase_active_governance_framework_version',

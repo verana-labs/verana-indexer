@@ -337,8 +337,8 @@ describe('QRY-6 filters with the M2 events', () => {
       expect(got.length).toBeGreaterThan(0)
       for (const e of got) expect(e.accounts).toContain(a)
     }
-    // a policy address signs none of the listed messages, so no event concerns it
-    expect(await check({ accounts: [policy4] })).toEqual([])
+    // a policy address signs none of the M2 messages; it concerns the delegate authorizations it grants
+    expect((await check({ accounts: [policy4] })).filter((e) => e.entity_type !== 'DELEGATE_AUTHORIZATION')).toEqual([])
     // a member of a group is concerned by the GROUP items that add it, though it signs nothing there
     const proposer = (fx.m.proposalAt('1', 961) as any).proposers[0]
     const got = await run({ accounts: [proposer] })

@@ -11,7 +11,11 @@ import { loadM1Registry } from '../../../helper/m1_registry'
 import { expectRegistryShape, type ShapeOptions } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
 
-const M2: ShapeOptions = { milestone: 'M3b', closed: true, optional: ['versions'] }
+const M2: ShapeOptions = {
+  milestone: 'M4',
+  closed: true,
+  optional: ['versions', 'sponsor_corporation_id', 'sponsorship_active', 'delegate_count'],
+}
 const addr = (n: number): string => toBech32('verana', new Uint8Array(32).fill(n))
 const COUNCIL = addr(200)
 
@@ -148,12 +152,15 @@ describe('CO-QRY-1 get', () => {
       'acceptance_deadline',
       'ngf_pending',
       'ngf_in_grace',
+      'sponsor_corporation_id',
+      'sponsorship_active',
       'vs_id',
       'vid',
       'modified',
       'group_id',
       'council_member',
       'verifiable_service_count',
+      'delegate_count',
       'controlled_ecosystem_ids',
       'group',
       'open_proposals',
@@ -339,7 +346,6 @@ describe('CO-QRY-2 list', () => {
     for (const q of [
       'gf_data=SOME',
       'ngf_pending=maybe',
-      'sponsor_corporation_id=1',
       'barred=true',
       'excluded=true',
       'q=abc',

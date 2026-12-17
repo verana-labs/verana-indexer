@@ -16,7 +16,7 @@ function corporationRecord(c: Json): SeedRecord {
   if (created === null) throw new Error(`genesis corporation ${text(c.id)} has no created time`)
   const fields: Fields = {
     id: text(c.id),
-    policy_address: text(c.policy_address),
+    policy_address: text(c.policy_address).toLowerCase(),
     created,
     language: text(c.language),
     vs_id: text(c.vs_id),

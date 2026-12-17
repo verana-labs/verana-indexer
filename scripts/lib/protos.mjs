@@ -70,7 +70,7 @@ export function loadProtos(NODE) {
     return toks
   }
 
-  const messages = new Map() // full name -> { fields: [{ name, type, repeated, map, dec }] }
+  const messages = new Map() // full name -> { fields: [{ name, type, repeated, map, dec }], signers: [`cosmos.msg.v1.signer` field names] }
   // full name -> [[value name, number]]
   const enums = new Map()
 
@@ -152,7 +152,7 @@ export function loadProtos(NODE) {
     const parseMessage = (scope) => {
       const name = next().s
       const full = `${scope}.${name}`
-      const msg = { fields: [] }
+      const msg = { fields: [], signers: [] }
       if (messages.has(full)) throw new Error(`duplicate message ${full} in ${file}`)
       messages.set(full, msg)
       next() // {
@@ -170,7 +170,20 @@ export function loadProtos(NODE) {
             next()
             const ename = next().s
             enums.set(`${full}.${ename}`, parseEnum())
-          } else if (t.s === 'option' || t.s === 'reserved' || t.s === 'extensions') skipTo(';')
+          } else if (t.s === 'option') {
+            const start = p
+            skipTo(';')
+            const opt = toks.slice(start + 1, p)
+            const signer = opt.find((o) => o.str)
+            if (
+              opt
+                .map((o) => o.s)
+                .join('')
+                .startsWith('(cosmos.msg.v1.signer)=') &&
+              signer
+            )
+              msg.signers.push(signer.s)
+          } else if (t.s === 'reserved' || t.s === 'extensions') skipTo(';')
           else if (t.s === 'extend') {
             next()
             skipBlock()

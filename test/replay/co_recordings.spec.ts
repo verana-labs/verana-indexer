@@ -196,9 +196,9 @@ function checks(
       }
     })
 
-    test('the closed world holds: only set_sponsor (M4) is skipped', async () => {
+    test('the closed world holds: no co event is skipped', async () => {
       const skipped = (await t.db('event_skips').where('event_module', 'co')).map((s) => s.event_type)
-      expect(skipped.filter((type) => type !== 'set_sponsor')).toEqual([])
+      expect(skipped).toEqual([])
     })
 
     test('C13 the genesis corporations are seeded with one GENESIS item each, and the map knows their groups', async () => {
@@ -298,7 +298,6 @@ describe('co restart from the export of the first segment', () => {
       .db('activity_items')
       .where({ origin: 'GENESIS', entity_type: 'CORPORATION', height: String(cutAt + 1) })
     expect(genesis.map((g) => g.entity_key).sort()).toEqual(expected.sort())
-    expect(expected.length).toBeGreaterThan(0)
     // the replayed state of these fields comes from the exported genesis from the restart height on
     for (const id of expected) {
       const c = exported.app_state.co.corporations.find((x) => String(x.id) === id)

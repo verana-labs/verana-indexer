@@ -57,7 +57,7 @@ describe('VS-QRY-1 get by id', () => {
         vid: currentVid(id),
         vs_account: e.vsAccount,
       })
-      expectRegistryShape('VerifiableService', s, { milestone: 'M3a' })
+      expectRegistryShape('VerifiableService', s, { milestone: 'M4' })
     }
   })
 
@@ -296,7 +296,7 @@ describe('VS-QRY-2 list', () => {
     const got = page.verifiable_services.map((s: { id: string }) => Number(s.id)).sort((a: number, b: number) => a - b)
     const want = [...oracle.entries.values()].filter((e) => e.createdHeight <= 114).map((e) => e.id)
     expect(got).toEqual(want.sort((a, b) => a - b))
-    expectRegistryShape('VerifiableService', page.verifiable_services[0], { milestone: 'M3a' })
+    expectRegistryShape('VerifiableService', page.verifiable_services[0], { milestone: 'M4' })
   })
 })
 
@@ -313,12 +313,15 @@ describe('VS-QRY-3 history', () => {
       previous: Record<string, unknown>
     }[]
     expect(items.map((i) => i.event.type)).toEqual([
+      'set_vs_account_authorization',
       'register_verifiable_service',
+      'set_vs_account_authorization',
       'update_verifiable_service',
+      'revoke_vs_account_authorization',
       'update_verifiable_service',
       'rotate_verifiable_identifier',
     ])
-    const rotate = items[3]
+    const rotate = items[6]
     expect(Object.keys(rotate.changes).sort()).toEqual(['modified', 'vid'])
     expect(rotate.changes.vid).toBe(currentVid(16))
     expect(rotate.previous.vid).toBe(rotated().vid)
@@ -329,6 +332,6 @@ describe('VS-QRY-3 history', () => {
   test('before its first item the entry is unknown; at a past block later items are left out', async () => {
     expect((await fx.get(`${SVC}/history/16`, asAt(100))).status).toBe(404)
     const reply = await fx.get(`${SVC}/history/16?sort=id`, asAt(109))
-    expect(reply.json.activity).toHaveLength(2)
+    expect(reply.json.activity).toHaveLength(4)
   })
 })

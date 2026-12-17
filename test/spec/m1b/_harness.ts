@@ -24,8 +24,9 @@ export interface Harness {
   // initial_height is above the last processed height opens the next segment (the restart recording).
   syncRecording(dbName: string, recording: string, opts?: { to?: number }): Promise<void>
   // HTTP and WebSocket API over that database on a free port. `proxy` is the fake node every node call goes to
-  // (node_info, latest block, the earliest_proxy_height probe); without it the node is unreachable.
-  startApi(dbName: string, opts?: { proxy?: FakeNode }): Promise<Api>
+  // (node_info, latest block, the earliest_proxy_height probe); without it the node is unreachable. With
+  // `allChains` it also answers for the earlier chains of the recording, else their blocks have no node (L5491).
+  startApi(dbName: string, opts?: { proxy?: FakeNode; allChains?: boolean }): Promise<Api>
   setIndexerState(dbName: string, patch: StatePatch): Promise<void>
   // Tells a running API that blocks were committed (the applier does it in the real system)
   notifyProcessed(dbName: string): Promise<void>

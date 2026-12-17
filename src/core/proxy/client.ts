@@ -94,6 +94,7 @@ export class ProxyClient {
   private now: () => number
   private sem: Semaphore
   private cache: LruCache<string>
+  private flights = new Map<string, Promise<Outcome>>()
   private breakers = new Map<string, CircuitBreaker>()
   private breakerThreshold: number
   private breakerCooldownMs: number
@@ -197,6 +198,44 @@ export class ProxyClient {
     const cached = this.cache.get(key)
     if (cached !== undefined) return { kind: 'ok', body: cached }
 
+    // concurrent callers of one (route, height) share an answer; a failed or skipped one is not shared
+    const flight = this.flights.get(key)
+    if (flight) {
+      const out = await this.waitFor(flight, deadline)
+      if (out.kind === 'ok' || out.kind === 'notFound') return out
+      if (deadline?.expired()) return { kind: 'skipped' }
+    }
+    const own = this.fetchOnce(key, baseUrl, route, height, deadline)
+    if (!flight) {
+      this.flights.set(key, own)
+      own.then(
+        () => this.flights.delete(key),
+        () => this.flights.delete(key)
+      )
+    }
+    return own
+  }
+
+  private async waitFor(flight: Promise<Outcome>, deadline?: Deadline): Promise<Outcome> {
+    if (!deadline) return flight
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const expiry = new Promise<Outcome>((resolve) => {
+      timer = setTimeout(() => resolve({ kind: 'skipped' }), deadline.remainingMs())
+    })
+    try {
+      return await Promise.race([flight, expiry])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async fetchOnce(
+    key: string,
+    baseUrl: string,
+    route: string,
+    height: number,
+    deadline?: Deadline
+  ): Promise<Outcome> {
     const breaker = this.breakerFor(baseUrl)
     await this.sem.acquire()
     try {

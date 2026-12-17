@@ -50,7 +50,6 @@ export default [
     path: '/v5/governance-framework/acceptances',
     response: 'Acceptance',
     pagination: 'id',
-    later: ['pending'],
     params: [
       param('kind', enumParser(KINDS), { required: true }),
       param('ecosystem_id', parseUint64),
@@ -58,6 +57,7 @@ export default [
       param('delegate', accountParser('verana')),
       param('version', parseUint64),
       param('history', parseBoolean),
+      param('pending', parseBoolean),
     ],
     handler: listAcceptances,
   }),

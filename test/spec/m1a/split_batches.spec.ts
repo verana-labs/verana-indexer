@@ -1,3 +1,4 @@
+import { toBech32 } from '@cosmjs/encoding'
 import { describe, expect, test } from '@jest/globals'
 import {
   allEvents,
@@ -100,17 +101,19 @@ describe('splitBlock: batches per (tx, msg_index)', () => {
   })
 
   test('L960 the batch signer is the signer, authority or validator_address of the message', () => {
-    const signerOf = (value: Record<string, unknown>) => {
-      const m = msg('/verana.poa.v1.MsgSomething', value)
+    const signerOf = (typeUrl: string, value: Record<string, unknown>) => {
+      const m = msg(typeUrl, value)
       const out = withEvents(split(block({ txs: [tx({ messages: [m], events: [sdk('some_event', {}, 0)] })] })))
       return out[0].signer
     }
+    const account = toBech32('verana', new Uint8Array(20).fill(1))
+    const valoper = toBech32('veranavaloper', new Uint8Array(20).fill(2))
 
     expect([
-      signerOf({ signer: 'verana1signer' }),
-      signerOf({ authority: 'verana1authority' }),
-      signerOf({ validatorAddress: 'verana1validator' }),
-    ]).toEqual(['verana1signer', 'verana1authority', 'verana1validator'])
+      signerOf('/verana.ac.v1.MsgRenewOnboarding', { signer: account }),
+      signerOf('/cosmos.bank.v1beta1.MsgUpdateParams', { authority: account }),
+      signerOf('/cosmos.distribution.v1beta1.MsgWithdrawValidatorCommission', { validatorAddress: valoper }),
+    ]).toEqual([account, account, toBech32('verana', new Uint8Array(20).fill(2))])
   })
 })
 

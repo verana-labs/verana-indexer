@@ -18,8 +18,16 @@ export function gfRegistry(): FieldRegistry {
   return registry
 }
 
+// The corporation also carries the M4 fields; the sponsor ones belong to another unit
+const SPONSOR = ['sponsor_corporation_id', 'sponsorship_active']
+
 export const shape = (object: string, body: unknown, optional: string[] = []): void =>
-  expectRegistryShape(object, body, { milestone: 'M3b', closed: true, registry: gfRegistry(), optional })
+  expectRegistryShape(object, body, {
+    milestone: object === 'Corporation' ? 'M4' : 'M3b',
+    closed: true,
+    registry: gfRegistry(),
+    optional: object === 'Corporation' ? [...optional, ...SPONSOR, 'delegate_count'] : optional,
+  })
 
 export const DOCUMENT_KEYS = ['created', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']
 

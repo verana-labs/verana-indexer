@@ -61,6 +61,8 @@ export const CORPORATION: EntityDef = {
     ),
     derived('group', 'member_count, total_weight and decision_policy of the corporation group'),
     derived('open_proposals', 'submitted proposals of policy_address whose voting period has not ended'),
+    derived('sponsorship_active', 'the elected sponsor has a live active sponsorship of the corporation'),
+    derived('delegate_count', 'live delegate authorizations of the corporation at the response block'),
   ],
   route: corporationRoute,
 }

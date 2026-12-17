@@ -52,6 +52,7 @@ export const VERIFIABLE_SERVICE: EntityDef = {
     derived('corporation_identifier', 'the entry is vs_id of its owner at the response block'),
     derived('former_vids', 'vid_history rows with an open transition window at the response block'),
     derived('ecosystem_ids', 'ecosystems whose vs_id is the entry at the response block, ascending'),
+    derived('fee_allowance', 'VS_ACCOUNT fee grant of the owner whose grantee is vs_account at the response block'),
     proxied('budget', 'GET /vs/v1/get?id={vs_id} at the response block'),
   ],
   route: verifiableServiceRoute,

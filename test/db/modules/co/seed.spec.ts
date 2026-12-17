@@ -122,6 +122,20 @@ describe('genesis corporations (C13)', () => {
     })
   })
 
+  test('the policy address is stored in lower case', async () => {
+    const upper = {
+      ...state,
+      co: {
+        ...state.co,
+        corporations: state.co.corporations.map((c, i) =>
+          i === 0 ? { ...c, policy_address: addr(1).toUpperCase() } : c
+        ),
+      },
+    }
+    const records = await seedCorporations(upper, ctx())
+    expect(records.find((r) => r.entityType === 'CORPORATION')?.fields.policy_address).toBe(addr(1))
+  })
+
   test('A3 versions and documents of corporations only; version 1 without times gets the genesis time in whole seconds', async () => {
     const records = await seedCorporations(state, ctx())
     const versions = records.filter((r) => r.entityType === 'GOVERNANCE_FRAMEWORK_VERSION')

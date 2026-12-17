@@ -3,3 +3,4 @@ work repo commit: e6a2f56b84fb454ab42a491f09494307271c9cd1
 last commit touching the file: 59ade682abae86ff68c7a2735f28d2099a782d5b
 M3a owner fixes (Ecosystem acceptances/versions M3b, fiat_value M5b, active_schemas M3a) applied to the file and the generator
 M3b owner fixes (Ecosystem active_version and acceptance_deadline M3b) applied to the file and the generator
+M4 registry fixes: no owner changed (regeneration reproduced fields.tsv); events.tsv gains the skip row sdk/prune_feegrant (owner M4)

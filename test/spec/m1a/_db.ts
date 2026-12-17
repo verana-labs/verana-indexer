@@ -22,6 +22,9 @@ import { under } from './_stubs'
 
 export const db: Knex = knex
 
+// test files run in parallel workers on one database: each worker has its own tables
+const W = process.env.JEST_WORKER_ID ?? '1'
+
 const asText = (v: unknown): Json => (v === null || v === undefined ? null : String(v))
 const text = (name: string): FieldDef => ({ name, kind: 'stored', sql: 'text', nullable: true, encode: asText })
 const seconds = (v: unknown): Json =>
@@ -33,19 +36,19 @@ const base = { fields: [text('label'), text('amount')], route: () => emptyRoutin
 export const COMP: EntityDef = {
   ...base,
   type: 'SPEC_COMPOSITE',
-  table: 't7spec_comp',
+  table: `t7spec_comp_w${W}`,
   key: { kind: 'composite', parts: ['a', 'b'], reusable: true },
   deletable: true,
 }
 
 // a second composite entity, to check the counters are per type
-export const OTHER: EntityDef = { ...COMP, type: 'SPEC_OTHER', table: 't7spec_other' }
+export const OTHER: EntityDef = { ...COMP, type: 'SPEC_OTHER', table: `t7spec_other_w${W}` }
 
 // on-chain numeric id, deletable
 export const CHAIN: EntityDef = {
   ...base,
   type: 'SPEC_CHAIN',
-  table: 't7spec_chain',
+  table: `t7spec_chain_w${W}`,
   key: { kind: 'chain_id', parts: ['id'], reusable: false },
   deletable: true,
 }
@@ -53,7 +56,7 @@ export const CHAIN: EntityDef = {
 // never deleted, with a whole-second time field
 export const KEEP: EntityDef = {
   type: 'SPEC_KEEP',
-  table: 't7spec_keep',
+  table: `t7spec_keep_w${W}`,
   key: { kind: 'chain_id', parts: ['id'], reusable: false },
   fields: [text('label'), { name: 'expiration', kind: 'stored', sql: 'int8', nullable: true, encode: seconds }],
   deletable: false,

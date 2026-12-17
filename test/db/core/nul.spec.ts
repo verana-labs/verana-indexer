@@ -53,7 +53,14 @@ describe('NUL characters in every stored string', () => {
     }
     await t.db.transaction(async (trx) => {
       const event = chainEvent(`evt${NUL}`, { note: `v${NUL}`, [`key${NUL}`]: 'x', module: 'vs', msg_index: '0' })
-      const source = handlerCtx(t, trx, 5, T0, txBatch(msg, { txHash: `H${NUL}`, proposalId: `9${NUL}` }), event)
+      const source = handlerCtx(
+        t,
+        trx,
+        5,
+        T0,
+        txBatch(msg, { txHash: `H${NUL}`, proposalId: `9${NUL}`, signer: `s${NUL}` }),
+        event
+      )
       await t.items.emit(source, NUMERIC_ENTITY, 7, '7', { name: `a${NUL}`, config: { x: `y${NUL}` } })
       await t.store.write(trx, NUMERIC_ENTITY, 7, 5, { name: `a${NUL}`, config: { x: `y${NUL}` } })
       await t.items.flush(trx)

@@ -6,7 +6,10 @@ import { membersOfGroups } from '../group/view'
 import { renderCorporations } from './read'
 
 const ownersOf = (ctx: RouteCtx): Knex.QueryBuilder =>
-  atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
+  atHeight(ctx.db('verifiable_service_v as s'), ctx.view, {
+    alias: 's',
+    current: true,
+  })
 
 // The vid filter: owners of the entries that hold the string now, and with `include_former` also those inside a
 // transition window at the time of the response block
@@ -31,7 +34,10 @@ async function whereVid(ctx: RouteCtx, q: Knex.QueryBuilder): Promise<void> {
 export async function listCorporations(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
   const p = ctx.params
-  const q = atHeight(ctx.db('corporation_v as v'), ctx.view, { alias: 'v', current: true })
+  const q = atHeight(ctx.db('corporation_v as v'), ctx.view, {
+    alias: 'v',
+    current: true,
+  })
   if (p.vs_id !== undefined)
     q.whereIn('v.entry_id', ownersOf(ctx).where('s.entry_id', String(p.vs_id)).select('s.corporation_id'))
   if (p.vid !== undefined) await whereVid(ctx, q)
@@ -40,7 +46,7 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
     const council = await councilGroupAt(ctx.db, ctx.height)
     const members = membersOfGroups(ctx)
       .where('m.group_id', council ?? '0')
-      .whereRaw('m.address = lower(v.policy_address)')
+      .whereRaw('m.address = v.policy_address')
     if (p.council_member === true) {
       if (council === null) q.whereRaw('false')
       else q.whereExists(members)
@@ -53,6 +59,7 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
       if (p.ngf_pending === false) q.whereRaw('false')
     } else q.where('v.accepted_ngf_version', p.ngf_pending ? '<>' : '=', inForce.version)
   }
+  if (p.sponsor_corporation_id !== undefined) q.where('v.sponsor_corporation_id', String(p.sponsor_corporation_id))
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
   const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')
   return { corporations: await renderCorporations(ctx, rows) }
