@@ -172,8 +172,6 @@ spec:
                 value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: CACHER
                 value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
-              - name: QUEUE_JOB_REDIS
-                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: SERVICEDIR
                 value: dist/src/services
               - name: SERVICES
@@ -200,12 +198,6 @@ spec:
                 value: {{ .Values.database.port | default 5432 | quote }}
               - name: POSTGRES_DB
                 value: {{ .Values.database.db }}
-              - name: USE_HEIGHT_SYNC_CS
-                value: "true"
-              - name: USE_HEIGHT_SYNC_TR
-                value: "true"
-              - name: USE_HEIGHT_SYNC_TD
-                value: "true"
               - name: CORS_ENABLED
                 value: {{ .Values.cors.enabled | quote }}
               - name: CORS_ORIGINS

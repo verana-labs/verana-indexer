@@ -1,0 +1,53 @@
+import { applyIdPage, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
+import { ecosystemsOfFormerVid } from './vid'
+import { renderEcosystems, versions } from './view'
+
+const entries = (ctx: RouteCtx) => versions(ctx, 'verifiable_service_v', 's')
+
+// Schemas of the ecosystem at the response block that are not archived
+const activeSchemas = (ctx: RouteCtx) =>
+  versions(ctx, 'credential_schema_v', 'c')
+    .whereRaw('c.ecosystem_id = v.entry_id')
+    .where('c.archived', false)
+    .count('*')
+
+// vid: the exact current identifier of the entry; with `include_former` also the entries inside a rotation window and
+// the ecosystems a move leaves in its window
+async function whereVid(ctx: RouteCtx, q: ReturnType<typeof versions>): Promise<void> {
+  const vid = ctx.params.vid as string
+  if (ctx.params.include_former !== true) {
+    q.whereIn('v.vs_id', entries(ctx).where('s.vid', vid).select('s.entry_id'))
+    return
+  }
+  const time = await responseTimeNs(ctx)
+  const held = ctx
+    .db('vid_history as h')
+    .where('h.vid', vid)
+    .where('h.acquired_height', '<=', String(ctx.height))
+    .where((b) =>
+      b
+        .whereNull('h.replaced_height')
+        .orWhere('h.replaced_height', '>', String(ctx.height))
+        .orWhere('h.transition_until', '>', time.toString())
+    )
+    .select('h.vs_id')
+  const moved = await ecosystemsOfFormerVid(ctx, vid, time)
+  q.where((b) => b.whereIn('v.vs_id', held).orWhereIn('v.entry_id', moved))
+}
+
+// Ecosystems at the response block, filters joined by AND
+export async function listEcosystems(ctx: RouteCtx): Promise<Body> {
+  if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
+  const p = ctx.params
+  const q = versions(ctx, 'ecosystem_v', 'v')
+  if (p.archived !== undefined) q.where('v.archived', p.archived)
+  if (p.corporation_id !== undefined)
+    q.whereIn('v.vs_id', entries(ctx).where('s.corporation_id', p.corporation_id.toString()).select('s.entry_id'))
+  if (p.vs_id !== undefined) q.where('v.vs_id', p.vs_id.toString())
+  if (p.vid !== undefined) await whereVid(ctx, q)
+  if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)
+  if (p.min_active_schemas !== undefined) q.whereRaw('(?) >= ?', [activeSchemas(ctx), p.min_active_schemas.toString()])
+  if (p.max_active_schemas !== undefined) q.whereRaw('(?) < ?', [activeSchemas(ctx), p.max_active_schemas.toString()])
+  const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')
+  return { ecosystems: await renderEcosystems(ctx, rows) }
+}

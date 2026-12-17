@@ -1,0 +1,42 @@
+import { columnOf, persistedFields } from '../../core/store/entity_table'
+import { VersionStore } from '../../core/store/store'
+import { fromDb } from '../../core/store/values'
+import { type Db, type Fields, toRowNumber, type Version } from '../../core/types'
+import { CREDENTIAL_SCHEMA } from '../../modules/cs/entities'
+import { jsonSchemasOf } from '../../modules/cs/json_store'
+import { type Body, modifiedOf } from '../framework'
+
+export const store = new VersionStore()
+
+export function versionOfRow(row: Record<string, unknown>): Version {
+  const fields: Fields = {}
+  for (const f of persistedFields(CREDENTIAL_SCHEMA)) fields[f.name] = fromDb(f.sql, row[columnOf(f)])
+  return {
+    entryId: toRowNumber(row.entry_id as string),
+    key: String(row.entry_id),
+    validFrom: toRowNumber(row.valid_from as string),
+    validTo: row.valid_to === null ? null : toRowNumber(row.valid_to as string),
+    fields,
+  }
+}
+
+// The counters and the root accreditations are not served yet
+const SERVED = CREDENTIAL_SCHEMA.fields.filter(
+  (f) => f.kind !== 'item' && f.name !== 'root_accreditation_ids' && f.name !== 'json_schema'
+)
+
+// CredentialSchema objects, in the order of `versions`, as of the response block
+export async function renderSchemas(db: Db, versions: Version[], height: number): Promise<Body[]> {
+  const json = await jsonSchemasOf(
+    db,
+    versions.map((v) => v.entryId),
+    height
+  )
+  return versions.map((v) => {
+    const out: Body = {}
+    for (const f of SERVED) out[f.name] = f.encode(v.fields[f.name])
+    out.json_schema = json.get(v.entryId) ?? null
+    out.modified = modifiedOf(v.fields)
+    return out
+  })
+}

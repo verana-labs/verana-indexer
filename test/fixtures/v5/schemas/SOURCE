@@ -1,0 +1,3 @@
+verana-labs/verana-spec commit bf9f98e (PR #144, branch docs/indexer-v5)
+copied byte for byte from v5/verana-indexer/schemas/v5/{vt,trqp}:
+  git show bf9f98e:v5/verana-indexer/schemas/v5/<path>

@@ -22,6 +22,7 @@ function getMigrationsDirectory(): string {
 }
 
 const migrationsDirectory = getMigrationsDirectory()
+export const migrationLayout = { directory: migrationsDirectory, extension: migrationExtension as '.ts' | '.js' }
 
 const toInt = (value: string | number | undefined, fallback: number): number => parseInt(String(value ?? fallback), 10)
 
@@ -40,6 +41,18 @@ const getBaseConnection = () => ({
   statement_timeout: toInt(statementTimeoutSource as string | number | undefined, DEFAULT_STATEMENT_TIMEOUT),
   query_timeout: toInt(queryTimeoutSource as string | number | undefined, DEFAULT_QUERY_TIMEOUT),
 })
+
+export const buildTestConnection = (env: NodeJS.ProcessEnv = process.env) => {
+  const base = getBaseConnection()
+  return {
+    ...base,
+    host: env.TEST_DB_HOST || 'localhost',
+    port: env.TEST_DB_PORT ? toInt(env.TEST_DB_PORT, 5432) : base.port,
+    user: env.TEST_DB_USER || base.user,
+    password: env.TEST_DB_PASSWORD !== undefined ? env.TEST_DB_PASSWORD : base.password,
+    database: env.TEST_DB_NAME || Config.POSTGRES_DB_TEST,
+  }
+}
 
 const baseMigrations = {
   directory: migrationsDirectory,
@@ -108,7 +121,7 @@ export const knexConfig: Record<string, Knex.Config> = {
       tableName: 'knex_migrations',
       disableTransactions: false,
     },
-    connection: { ...getBaseConnection(), database: Config.POSTGRES_DB_TEST, host: 'localhost' },
+    connection: buildTestConnection(),
     pool: isLightweightMode() ? createPool(1, 2, lightweightAcquireTimeout) : createPool(1, 5, 60000),
     acquireConnectionTimeout: isLightweightMode() ? lightweightAcquireTimeout : 60000,
     asyncStackTraces: false,

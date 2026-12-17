@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verana.io/schemas/v5/vt/request.schema.json",
+  "title": "ResolutionRequest",
+  "description": "Request body of IDX-VT-QRY-1 Resolve. The evaluated block is selected with the `At-Block-Height` HTTP header and is not part of the body. The core result (trust, identifiers, Verifiable Service qualification, per-credential results, whitelist) is always returned; the selectors below add optional sections. Object-form selectors accept `false` to exclude, `true` for the defaults, or an options object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["did"],
+  "properties": {
+    "did": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:",
+      "maxLength": 512,
+      "description": "DID to resolve, compared as an exact string. An entry's `vid` can be another URI, which never qualifies."
+    },
+    "vsId": {
+      "$ref": "#/$defs/Id",
+      "description": "Evaluate the DID for this entry. It MUST be an entry the DID matches at the evaluated time, else HTTP 400. Default: the entry of its CURRENT match, else of its FORMER match with the earliest `replaced_at` (on a tie, the one replaced first in event order)."
+    },
+    "credentialClaims": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add the `credentialSubject` claims to each entry of `credentials`."
+    },
+    "corporation": {
+      "description": "Include `corporation`, the owner of the entry the DID identifies.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "$ref": "#/$defs/CorporationOptions" }
+      ]
+    },
+    "accreditations": {
+      "description": "Include `accreditations`, the Accreditation entries of that entry. `true` means `{}`.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "$ref": "#/$defs/AccreditationsOptions" }
+      ]
+    },
+    "issuerAuthorizations": {
+      "description": "Include `issuerAuthorizations`: TR-5 at the evaluated time for the DID as issuer of each listed schema.",
+      "oneOf": [
+        { "const": false },
+        { "$ref": "#/$defs/IssuerAuthorizationsOptions" }
+      ]
+    },
+    "ecosystems": {
+      "description": "Include `ecosystems`, the ecosystems the DID identifies.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "$ref": "#/$defs/EcosystemsOptions" }
+      ]
+    },
+    "presentations": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include `presentations`, one entry per LinkedVerifiablePresentation service entry read, with fetch and signature outcome."
+    },
+    "services": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include `services`, the DID Document service entries that are not LinkedVerifiablePresentation."
+    }
+  },
+
+  "$defs": {
+    "Id": { "type": "string", "pattern": "^[0-9]+$" },
+    "AccreditationState": {
+      "enum": ["PENDING", "FUTURE", "ACTIVE", "BARRED", "REVOKED", "SLASHED", "EXPIRED", "WITHDRAWN", "GENESIS_REMOVED"]
+    },
+    "AccreditationRole": {
+      "enum": ["ISSUER", "VERIFIER", "ISSUER_GRANTOR", "VERIFIER_GRANTOR", "ECOSYSTEM", "HOLDER"]
+    },
+    "CorporationOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "governanceFramework": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add the active corporation governance framework version and its documents."
+        }
+      }
+    },
+    "AccreditationsOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "uniqueItems": true,
+          "default": ["ACTIVE"],
+          "items": { "$ref": "#/$defs/AccreditationState" },
+          "description": "`accreditation_state` values to return. Deleted entries are returned only when a deleted state is listed."
+        },
+        "roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AccreditationRole" },
+          "description": "Roles to return; all when omitted."
+        },
+        "schemaIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Id" },
+          "description": "Schemas to return; all when omitted."
+        }
+      }
+    },
+    "IssuerAuthorizationsOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaIds"],
+      "properties": {
+        "schemaIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Id" }
+        }
+      }
+    },
+    "EcosystemsOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "includeArchived": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also return archived ecosystems."
+        },
+        "governanceFramework": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add each ecosystem's active governance framework version and its documents."
+        },
+        "credentialSchemas": {
+          "description": "Embedded credential schemas. `false` or omitted to suppress, `true` for live schemas, or options.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "includeArchived": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Also return archived schemas."
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

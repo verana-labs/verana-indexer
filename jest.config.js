@@ -1,10 +1,6 @@
-// jest.config.cjs
-export default {
+const project = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  testMatch: ['**/*.spec.ts'],
-  globalSetup: '<rootDir>/test/config/global_setup.ts',
-  globalTeardown: '<rootDir>/test/config/global_teardown.ts',
   transform: {
     '^.+\\.ts$': [
       'ts-jest',
@@ -17,8 +13,6 @@ export default {
   },
   extensionsToTreatAsEsm: ['.ts'],
   moduleNameMapper: {
-    '^@verana-labs/verre$': '<rootDir>/test/config/mocks/verre.ts',
-    '^@noble/curves/ed25519\\.js$': '<rootDir>/test/config/mocks/noble-ed25519.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   globals: {
@@ -26,4 +20,26 @@ export default {
       isolatedModules: true,
     },
   },
+}
+
+export default {
+  maxWorkers: 1,
+  projects: [
+    { ...project, displayName: 'unit', testMatch: ['<rootDir>/test/unit/**/*.spec.ts'] },
+    {
+      ...project,
+      displayName: 'db',
+      testMatch: ['<rootDir>/test/db/**/*.spec.ts'],
+      globalSetup: '<rootDir>/test/config/global_setup.ts',
+      globalTeardown: '<rootDir>/test/config/global_teardown.ts',
+    },
+    {
+      ...project,
+      displayName: 'spec',
+      testMatch: ['<rootDir>/test/spec/**/*.spec.ts'],
+      globalSetup: '<rootDir>/test/config/global_setup.ts',
+      globalTeardown: '<rootDir>/test/config/global_teardown.ts',
+    },
+    { ...project, displayName: 'replay', testMatch: ['<rootDir>/test/replay/**/*.spec.ts'] },
+  ],
 }

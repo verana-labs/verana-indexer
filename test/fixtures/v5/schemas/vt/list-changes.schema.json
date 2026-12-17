@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verana.io/schemas/v5/vt/list-changes.schema.json",
+  "title": "ListChangesRequest",
+  "description": "Body of `POST /v5/verifiable-trust/changes` (IDX-VT-QRY-2 List Changes): the parameters of the GET form, with the lists as arrays. `dids`, `corporationId` and `schemaIds` select the DIDs as the `subscribe` message of subscribe.schema.json does. The response is `$defs/ListChangesResponse` of changes.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fromBlock"],
+  "properties": {
+    "fromBlock": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "First block to scan."
+    },
+    "dids": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 10000,
+      "items": { "$ref": "subscribe.schema.json#/$defs/Did" },
+      "description": "As `dids` of the `subscribe` message."
+    },
+    "corporationId": {
+      "$ref": "subscribe.schema.json#/$defs/Id",
+      "description": "As `corporationId` of the `subscribe` message; with `dids`, the intersection."
+    },
+    "schemaIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": { "$ref": "subscribe.schema.json#/$defs/Id" },
+      "description": "As `schemaIds` of the `subscribe` message."
+    },
+    "channels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["trust", "identifiers", "credentials", "corporation", "accreditations", "ecosystems", "presentations", "services"] },
+      "description": "Channel names; all when omitted."
+    },
+    "includeDepositChanges": {
+      "type": "boolean",
+      "default": false,
+      "description": "Applies to `corporation` and `accreditations`."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 100,
+      "description": "Blocks per page."
+    }
+  }
+}
