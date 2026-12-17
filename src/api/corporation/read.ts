@@ -6,6 +6,7 @@ import { atHeight, modifiedOf, type RouteCtx, responseTimeNs } from '../framewor
 import { networkAt } from '../governance-framework/network'
 import { type GfData, versionsByOwner } from '../governance-framework/view'
 import { membersOfGroups } from '../group/view'
+import { renderSummaries, tdAt } from '../trust-deposit/td_rows'
 
 type Row = Record<string, unknown>
 type Json = Record<string, unknown>
@@ -138,6 +139,9 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
   )
   const network = await networkAt(ctx)
   const active = await activeSponsorships(ctx, rows, nowNs)
+  const tdRows = (await tdAt(ctx).whereIn('t.entry_id', ids).select('t.*')) as Row[]
+  const tdBodies = await renderSummaries(ctx, tdRows)
+  const summaries = new Map(tdRows.map((t, i) => [String(t.entry_id), tdBodies[i]]))
 
   return rows.map((r) => {
     const policy = String(r.policy_address).toLowerCase()
@@ -177,6 +181,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
               decision_policy: state.decision_policy,
             },
       open_proposals: open.get(policy) ?? 0,
+      trust_deposit: summaries.get(String(r.entry_id)) ?? null,
       ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),
     }
   })

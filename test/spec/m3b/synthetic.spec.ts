@@ -60,6 +60,12 @@ describe('edited second segment as a first segment: grace, NGF states, an active
   const P6 = (e: string, c: string, a?: string) =>
     `/v5/governance-framework/check-acceptance?ecosystem_id=${e}&corporation_id=${c}${a === undefined ? '' : `&at=${encodeURIComponent(a)}`}`
   const heights = () => w.heights
+  // the bar fields are checked with the bars of M5a2; the recording holds none
+  const modelFields = (body: any) => {
+    const { barred_in_ecosystem: barred, may_act: mayAct, ...rest } = body
+    expect([barred, mayAct]).toEqual([false, rest.is_controller || rest.passes])
+    return rest
+  }
 
   it('the edit puts the deadline inside the segment: the blocks before are in grace, the blocks from H are not', () => {
     expect(H_DEADLINE).toBeGreaterThan(w.firstHeight + 2)
@@ -113,14 +119,14 @@ describe('edited second segment as a first segment: grace, NGF states, an active
         const want = w.check(w.lastHeight, '14', '5', a)
         const res = await getAt(fx, P6('14', '5', a))
         if (want.status !== 200) expectProblem(res, want.status)
-        else expect({ a, got: expectOk(res) }).toEqual({ a, got: want.body })
+        else expect({ a, got: modelFields(expectOk(res)) }).toEqual({ a, got: want.body })
       }
     })
 
     it('At-Block-Height across the flip equals the model and the response block is the requested block', async () => {
       for (const h of [H_DEADLINE - 1, H_DEADLINE, H_DEADLINE + 1]) {
         const res = await getAt(fx, P6('14', '5'), h)
-        expect(expectOk(res)).toEqual(w.check(h, '14', '5').body)
+        expect(modelFields(expectOk(res))).toEqual(w.check(h, '14', '5').body)
       }
     })
   })

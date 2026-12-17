@@ -43,7 +43,6 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
   })
 
   it.each([
-    'barred_corporations',
     'accreditations',
     'participations',
     'tu',
@@ -56,6 +55,10 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
   ])('A2 omits %s (a later milestone), it is not null', async (field) => {
     const body = expectOk(await byId(2))
     expect(Object.hasOwn(body.ecosystem, field)).toBe(false)
+  })
+
+  it('barred_corporations is the number of live bars: none in the recordings', async () => {
+    expect(expectOk(await byId(2)).ecosystem.barred_corporations).toBe(0)
   })
 
   it('encodes ids as strings, counters and active_version as numbers, times as UTC with Z (Q36, Q37)', async () => {

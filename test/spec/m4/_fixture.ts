@@ -62,7 +62,7 @@ export const itFake = LIVE_API ? it.skip : it
 
 // A response object holds its registry fields and no later one; the objects M5a1 completes are held to M5a1
 export function shape(object: string, body: unknown, optional: string[] = []): void {
-  expectRegistryShape(object, body, { milestone: object in M5A1_SERVED ? 'M5a1' : 'M4', closed: true, optional })
+  expectRegistryShape(object, body, { milestone: object in M5A1_SERVED ? 'M5a2' : 'M4', closed: true, optional })
 }
 
 // Heights around the given ones inside [first, last]

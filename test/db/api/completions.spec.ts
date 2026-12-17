@@ -294,7 +294,7 @@ describe('ES participant_corporations and participant_corporation_id (X6)', () =
     expect((await eco(w.ecoA.id, AFTER)).participant_corporations).toBe(2)
     expect((await eco(w.ecoA.id, BEFORE)).participant_corporations).toBe(0)
     expect((await eco(w.ecoB.id, LIVE)).participant_corporations).toBe(1)
-    expectRegistryShape('Ecosystem', a, { milestone: 'M5a1', optional: ['versions'] })
+    expectRegistryShape('Ecosystem', a, { milestone: 'M5a2', optional: ['versions'] })
   })
 
   test('the list carries the same count', async () => {

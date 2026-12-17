@@ -23,7 +23,7 @@ describe('ES-QRY-1 get', () => {
   test('E17 the ecosystem has the registry shape and the stored values', async () => {
     const reply = await fx.get('/v5/ecosystem/get/2')
     expect(reply.status).toBe(200)
-    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M5a1', closed: true })
+    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M5a2', closed: true })
     const row = await fx.t.db('ecosystem_v').where({ entry_id: '2' }).whereNull('valid_to').first()
     expect(reply.json.ecosystem).toMatchObject({
       id: '2',

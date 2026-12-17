@@ -38,7 +38,7 @@ const schemaIs =
   (schemaId: bigint): On =>
   (alias) => ({ text: `${alias}.schema_id = ?`, bindings: [schemaId.toString()] })
 
-const schemaIn =
+export const schemaIn =
   (view: View, ecosystemIds: string[]): On =>
   (alias) => {
     const c = inForce(view, 'c')

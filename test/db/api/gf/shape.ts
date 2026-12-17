@@ -1,18 +1,14 @@
 import { expectRegistryShape, type FieldRegistry, loadFieldRegistry } from '../../../helper/registry_shape'
 
-// The registry as the methods answer it: the bar fields of Check Acceptance wait for the bar, and the nested document
-// rows are checked by hand because `documents` is an array
+// The registry as the methods answer it: the nested document rows are checked by hand because `documents` is an array
 let registry: FieldRegistry | null = null
 export function gfRegistry(): FieldRegistry {
   if (registry) return registry
-  const later = new Set(['CheckAcceptance.barred_in_ecosystem', 'CheckAcceptance.may_act'])
   registry = new Map()
   for (const [object, rows] of loadFieldRegistry()) {
     registry.set(
       object,
-      rows
-        .filter((r) => !(object === 'GovernanceFrameworkVersion' && r.field.startsWith('documents.')))
-        .map((r) => (later.has(`${object}.${r.field}`) ? { ...r, owner: 'M5a2' } : r))
+      rows.filter((r) => !(object === 'GovernanceFrameworkVersion' && r.field.startsWith('documents.')))
     )
   }
   return registry
@@ -23,7 +19,7 @@ const SPONSOR = ['sponsor_corporation_id', 'sponsorship_active']
 
 export const shape = (object: string, body: unknown, optional: string[] = []): void =>
   expectRegistryShape(object, body, {
-    milestone: object === 'Corporation' ? 'M4' : object === 'Ecosystem' ? 'M5a1' : 'M3b',
+    milestone: 'M5a2',
     closed: true,
     registry: gfRegistry(),
     optional: object === 'Corporation' ? [...optional, ...SPONSOR, 'delegate_count'] : optional,

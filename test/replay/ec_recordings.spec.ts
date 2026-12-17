@@ -88,9 +88,9 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
     t.db('activity_items').where({ event_module: 'ec', event_type: type }).orderBy('id')
 
   test('the recording has the three events to check', () => {
-    // the m3b and m5a1 recordings create ecosystems and update or archive none, the m4 one creates and archives
+    // the m3b, m5a1 and m5a2 recordings create ecosystems and update or archive none, the m4 one creates and archives
     const types =
-      name === 'm3b' || name === 'm5a1'
+      name === 'm3b' || name === 'm5a1' || name === 'm5a2'
         ? (['create_ecosystem'] as const)
         : name === 'm4'
           ? (['create_ecosystem', 'archive_ecosystem'] as const)

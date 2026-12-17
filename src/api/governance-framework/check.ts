@@ -11,7 +11,7 @@ const store = new VersionStore()
 const MAX_STORED_ID = BigInt(Number.MAX_SAFE_INTEGER)
 
 // The last block at or before t up to the response block; null before the first one
-async function blockAtOrBefore(ctx: RouteCtx, tNs: bigint): Promise<number | null> {
+export async function blockAtOrBefore(ctx: RouteCtx, tNs: bigint): Promise<number | null> {
   let found: number | null = null
   for (const segment of ctx.state.segments) {
     if (segment.initialHeight > ctx.height) break
@@ -50,6 +50,13 @@ export async function checkAcceptanceRoute(ctx: RouteCtx): Promise<Body> {
     throw notFound(`ecosystem ${ecosystem} or corporation ${corporation} does not exist at block ${height}`)
   if (check.versionInForceGfvId === null)
     throw notFound(`version ${check.versionInForce} of ecosystem ${ecosystem} is not indexed`)
+  const bar = await ctx
+    .db('ecosystem_bar_v')
+    .where({ ecosystem_id: String(ecosystem), corporation_id: String(corporation), deleted: false })
+    .where('valid_from', '<=', String(height))
+    .where((b) => b.whereNull('valid_to').orWhere('valid_to', '>', String(height)))
+    .first('entry_id')
+  const barred = bar !== undefined
   return {
     ecosystem_id: encodeInt64(ecosystem),
     corporation_id: encodeInt64(corporation),
@@ -67,5 +74,7 @@ export async function checkAcceptanceRoute(ctx: RouteCtx): Promise<Body> {
     accepted: check.accepted,
     in_grace: check.inGrace,
     passes: check.passes,
+    barred_in_ecosystem: barred,
+    may_act: check.isController || (check.passes && !barred),
   }
 }

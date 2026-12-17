@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { fromBech32, toBech32 } from '@cosmjs/encoding'
-import { DEC18_SCALE, encodeDec18 } from '../../core/encode'
+import { encodeDec18 } from '../../core/encode'
 import { badRequest, quote } from './errors'
 
 // A parser fails with a ParseError; the request layer adds the parameter name
@@ -88,6 +88,10 @@ export const stringParser =
     if (/\p{Cc}/u.test(raw)) return fail('must not hold control characters')
     return raw
   }
+
+// A transaction hash: 64 hex digits, any case
+export const parseTxHash: Parser<string> = (raw) =>
+  /^[0-9a-fA-F]{64}$/.test(raw) ? raw : fail('must be a transaction hash of 64 hex digits')
 
 // Comma separated; empty text is the empty list, which is a filter that matches nothing
 export function listParser<T>(element: Parser<T>, options: { max?: number } = {}): Parser<T[]> {
@@ -183,8 +187,8 @@ const DECIMAL = /^[0-9]+(?:\.[0-9]{1,18})?$/
 // 0 to 18 fractional digits, compared numerically
 export const parseDecimal: Parser<DecimalInput> = (raw) => {
   if (!DECIMAL.test(raw)) return fail('must be a decimal number with at most 18 fractional digits')
-  const [whole, fraction = ''] = raw.split('.')
-  return { scaled: BigInt(whole) * DEC18_SCALE + BigInt(fraction.padEnd(18, '0')), text: encodeDec18(raw) }
+  const text = encodeDec18(raw)
+  return { scaled: BigInt(text.replace('.', '')), text }
 }
 
 // Percent escapes once, `+` as a space

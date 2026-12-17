@@ -62,8 +62,8 @@ describe('B41 L5203-5213 response shape', () => {
     for (const o of ['GENESIS', 'PROPOSAL']) expect(origins.has(o)).toBe(true)
   })
 
-  // spec L1286, L1328: close_epoch is an END_BLOCK EPOCH item; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): the feed holds END_BLOCK events', () => {
+  // spec L1286, L1328: close_epoch is an END_BLOCK EPOCH item
+  it('the feed holds END_BLOCK events', () => {
     expect(new Set(all.map((e) => e.origin)).has('END_BLOCK')).toBe(true)
   })
 })

@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { buildRegistry } from '../../../src/core/registry'
-import { defineModule, type HandlerCtx } from '../../../src/core/types'
+import { persistedFields } from '../../../src/core/store/entity_table'
+import { defineModule, type EntityDef, type Fields, type HandlerCtx } from '../../../src/core/types'
 import { participationAcUnit } from '../../../src/modules/ac/participation'
+import { CREDENTIAL_SCHEMA } from '../../../src/modules/cs/entities'
+import { ECOSYSTEM_BAR } from '../../../src/modules/td/bars'
 import { applyEntryEvent } from '../../../src/modules/td/entries'
 import { ledgerUnit } from '../../../src/modules/td/ledger'
 import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participation'
+import { sanctionUnit } from '../../../src/modules/td/sanctions'
+import { TRUST_DEPOSIT } from '../../../src/modules/td/trust_deposit'
+import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { items, makeApplier, openApplierDb } from '../core/apply/helpers'
@@ -49,15 +55,48 @@ const acFx = defineModule({
 
 const tdFx = defineModule({
   name: 'td',
-  entities: [PARTICIPATION_TRUST_DEPOSIT],
+  entities: [PARTICIPATION_TRUST_DEPOSIT, TRUST_DEPOSIT, ECOSYSTEM_BAR],
+  seedAfter: ['vs'],
+  skips: [],
+  ticks: [],
+  handlers: { ...ledgerUnit.handlers, ...sanctionUnit.handlers },
+  seed: async (appState, ctx) => [
+    ...((await ledgerUnit.seed?.(appState, ctx)) ?? []),
+    ...((await sanctionUnit.seed?.(appState, ctx)) ?? []),
+  ],
+})
+
+// A row with every required column set, empty
+function blankRow(def: EntityDef, set: Fields): Fields {
+  const blank: Record<string, unknown> = { int8: 0n, int4: 0, bool: false, text: '', 'int8[]': [], 'text[]': [] }
+  const out: Fields = {}
+  for (const f of persistedFields(def)) if (f.kind === 'stored' && f.nullable !== true) out[f.name] = blank[f.sql] ?? ''
+  return { ...out, ...set }
+}
+
+// The entries and the schema the participations name: owners 70, ecosystem 2
+const scaffoldFx = defineModule({
+  name: 'vs',
+  entities: [VERIFIABLE_SERVICE, CREDENTIAL_SCHEMA],
   seedAfter: [],
   skips: [],
   ticks: [],
-  handlers: ledgerUnit.handlers,
-  seed: (appState, ctx) => ledgerUnit.seed?.(appState, ctx) ?? [],
+  handlers: {},
+  seed: () => [
+    ...[7, 8, 9].map((id) => ({
+      entityType: 'VERIFIABLE_SERVICE',
+      key: String(id),
+      fields: blankRow(VERIFIABLE_SERVICE, { id, corporation_id: 70 }),
+    })),
+    {
+      entityType: 'CREDENTIAL_SCHEMA',
+      key: '3',
+      fields: blankRow(CREDENTIAL_SCHEMA, { id: 3, ecosystem_id: 2, root_accreditation_ids: [] }),
+    },
+  ],
 })
 
-const registry = () => buildRegistry([fxCore, acFx, tdFx])
+const registry = () => buildRegistry([fxCore, scaffoldFx, acFx, tdFx])
 const run = (blocks: ReturnType<typeof emptyBlocks>, app: unknown = {}, chain = 'test-1') =>
   makeApplier(t, new MemorySource(genesisDoc(chain, 1, G_TIME, app), blocks), { registry: registry() }).run()
 
@@ -67,7 +106,14 @@ const td = (type: string, attrs: Record<string, string>, over = {}) => vev(type,
 const start = (id: number) => ac('start_onboarding', { accreditation_id: String(id), ...P })
 const revoke = (id: number) => ac('revoke_accreditation', { accreditation_id: String(id), ...P })
 const mint = (tu: string, fiat: string) =>
-  td('mint_trust_units', { corporation_id: '1', ...P, amount: '1', minted_tu: tu, minted_fiat: fiat })
+  td('mint_trust_units', {
+    corporation_id: '1',
+    ...P,
+    amount: '1',
+    minted_tu: tu,
+    minted_fiat: fiat,
+    tu_peg_value: '100',
+  })
 
 const rows = async () =>
   (await t.db('participation_trust_deposit_v').orderBy(['entry_id', 'valid_from'])) as Record<string, unknown>[]
@@ -120,7 +166,11 @@ describe('P2 P3 P5 the lists of a deposit', () => {
     expect(await live()).toMatchObject([
       { accreditation_ids: [], tu: '0.500000000000000000', fiat_cost: '50.000000000000000000', deleted: false },
     ])
-    expect((await ptdItems()).map((i) => i.event_type)).toEqual(['start_onboarding', 'revoke_accreditation'])
+    expect((await ptdItems()).map((i) => i.event_type)).toEqual([
+      'start_onboarding',
+      'mint_trust_units',
+      'revoke_accreditation',
+    ])
   })
 
   test('a listed id is not added twice', async () => {
@@ -178,7 +228,9 @@ describe('P7 P8 P9 P10 the emptied deposit', () => {
     blocks[2] = blk(3, at(2), { txs: [tx([revoke(1), mint('0.1', '10')])] })
     await run(blocks)
     expect(await live()).toMatchObject([{ deleted: false, accreditation_ids: [], tu: '0.100000000000000000' }])
-    expect((await ptdItems()).at(-1)?.changes).toEqual({ accreditation_ids: [] })
+    const list = await ptdItems()
+    expect(list.at(-2)?.changes).toEqual({ accreditation_ids: [] })
+    expect(list.at(-1)?.changes).toEqual({ tu: '0.100000000000000000', fiat_cost: '10.000000000000000000' })
   })
 
   test('P10 a deposit created again after it ended is a new row with a new id; the old row keeps its marker', async () => {
@@ -225,7 +277,7 @@ describe('P7 P8 P9 P10 the emptied deposit', () => {
 })
 
 describe('A1 the ledger columns', () => {
-  test('a mint creates the deposit and adds units and cost, with no item', async () => {
+  test('a mint creates the deposit and adds units and cost, one item each', async () => {
     const blocks = emptyBlocks(1, 5, T0)
     blocks[1] = blk(2, at(1), { txs: [tx([mint('0.000000500000000000', '0.000050000000000000')])] })
     blocks[2] = blk(3, at(2), { txs: [tx([mint('0.000000000000000001', '1')])] })
@@ -233,7 +285,13 @@ describe('A1 the ledger columns', () => {
     expect(await live()).toMatchObject([
       { tu: '0.000000500000000001', fiat_cost: '1.000050000000000000', accreditation_ids: [], deleted: false },
     ])
-    expect(await ptdItems()).toEqual([])
+    const list = await ptdItems()
+    expect(list.map((i) => [i.event_type, i.previous])).toEqual([
+      ['mint_trust_units', {}],
+      ['mint_trust_units', { tu: '0.000000500000000000', fiat_cost: '0.000050000000000000' }],
+    ])
+    expect(list[0].changes).toMatchObject({ tu: '0.000000500000000000', fiat_cost: '0.000050000000000000' })
+    expect(list[1].changes).toEqual({ tu: '0.000000500000000001', fiat_cost: '1.000050000000000000' })
   })
 
   test('an exclusion creates the deposit, and lifting it from an empty deposit ends it', async () => {
@@ -245,7 +303,10 @@ describe('A1 the ledger columns', () => {
       { valid_from: '2', valid_to: '3', excluded: true, deleted: false },
       { valid_from: '3', valid_to: null, excluded: false, deleted: true, end_reason: 'EMPTIED', deleted_height: '3' },
     ])
-    expect(await ptdItems()).toEqual([])
+    const list = await ptdItems()
+    expect(list.map((i) => i.event_type)).toEqual(['set_participation_exclusion', 'set_participation_exclusion'])
+    expect(list[0].changes).toMatchObject({ excluded: true, accreditation_ids: [] })
+    expect(list[1].changes).toMatchObject({ excluded: false, deleted: true, end_reason: 'EMPTIED' })
   })
 
   test('a slash moves units and cost into the debt and counts, an exclusion on request; a repay returns them', async () => {

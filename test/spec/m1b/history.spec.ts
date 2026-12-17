@@ -121,7 +121,7 @@ describe('B45 L5424 timeline of MODULE_PARAMS: the GENESIS item and one item per
 })
 
 describe('B44 EPOCH history: one timeline per epoch', () => {
-  it.failing('EPOCH items pending (M5a2): epoch 0 closes at block 59: 404 before, the close_epoch items of ds and td from then on (key "0" is a valid epoch)', async () => {
+  it.failing('EPOCH items pending (M6): epoch 0 closes at block 59: 404 before, the close_epoch items of ds and td from then on (key "0" is a valid epoch)', async () => {
     expectProblem(await get(api, q('EPOCH', '0'), at(58)), 404)
     const body = expectOk(await get(api, q('EPOCH', '0'), at(59)))
     expect(body.activity.every((i: any) => i.height === '59' && i.origin === 'END_BLOCK')).toBe(true)
@@ -130,13 +130,13 @@ describe('B44 EPOCH history: one timeline per epoch', () => {
     for (const i of body.activity) checkItem(i, [rec1, rec2])
   })
 
-  it.failing('EPOCH items pending (M5a2): a key with no item at or before the response block is 404, with an item later it is 200 at that block', async () => {
+  it('a key with no item at or before the response block is 404, with an item later it is 200 at that block', async () => {
     expectProblem(await get(api, q('EPOCH', '10'), at(100)), 404)
     expectProblem(await get(api, q('EPOCH', '10'), at(640)), 404)
     expect(expectOk(await get(api, q('EPOCH', '10'), at(641))).activity.length).toBeGreaterThan(0)
   })
 
-  it.failing('EPOCH items pending (M5a2): epoch 15 closes in the first block of the restart chain', async () => {
+  it('epoch 15 closes in the first block of the restart chain', async () => {
     const body = expectOk(await get(api, q('EPOCH', '15')))
     expect(body.activity.every((i: any) => i.height === '919')).toBe(true)
   })

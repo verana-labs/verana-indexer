@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { loadRoutes } from '../../../src/api/framework/registry'
-import { loadRegistry, type Registry } from '../../../src/core/registry'
+import type { Registry } from '../../../src/core/registry'
 import type { DecodedMsg } from '../../../src/core/types'
+import { loadM1Registry } from '../../helper/m1_registry'
 import { chainEvent, handlerCtx, txBatch } from '../core/harness'
 import { type ApiFixture, LAST, openApiFixture } from './harness'
 
@@ -64,7 +65,7 @@ const LATER = '0.003000000000000000'
 const LATEST = '0.004000000000000000'
 
 beforeAll(async () => {
-  registry = await loadRegistry()
+  registry = await loadM1Registry()
   fx = await openApiFixture({ routes: await loadRoutes() })
   await update(LAST + 1, wire({ tuDecayRate: '2000000000000000' }), ['tu_decay_rate'], { pending_tu_decay_rate: NEXT })
   await update(LAST + 2, wire({ trustDepositRate: '70000000000000000' }), ['trust_deposit_rate'], {

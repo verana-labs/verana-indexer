@@ -300,7 +300,14 @@ export const getAt = (fx: Fx, path: string, h?: number): Promise<Res> => get(fx.
 
 // An `Ecosystem` as served without the fields of later milestones (acceptances, versions, participants): the M3a model has none
 export function withoutGf(e: any): any {
-  const { acceptances: _n, acceptances_current: _c, versions: _v, participant_corporations: _p, ...kept } = e
+  const {
+    acceptances: _n,
+    acceptances_current: _c,
+    versions: _v,
+    participant_corporations: _p,
+    barred_corporations: _b,
+    ...kept
+  } = e
   return kept
 }
 

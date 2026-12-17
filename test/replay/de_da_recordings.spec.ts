@@ -6,7 +6,8 @@ import { openTestDb, type TestDb } from '../db/core/harness'
 import { RECORDING_SETS } from '../helper/recordings'
 import { type ChainEvent, readLines } from './recording'
 
-const SETS = RECORDING_SETS
+// the m5a2 recording holds no delegate authorization
+const SETS = RECORDING_SETS.filter(([name]) => name !== 'm5a2')
 
 interface Model {
   // `<corporation>/<delegate>` of the live entries with their accepted version

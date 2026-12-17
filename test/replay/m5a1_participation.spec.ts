@@ -20,7 +20,7 @@ const SETS: [string, string][] = [
 ][]
 
 const DEPOSIT = '/v5/trust-deposit/participation'
-const SHAPE = { milestone: 'M5a1', closed: true } as const
+const SHAPE = { milestone: 'M5a2', closed: true } as const
 
 interface Exported {
   vs_id: string
@@ -82,7 +82,13 @@ const entryKey = (e: RawEvent): string | null => {
   return `${e.attrs.vs_id}/${e.attrs.schema_id}/${role}`
 }
 
-const LEDGER_ONLY = ['mint_trust_units', 'set_participation_exclusion', 'slash_participation_trust_deposit']
+const LEDGER_TYPES = ['mint_trust_units', 'set_participation_exclusion', 'slash_participation_trust_deposit']
+
+// A ledger event of a participation: the network form of repay_slash names none
+const ledgerKey = (e: RawEvent): string | null => {
+  const owned = LEDGER_TYPES.includes(e.type) || (e.type === 'repay_slash' && e.attrs.vs_id !== undefined)
+  return owned ? `${e.attrs.vs_id}/${e.attrs.schema_id}/${e.attrs.role}` : null
+}
 
 describe('participation deposits over the recordings', () => {
   test('there is a recording to replay', () => {
@@ -150,10 +156,10 @@ describe('participation deposits over the recordings', () => {
       expect(genesis).toEqual([])
     })
 
-    test('every entry event gives one deposit item and a ledger event gives none', async () => {
+    test('every entry event and every ledger event of a participation gives one deposit item', async () => {
       const expected = events
         .flatMap((e) => {
-          const key = entryKey(e)
+          const key = entryKey(e) ?? ledgerKey(e)
           return key === null ? [] : [`${e.height} ${e.type} ${key}`]
         })
         .sort()
@@ -162,7 +168,7 @@ describe('participation deposits over the recordings', () => {
       ).map((i) => `${i.height} ${i.event_type} ${i.entity_key}`)
       expect(got.sort()).toEqual(expected)
       expect(expected.length).toBeGreaterThan(0)
-      expect(events.filter((e) => LEDGER_ONLY.includes(e.type)).length).toBeGreaterThan(0)
+      expect(events.filter((e) => ledgerKey(e) !== null).length).toBeGreaterThan(0)
     })
 
     test('P7 P8 a deposit ends empty, with the marker on the last item of its batch, and no live deposit is empty', async () => {
@@ -228,6 +234,14 @@ describe('participation deposits over the recordings', () => {
           'role',
           'corporation_id',
           'ecosystem_id',
+          'tu',
+          'fiat_cost',
+          'fiat_value',
+          'unrepaid_slash',
+          'unrepaid_fiat',
+          'slash_count',
+          'excluded',
+          'barred',
           'accreditation_ids',
           'deleted',
           'deleted_at',
@@ -236,6 +250,17 @@ describe('participation deposits over the recordings', () => {
           'end_reason',
           'deleted_tx_hash',
           'vid',
+          'last_slashed',
+          'last_slashed_height',
+          'last_repaid',
+          'last_repaid_height',
+          'slashed_tu',
+          'slashed_fiat',
+          'repaid_tu',
+          'repaid_fiat',
+          'corporation_barred',
+          'ecosystem_barred',
+          'repay_amount',
         ])
         expectRegistryShape('ParticipationTrustDeposit', body, SHAPE)
         expectRegistryShape('GetParticipationTrustDepositResponse', reply.json, SHAPE)
@@ -280,7 +305,7 @@ describe('participation deposits over the recordings', () => {
       const ids = async (n: string, h = exportHeight) => {
         const reply = await fx.get(all(n), headers(h))
         expect([n, reply.status]).toEqual([n, 200])
-        expectRegistryShape('ListParticipationTrustDepositsResponse', reply.json, { milestone: 'M5a1' })
+        expectRegistryShape('ListParticipationTrustDepositsResponse', reply.json, { milestone: 'M5a2' })
         for (const d of reply.json.participation_trust_deposits)
           expectRegistryShape('ParticipationTrustDeposit', d, SHAPE)
         return (reply.json.participation_trust_deposits as { vs_id: string; schema_id: string; role: string }[]).map(

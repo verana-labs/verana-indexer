@@ -1,53 +1,89 @@
-import type { Fields, Handler, HandlerCtx, SeedRecord } from '../../core/types'
+import { shortMsgName } from '../../core/activity/msg_type'
+import type { ActivityItem, Fields, Handler, HandlerCtx, SeedRecord } from '../../core/types'
 import type { ModuleUnit } from '../_unit'
 import { text } from '../_values'
 import { roleName } from '../ac/roles'
 import { listIn } from '../co/seed'
-import { addDecimal, subDecimal } from './decimal'
+import { applyBarEvent } from './bar_ops'
+import { addDecimal } from './decimal'
 import { applyDepositChange, ensureLiveDeposit, liveDeposit, participationOfEvent } from './deposit'
+import { insertMint, mintLinksOfBatch } from './mints'
 import { PARTICIPATION_TRUST_DEPOSIT_TYPE, participationKey } from './participation'
+import { ecosystemOfSchema, recordSanction } from './sanction_ops'
+import { applyTrustDepositChange, ensureTrustDeposit, requireTrustDeposit, ZERO } from './trust_deposit_ops'
 
-// A change of the ledger columns of a deposit: no item, the TrustDeposit side and the history items come with the
-// ledger events of the deposit module
 const refOf = (ctx: HandlerCtx) => {
   const ref = participationOfEvent(ctx.event)
   if (ref === null) throw new Error(`${ctx.event.type} names no participation`)
   return ref
 }
 
-// Units minted: the deposit is created when absent
+// Units minted: the deposit of the participation and the corporation's are created when absent, and the mint is a row
+// of its own. The validation it belongs to is named by the closing event of the batch, which follows it.
 const mintTrustUnits: Handler = async (ctx) => {
-  const slot = await ensureLiveDeposit(ctx, refOf(ctx))
-  await applyDepositChange(
-    ctx,
-    slot,
-    {
-      tu: addDecimal(slot.fields.tu, ctx.event.attrs.minted_tu),
-      fiat_cost: addDecimal(slot.fields.fiat_cost, ctx.event.attrs.minted_fiat),
-    },
-    { item: false }
-  )
+  const a = ctx.event.attrs
+  const ref = refOf(ctx)
+  const slot = await ensureLiveDeposit(ctx, ref)
+  await applyDepositChange(ctx, slot, {
+    tu: addDecimal(slot.fields.tu, a.minted_tu),
+    fiat_cost: addDecimal(slot.fields.fiat_cost, a.minted_fiat),
+  })
+  const corporationId = Number(a.corporation_id)
+  const td = await ensureTrustDeposit(ctx, corporationId)
+  await applyTrustDepositChange(ctx, td, {
+    tu: addDecimal(td.fields.tu, a.minted_tu),
+    fiat_cost: addDecimal(td.fields.fiat_cost, a.minted_fiat),
+  })
+  await insertMint(ctx.trx, {
+    height: ctx.block.height,
+    timeNs: ctx.block.timeNs,
+    txHash: ctx.batch.txHash,
+    msgIndex: ctx.batch.msgIndex,
+    msg: ctx.batch.msg ? shortMsgName(ctx.batch.msg.typeUrl) : null,
+    corporationId,
+    vsId: ref.vsId,
+    schemaId: ref.schemaId,
+    role: ref.role,
+    ecosystemId: await ecosystemOfSchema(ctx, ref.schemaId),
+    amount: a.amount,
+    mintedTu: a.minted_tu,
+    mintedFiat: a.minted_fiat,
+    tuPegValue: a.tu_peg_value,
+    accreditationId: mintLinksOfBatch(ctx.batch.events).accreditationId,
+  })
 }
 
-// The participation form of repay_slash: the debt returns to the units and the cost basis; the network form names no
-// participation and changes none
+// repay_slash. The network form brings the corporation's debt back into its units and cost basis; the participation form
+// does the same for the deposit and, on the corporation's side, only restores the units and cost.
 const repaySlash: Handler = async (ctx) => {
+  const a = ctx.event.attrs
   const ref = participationOfEvent(ctx.event)
-  if (ref === null) return
+  const corporationId = Number(a.corporation_id)
+  const td = await requireTrustDeposit(ctx, corporationId)
+  const sums = { tu: addDecimal(td.fields.tu, a.debt_tu), fiat_cost: addDecimal(td.fields.fiat_cost, a.debt_fiat) }
+  const repayment = {
+    corporationId,
+    debtTu: a.debt_tu,
+    debtFiat: a.debt_fiat,
+    repayAmount: a.repay_amount ?? '0',
+    fundingAccount: a.funding_account ?? null,
+  }
+  if (ref === null) {
+    const { item } = await applyTrustDepositChange(ctx, td, { ...sums, unrepaid_slash: ZERO, unrepaid_fiat: ZERO })
+    await recordSanction(ctx, item, repayment)
+    return
+  }
   const slot = await liveDeposit(ctx, ref)
   if (slot === null) throw new Error(`repay_slash: no live deposit of ${participationKey(ref)}`)
-  const { debt_tu: tu, debt_fiat: fiat } = ctx.event.attrs
-  await applyDepositChange(
-    ctx,
-    slot,
-    {
-      tu: addDecimal(slot.fields.tu, tu),
-      fiat_cost: addDecimal(slot.fields.fiat_cost, fiat),
-      unrepaid_slash: subDecimal(slot.fields.unrepaid_slash, tu),
-      unrepaid_fiat: subDecimal(slot.fields.unrepaid_fiat, fiat),
-    },
-    { item: false }
-  )
+  const change = await applyDepositChange(ctx, slot, {
+    tu: addDecimal(slot.fields.tu, a.debt_tu),
+    fiat_cost: addDecimal(slot.fields.fiat_cost, a.debt_fiat),
+    unrepaid_slash: ZERO,
+    unrepaid_fiat: ZERO,
+  })
+  await applyTrustDepositChange(ctx, td, sums)
+  await applyBarEvent(ctx, ref)
+  await recordSanction(ctx, change.item as ActivityItem, { ...repayment, ptdEntryId: slot.entryId, participation: ref })
 }
 
 // td.participation_trust_deposits[] of the export, in its order

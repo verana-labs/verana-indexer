@@ -43,14 +43,8 @@ describe('Q15 L1822 get by id', () => {
         'delegate_count',
       ])
     const c = expectOk(await byId(4)).corporation
-    for (const later of [
-      'accreditations',
-      'participations',
-      'pending_validations',
-      'trust_deposit',
-      'resolved_names',
-      'trust_data',
-    ]) {
+    expect(c.trust_deposit).toBeNull()
+    for (const later of ['accreditations', 'participations', 'pending_validations', 'resolved_names', 'trust_data']) {
       expect(Object.hasOwn(c, later)).toBe(false)
     }
   })

@@ -39,7 +39,7 @@ export default [
     path: '/v5/corporation/list',
     response: 'ListCorporationsResponse',
     pagination: 'id',
-    later: ['barred', 'excluded', 'q', 'trusted', ...TRUST, 'cursor'],
+    later: ['q', 'trusted', ...TRUST, 'cursor'],
     params: [
       param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
       language,
@@ -51,6 +51,8 @@ export default [
       param('council_member', parseBoolean),
       param('sponsor_corporation_id', parseUint64),
       param('modified_after', parseTimestamp),
+      param('barred', parseBoolean),
+      param('excluded', parseBoolean),
     ],
     requires: { include_former: ['vid'] },
     handler: listCorporations,

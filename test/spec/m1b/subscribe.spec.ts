@@ -280,9 +280,8 @@ describe('W9-W10 block messages: one per processed block, in order, heartbeats',
     expect(await full.ws.quiet(100)).toBe(true)
   })
 
-  // spec L1286, L1328: the epoch closing of block 874 is an item and reaches the unfiltered subscriber;
-  // the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): the epoch closing of block 874 is a block event', async () => {
+  // spec L1286, L1328: the epoch closing of block 874 is an item and reaches the unfiltered subscriber
+  it('the epoch closing of block 874 is a block event', async () => {
     expect((await blockEvents(f.api, 874)).some((e: any) => e.event?.type === 'close_epoch')).toBe(true)
   })
 
@@ -479,8 +478,8 @@ describe('W9 A18 blocks of a restarted chain', () => {
     expect(again.ready.block_time).toBe(timeOf(926))
   })
 
-  // the first block of the new chain closes epoch 15; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): block 919 carries the epoch closing as an END_BLOCK event', async () => {
+  // the first block of the new chain closes epoch 15
+  it('block 919 carries the epoch closing as an END_BLOCK event', async () => {
     expect((await blockEvents(f.api, 919)).some((e: any) => e.origin === 'END_BLOCK')).toBe(true)
   })
 })

@@ -48,7 +48,7 @@ describe('P2 L386 limit range 1 to 1024', () => {
   it('P2 default limit of QRY-5 and QRY-7 is 64, of QRY-6 is 100 (P9)', async () => {
     const events = expectOk(await get(api, '/v5/indexer/events'))
     const all = await allEvents(api)
-    // more than two pages of 7 once the EPOCH items exist (M5a2)
+    // more than two pages of 7 with the EPOCH items
     expect(all.length).toBeGreaterThan(7)
     expect(events.events).toHaveLength(Math.min(100, all.length))
     const block1 = expectOk(await get(api, '/v5/indexer/changes?limit=1024', at(1))).activity
@@ -219,7 +219,7 @@ describe('P3, P4, P14 min_id inclusive, max_id exclusive, the stable cursor reci
 describe('P9 L5176-5213 QRY-6 cursor: after_id and after_block_height', () => {
   it('pages of limit=7 chained on next_after_id until a short page cover every event once, in id order', async () => {
     const all = await allEvents(api)
-    // more than two pages of 7 once the EPOCH items exist (M5a2)
+    // more than two pages of 7 with the EPOCH items
     expect(all.length).toBeGreaterThan(7)
     const seen: any[] = []
     let after: string | null = null

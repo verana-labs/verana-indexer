@@ -139,9 +139,8 @@ describe('a continuation file without a genesis', () => {
   }, 300000)
 })
 
-// The M5a1 recording is committed; the M5a2 one is a kit recording and a folder with the same files is read when it is named
+// The M5a1 recording is committed
 const M5A1 = { seg: M5A1_DIR, synthetic: M5A1_SYNTHETIC_DIR }
-const M5A2 = { seg: process.env.IDX5_M5A2_RECORDINGS_DIR, synthetic: process.env.IDX5_M5A2_SYNTHETIC_DIR }
 const have = (...files: (string | undefined)[]): boolean => files.every((f) => f !== undefined && existsSync(f))
 const kit = (set: { seg?: string; synthetic?: string }, file: string) => [
   set.seg && path.join(set.seg, 'seg1.jsonl.gz'),
@@ -176,33 +175,4 @@ describe('the kit continuations', () => {
     },
     300000
   )
-
-  // blocks-mint-zero repeats the group proposal id of the transaction it copies (226, voted at block 1363), which the
-  // group tables refuse a second time: the copy gets a free id
-  const renumbered = async (file: string): Promise<string> => {
-    const text = lines(path.join(M5A2.synthetic as string, file)).map((l) => l.replaceAll('\\"226\\"', '\\"9226\\"'))
-    return writeGz(`kit-${file}`, text)
-  }
-
-  for (const [file, last] of [
-    ['blocks-close-errors.jsonl.gz', 1433],
-    ['blocks-mint-zero.jsonl.gz', 1432],
-  ] as const) {
-    run(have(...kit(M5A2, file)))(
-      `${file} continues the M5a2 chain after block 1431`,
-      async () => {
-        const name = `m5a1_kit_${file.replace(/\W/g, '_')}`
-        await syncRecording(name, path.join(M5A2.seg as string, 'seg1.jsonl.gz'))
-        expect((await state(name)).processed).toBe('1431')
-        await syncRecording(
-          name,
-          file === 'blocks-mint-zero.jsonl.gz' ? await renumbered(file) : path.join(M5A2.synthetic as string, file)
-        )
-        const after = await state(name)
-        expect(after.processed).toBe(String(last))
-        expect(after.segments).toHaveLength(1)
-      },
-      600000
-    )
-  }
 })

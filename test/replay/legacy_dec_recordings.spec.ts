@@ -63,7 +63,12 @@ async function check(file: string) {
       }
     }
     const mod = m.typeUrl.match(/^\/verana\.(td|ds)\.v1\.MsgUpdateParams$/)?.[1]
-    if (mod) params[mod] = (m.value as { params: Record<string, unknown> }).params
+    // a message with a field mask names the keys it sets; its decay rate is the pending one, not the rate in force
+    if (mod) {
+      const { params: p, keys } = m.value as { params: Record<string, unknown>; keys?: string[] }
+      const named = keys?.length ? keys.map(camel).filter((k) => k !== 'tuDecayRate') : Object.keys(p)
+      params[mod] = Object.fromEntries(named.map((k) => [k, p[k]]))
+    }
   }
   return { seen, params, types }
 }
@@ -117,7 +122,9 @@ describe('decoded decimals of the recordings (L90-100)', () => {
       for (const t of types) decoded.add(t)
       for (const [k, n] of seen) found.set(k, (found.get(k) ?? 0) + n)
       for (const mod of Object.keys(params)) {
-        for (const key of Object.keys(rest.rest[mod])) expect(params[mod][camel(key)]).toBe(exported[mod].params[key])
+        for (const key of Object.keys(rest.rest[mod]))
+          if (camel(key) in params[mod])
+            expect([mod, key, params[mod][camel(key)]]).toEqual([mod, key, exported[mod].params[key]])
       }
     }
     // a listed type the recording carries (decoded at any depth, or the action of a successful top-level message)

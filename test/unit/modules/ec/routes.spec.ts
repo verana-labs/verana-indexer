@@ -10,11 +10,12 @@ const query = (text: string): Map<string, string> =>
 const path = (method: string, id: string) => ['', 'v5', 'ecosystem', method, id]
 
 describe('ecosystem routes', () => {
-  test('the three paths and the registry objects they answer with', () => {
+  test('the four paths and the registry objects they answer with', () => {
     expect(routes.map((r) => [r.path, r.response])).toEqual([
       ['/v5/ecosystem/get/{id}', 'Ecosystem'],
       ['/v5/ecosystem/list', 'ListEcosystemsResponse'],
       ['/v5/ecosystem/history/{id}', 'HistoryEnvelope'],
+      ['/v5/ecosystem/participants', 'EcosystemParticipant'],
     ])
     expect(VPR_MODULES.has('ec')).toBe(true)
   })

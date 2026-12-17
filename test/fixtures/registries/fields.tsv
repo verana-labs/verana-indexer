@@ -900,7 +900,7 @@ TrqpAuthorizationVerana	effective_from	derived	M8c	pending	6965
 TrqpAuthorizationVerana	effective_until	derived	M8c	pending	6965	
 TrqpAuthorizationVerana	excluded_above	derived	M8c	pending	6966	
 TrqpAuthorizationVerana	participation_barred	derived	M8c	pending	6967	
-TrqpAuthorizationVerana	corporation_barred	derived	M5a2	pending	6968	
+TrqpAuthorizationVerana	corporation_barred	derived	M8c	pending	6968	
 TrqpAuthorizationVerana	barred_in_ecosystem	derived	M8c	pending	6969	
 TrqpAuthorizationVerana	gf_accepted	derived	M8c	pending	6970	
 TrqpAuthorizationVerana	credential_schema_id	derived	M8c	pending	6971	

@@ -1,5 +1,6 @@
 import { type Body, notFound, type RouteCtx } from '../framework'
 import { keyOf } from './key'
+import { pegOf } from './ledger'
 import { depositsAt, entriesOfKey, renderDeposits } from './view'
 
 // The live deposit of the key, else the latest deleted one
@@ -15,5 +16,5 @@ export async function getParticipationDeposit(ctx: RouteCtx): Promise<Body> {
     .first('v.*')
   if (!row) throw notFound(`no participation deposit ${key}`)
   const [deposit] = await renderDeposits(ctx, [row])
-  return { participation_trust_deposit: deposit }
+  return { participation_trust_deposit: deposit, tu_peg_value: await pegOf(ctx) }
 }

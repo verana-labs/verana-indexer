@@ -118,8 +118,8 @@ describe('registry: indexer objects', () => {
     }
   })
 
-  // spec L1286, L1328: close_epoch is an EPOCH item; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): block 59, which closes epoch 0, has items that conform to ActivityItem', async () => {
+  // spec L1286, L1328: close_epoch is an EPOCH item
+  it('block 59, which closes epoch 0, has items that conform to ActivityItem', async () => {
     const body = expectOk(await get(api, '/v5/indexer/changes?limit=1024', at(59)))
     check('ListChanges', body)
     expect(body.activity.length).toBeGreaterThan(0)

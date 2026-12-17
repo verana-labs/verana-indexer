@@ -58,7 +58,7 @@ export const unknownParameter = (name: string): string => `unknown parameter "${
 
 // A response object holds its registry fields and no later one
 export function shape(object: string, body: unknown, optional: string[] = []): void {
-  expectRegistryShape(object, body, { milestone: 'M5a1', closed: true, optional })
+  expectRegistryShape(object, body, { milestone: 'M5a2', closed: true, optional })
 }
 
 // Heights around the given ones inside [first, last]

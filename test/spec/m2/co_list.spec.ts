@@ -232,8 +232,6 @@ describe('Q43 At-Block-Height serves the list as of the block', () => {
 
 describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
   const later = [
-    'barred=true',
-    'excluded=true',
     'q=abc',
     'trusted=true',
     'trust_data=summary',

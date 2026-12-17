@@ -150,16 +150,7 @@ describe('TD-QRY-4 to TD-QRY-6 parameters', () => {
     for (const name of ['for_corporation_id', 'trust_data', 'trust_sections', 'trust_service_types']) {
       expect(failure(history, `vs_id=1&schema_id=2&role=ISSUER&${name}=3`)?.detail).toBe(`unknown parameter "${name}"`)
     }
-    for (const name of [
-      'barred',
-      'excluded',
-      'min_tu',
-      'max_tu',
-      'trust_data',
-      'trust_sections',
-      'trust_service_types',
-      'for_corporation_id',
-    ]) {
+    for (const name of ['trust_data', 'trust_sections', 'trust_service_types', 'for_corporation_id']) {
       expect(failure(list, `${name}=x`)).toEqual({
         status: 400,
         detail: `parameter ${name} is not available in this version`,

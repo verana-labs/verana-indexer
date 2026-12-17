@@ -12,7 +12,7 @@ import { expectRegistryShape, type ShapeOptions } from '../../../helper/registry
 import { type ApiFixture, openApiFixture } from '../harness'
 
 const M2: ShapeOptions = {
-  milestone: 'M4',
+  milestone: 'M5a2',
   closed: true,
   optional: ['versions', 'sponsor_corporation_id', 'sponsorship_active', 'delegate_count'],
 }
@@ -164,6 +164,7 @@ describe('CO-QRY-1 get', () => {
       'controlled_ecosystem_ids',
       'group',
       'open_proposals',
+      'trust_deposit',
       'versions',
     ])
   })
@@ -346,8 +347,6 @@ describe('CO-QRY-2 list', () => {
     for (const q of [
       'gf_data=SOME',
       'ngf_pending=maybe',
-      'barred=true',
-      'excluded=true',
       'q=abc',
       'trusted=true',
       'trust_data=summary',

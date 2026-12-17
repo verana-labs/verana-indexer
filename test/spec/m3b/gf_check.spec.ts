@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // IDX-GF-QRY-6 Check Acceptance (L2280-2350): the evaluation at a time t, the block H that t selects, the derived
-// answers, the default and the truncated `at` (A6), errors. barred_in_ecosystem and may_act belong to M5a2 (A7).
+// answers, the default and the truncated `at` (A6), errors. barred_in_ecosystem and may_act are checked on the bars of M5a2.
 import { RE } from '../m1b/_expect'
 import { AT, expectOk, expectProblem, get } from '../m1b/_http'
 import { alive, close, eachOf, emptyIn, type Fx, getAt, interesting, open, shape, spread, WHOLE_TIME } from './_fixture'
@@ -55,12 +55,25 @@ describe.each(DATASETS)('GF-QRY-6 $name', (ds) => {
       return null
     }
     const got = expectOk(res)
-    expect({ R, e, c, at, got }).toEqual({ R, e, c, at, got: want.body })
+    const { barred_in_ecosystem: barred, may_act: mayAct, ...rest } = got
+    expect({ R, e, c, at, got: rest }).toEqual({ R, e, c, at, got: want.body })
+    // L2300-2301: the bar is the live EcosystemBar of the pair at H, as Get Ecosystem Bars lists it
+    const bars = expectOk(
+      await getAt(fx, `/v5/trust-deposit/bars?ecosystem_id=${e}&corporation_id=${c}`, Number(got.evaluated_height))
+    ).ecosystem_bars
+    expect({ R, e, c, at, barred, mayAct }).toEqual({
+      R,
+      e,
+      c,
+      at,
+      barred: bars.length > 0,
+      mayAct: want.body.is_controller || (want.body.passes && bars.length === 0),
+    })
     return got
   }
 
   describe('L2314-2333 response', () => {
-    it('answers the sixteen fields of the registry and block_height, without barred_in_ecosystem and may_act (A7)', async () => {
+    it('answers the eighteen fields of the registry and block_height', async () => {
       const [e, c] = pairs[0]
       const body = expectOk(await getAt(fx, url(e, c)))
       shape('CheckAcceptance', body)
@@ -72,6 +85,7 @@ describe.each(DATASETS)('GF-QRY-6 $name', (ds) => {
           'acceptance_deadline',
           'active_since',
           'at',
+          'barred_in_ecosystem',
           'block_height',
           'controller_corporation_id',
           'corporation_id',
@@ -79,13 +93,14 @@ describe.each(DATASETS)('GF-QRY-6 $name', (ds) => {
           'evaluated_height',
           'in_grace',
           'is_controller',
+          'may_act',
           'passes',
           'version_in_force',
           'version_in_force_gfv_id',
         ].sort()
       )
-      expect(Object.hasOwn(body, 'barred_in_ecosystem')).toBe(false)
-      expect(Object.hasOwn(body, 'may_act')).toBe(false)
+      expect(typeof body.barred_in_ecosystem).toBe('boolean')
+      expect(typeof body.may_act).toBe('boolean')
     })
 
     it('E1-E7 encodings: ids and heights as strings, version numbers, booleans, whole-second times, nulls where unset', async () => {

@@ -600,11 +600,19 @@ describe('the ac and td modules', () => {
   test('td registers the params and the deposit entities', async () => {
     const registry = await loadRegistry()
     const td = registry.modules.find((m) => m.name === 'td')
-    expect(td?.entities.map((e) => e.type)).toEqual(['MODULE_PARAMS', 'PARTICIPATION_TRUST_DEPOSIT'])
+    expect(td?.entities.map((e) => e.type)).toEqual([
+      'MODULE_PARAMS',
+      'PARTICIPATION_TRUST_DEPOSIT',
+      'TRUST_DEPOSIT',
+      'ECOSYSTEM_BAR',
+      'EPOCH',
+    ])
     expect(Object.keys(td?.handlers ?? {}).sort()).toEqual([
       'td/close_epoch',
       'td/mint_trust_units',
       'td/repay_slash',
+      'td/set_corporation_exclusion',
+      'td/slash_trust_deposit',
       'td/update_module_parameters',
     ])
     expect(td?.seedAfter).toEqual(['vs'])
@@ -612,12 +620,7 @@ describe('the ac and td modules', () => {
 
   test('every ac and td event the later units handle is skipped until they do', async () => {
     const registry = await loadRegistry()
-    for (const key of [
-      'ac/credential_issuance',
-      'ac/credential_presentation',
-      'td/set_corporation_exclusion',
-      'td/slash_trust_deposit',
-    ])
+    for (const key of ['ac/credential_issuance', 'ac/credential_presentation'])
       expect(registry.skips.has(key)).toBe(true)
   })
 

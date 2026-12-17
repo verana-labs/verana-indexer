@@ -23,7 +23,7 @@ function bare(value: unknown): unknown {
       .sort(([a], [b]) => (a < b ? -1 : 1))
     return entries.length === 0 ? undefined : Object.fromEntries(entries)
   }
-  if (typeof value === 'string' && value.endsWith('_UNSPECIFIED')) return undefined
+  if (typeof value === 'string' && (value === 'UNSPECIFIED' || value.endsWith('_UNSPECIFIED'))) return undefined
   return value === null || value === '' || value === 0 || value === false || value === '0' ? undefined : value
 }
 

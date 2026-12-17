@@ -43,7 +43,7 @@ describe('B37 L5151-5167 the items of one block', () => {
   })
 
   it('the walk by next_change_at reaches blocks with items and every page holds only items of its block', () => {
-    // the genesis block and the parameter updates; the 15 epoch closings join them with M5a2
+    // the genesis block and the parameter updates; the 15 epoch closings join them
     expect(pages.length).toBeGreaterThan(5)
     for (const p of pages) {
       expect(p.body.block_height).toBe(String(p.height))
@@ -51,8 +51,8 @@ describe('B37 L5151-5167 the items of one block', () => {
     }
   })
 
-  // spec L1286, L1328: close_epoch is an END_BLOCK EPOCH item; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): the walk reaches the block of every close_epoch', () => {
+  // spec L1286, L1328: close_epoch is an END_BLOCK EPOCH item
+  it('the walk reaches the block of every close_epoch', () => {
     const heights = rec1.blocks.filter((b) => b.finalize.some((e) => e.type === 'close_epoch')).map((b) => b.height)
     expect(pages.map((p) => p.height)).toEqual(expect.arrayContaining(heights))
   })
@@ -113,7 +113,7 @@ describe('B38 L5033, L5166 genesis items come first at the initial height', () =
     expect(item.previous).toEqual({})
   })
 
-  it.failing('EPOCH items pending (M5a2): the restart block 919: GENESIS items of the exported genesis first, then the end-block events', () => {
+  it('the restart block 919: GENESIS items of the exported genesis first, then the end-block events', () => {
     const items = itemsAt(919)
     expect(items.length).toBeGreaterThan(0)
     const rank: Record<string, number> = { GENESIS: 0, TX: 1, PROPOSAL: 1, END_BLOCK: 2 }
@@ -210,7 +210,7 @@ describe('known events of the recording are items of their block', () => {
     expect(item.message).toEqual(JSON.parse(ev?.event.attrs.msg ?? '{}'))
   })
 
-  it.failing('EPOCH items pending (M5a2): L1286, L1328 each close_epoch of td and ds at an epoch boundary is an END_BLOCK EPOCH item with the emitted attributes', () => {
+  it.failing('EPOCH items pending (M6): L1286, L1328 each close_epoch of td and ds at an epoch boundary is an END_BLOCK EPOCH item with the emitted attributes', () => {
     const heights = rec1.blocks.filter((b) => b.finalize.some((e) => e.type === 'close_epoch')).map((b) => b.height)
     expect(heights.length).toBe(15)
     for (const h of heights) {
@@ -274,8 +274,8 @@ describe('B37 next_change_at names the epoch closing', () => {
     await eapi?.close()
   })
 
-  // the first close_epoch after block 100 is at block 118; the td and ds handlers of the epoch come with M5a2
-  it.failing('EPOCH items pending (M5a2): block 118 holds the epoch closing', async () => {
+  // the first close_epoch after block 100 is at block 118
+  it('block 118 holds the epoch closing', async () => {
     const origins = expectOk(await get(eapi, '/v5/indexer/changes', at(118))).activity.map((i: any) => i.origin)
     expect(origins).toContain('END_BLOCK')
   })

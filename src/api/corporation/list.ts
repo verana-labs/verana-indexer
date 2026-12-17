@@ -3,6 +3,7 @@ import { councilGroupAt } from '../council/lookup'
 import { applyIdPage, atHeight, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
 import { networkAt } from '../governance-framework/network'
 import { membersOfGroups } from '../group/view'
+import { tdAt } from '../trust-deposit/td_rows'
 import { renderCorporations } from './read'
 
 const ownersOf = (ctx: RouteCtx): Knex.QueryBuilder =>
@@ -60,6 +61,14 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
     } else q.where('v.accepted_ngf_version', p.ngf_pending ? '<>' : '=', inForce.version)
   }
   if (p.sponsor_corporation_id !== undefined) q.where('v.sponsor_corporation_id', String(p.sponsor_corporation_id))
+  for (const name of ['barred', 'excluded'] as const) {
+    if (p[name] === undefined) continue
+    const held = tdAt(ctx)
+      .whereRaw('t.entry_id = v.entry_id')
+      .whereRaw(name === 'barred' ? '(t.unrepaid_slash > 0 OR t.excluded)' : 't.excluded')
+    if (p[name] === true) q.whereExists(held)
+    else q.whereNotExists(held)
+  }
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
   const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')
   return { corporations: await renderCorporations(ctx, rows) }

@@ -28,7 +28,7 @@ const verdict = (b: Record<string, unknown>) => [
 ]
 
 describe('GF-QRY-6 check acceptance', () => {
-  test('AC17 the answer at a response block: every field of the registry, without the bar fields', async () => {
+  test('AC17 the answer at a response block: every field of the registry', async () => {
     const reply = await w.get(url(1, 2), at(12))
     expect(reply.status).toBe(200)
     expect(reply.json).toEqual({
@@ -48,10 +48,10 @@ describe('GF-QRY-6 check acceptance', () => {
       accepted: true,
       in_grace: false,
       passes: true,
+      barred_in_ecosystem: false,
+      may_act: true,
     })
     shape('CheckAcceptance', reply.json)
-    expect(Object.hasOwn(reply.json, 'barred_in_ecosystem')).toBe(false)
-    expect(Object.hasOwn(reply.json, 'may_act')).toBe(false)
   })
 
   test('AC16 a former version passes inside the grace of the activation and no longer after it', async () => {

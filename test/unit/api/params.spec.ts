@@ -14,6 +14,7 @@ import {
   parseDigest,
   parseQuery,
   parseTimestamp,
+  parseTxHash,
   parseUint64,
   parseUint64OrZero,
   stringParser,
@@ -250,6 +251,17 @@ describe('decimals', () => {
     ' 1',
   ])('rejects %p', (raw) => {
     fails(() => parseDecimal(raw))
+  })
+})
+
+describe('transaction hashes', () => {
+  test('64 hex digits in any case', () => {
+    expect(parseTxHash('A'.repeat(64))).toBe('A'.repeat(64))
+    expect(parseTxHash('0a'.repeat(32))).toBe('0a'.repeat(32))
+  })
+
+  test.each(['', 'ABC', 'A'.repeat(63), 'A'.repeat(65), 'G'.repeat(64), ` ${'A'.repeat(64)}`])('rejects %p', (raw) => {
+    fails(() => parseTxHash(raw))
   })
 })
 

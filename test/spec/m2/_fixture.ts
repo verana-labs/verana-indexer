@@ -73,8 +73,13 @@ export const enc = encodeURIComponent
 const ns = (t: string): bigint => parseNs(t)
 
 // The fields of later milestones the M2 model does not hold: ecosystems (M3a) and roles (M5a1)
-export const withoutEcosystems = ({ ecosystem_ids: _e, controlled_ecosystem_ids: _c, roles: _r, ...rest }: any): any =>
-  rest
+export const withoutEcosystems = ({
+  ecosystem_ids: _e,
+  controlled_ecosystem_ids: _c,
+  roles: _r,
+  trust_deposit: _t,
+  ...rest
+}: any): any => rest
 
 // The fee grant of a VerifiableService, which M4 serves
 export const withoutFeeAllowance = ({ fee_allowance: _f, ...rest }: any): any => rest

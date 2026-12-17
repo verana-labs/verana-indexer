@@ -5,7 +5,7 @@ import { checkItem, checkOrder, type Filter, queryOf, select } from '../m1b/_exp
 import { allEvents, walkChanges } from '../m1b/_http'
 import { loadRecording } from '../m1b/_recording'
 import { alive, at, close, expectOk, expectProblem, type Fx, get, numSort, open, uniq } from './_fixture'
-import { apiKey, expectItemLike, isM5Api, isM5Model, M5_TYPES, modelKey } from './_items'
+import { apiKey, expectItemLike, isM5Api, isM5Model, LEDGER_TYPES, modelKey } from './_items'
 import type { Item } from './_model'
 import { DATASETS } from './_recording'
 import { worldOf } from './_worlds'
@@ -101,19 +101,11 @@ describe.each(
       }
     })
 
-    it('the mint, slash, exclusion and repayment events change no item of this version', async () => {
-      const all = await allEvents(fx.api)
-      expect(
-        all.filter(
-          (e) =>
-            [
-              'mint_trust_units',
-              'slash_participation_trust_deposit',
-              'set_participation_exclusion',
-              'repay_slash',
-            ].includes(e.event?.type) && M5_TYPES.includes(e.entity_type)
-        )
-      ).toEqual([])
+    it('the mint, slash, exclusion and repayment events change items of the deposits and bars only', async () => {
+      const own = (await allEvents(fx.api)).filter((e) => LEDGER_TYPES.includes(e.event?.type))
+      expect(own.length).toBeGreaterThan(0)
+      for (const e of own)
+        expect(['PARTICIPATION_TRUST_DEPOSIT', 'TRUST_DEPOSIT', 'ECOSYSTEM_BAR']).toContain(e.entity_type)
     })
 
     it('the GENESIS items of a segment come before the events of the block', () => {

@@ -46,9 +46,9 @@ describe.each(WITH_PTD())('TD-QRY-4 $name', (ds) => {
   }
 
   describe('L2998-3030 the response', () => {
-    it('answers { participation_trust_deposit, block_height } and no tu_peg_value', async () => {
+    it('answers { participation_trust_deposit, tu_peg_value, block_height }', async () => {
       const body = expectOk(await one(keys[0]))
-      expect(Object.keys(body).sort()).toEqual(['block_height', 'participation_trust_deposit'])
+      expect(Object.keys(body).sort()).toEqual(['block_height', 'participation_trust_deposit', 'tu_peg_value'])
       expect(body.block_height).toBe(String(last))
       shape('GetParticipationTrustDepositResponse', body)
     })
@@ -139,9 +139,12 @@ describe.each(WITH_PTD())('TD-QRY-4 $name', (ds) => {
       'last_slashed',
       'last_repaid',
       'repay_amount',
-      'trust_data',
-    ])('%s is absent, not null', async (f) => {
-      expect(Object.hasOwn(expectOk(await one(keys[0])).participation_trust_deposit, f)).toBe(false)
+    ])('%s is served from M5a2 on', async (f) => {
+      expect(Object.hasOwn(expectOk(await one(keys[0])).participation_trust_deposit, f)).toBe(true)
+    })
+
+    it('trust_data is absent, not null', async () => {
+      expect(Object.hasOwn(expectOk(await one(keys[0])).participation_trust_deposit, 'trust_data')).toBe(false)
     })
   })
 

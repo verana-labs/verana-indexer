@@ -24,6 +24,10 @@ const CASES: Case[] = [
   })),
 ].filter((c) => c.w.ac.size > 0 || c.w.ptd.length > 0)
 
+const D18 = BigInt(10) ** BigInt(18)
+const scaled = (v: string): bigint => BigInt(v.replace('.', ''))
+const dec18 = (v: bigint): string => `${v / D18}.${(v % D18).toString().padStart(18, '0')}`
+
 describe.each(CASES)('restart $name', (c) => {
   const w = c.w
   let fx: Fx
@@ -105,14 +109,31 @@ describe.each(CASES)('restart $name', (c) => {
     }
   })
 
+  // Every `fiat_value` is its `tu` at the peg in force; the rest of the body is what stays the same
+  const pegAt = async (h: number): Promise<bigint> =>
+    scaled(expectOk(await getAt(fx, '/v5/trust-deposit/participations?limit=1', h)).tu_peg_value)
+  const checkFiat = (v: any, peg: bigint, where: string): any => {
+    if (Array.isArray(v)) return v.map((x) => checkFiat(x, peg, where))
+    if (v === null || typeof v !== 'object') return v
+    if ('fiat_value' in v)
+      expect({ where, fiat: v.fiat_value }).toEqual({ where, fiat: dec18((scaled(v.tu) * peg) / D18) })
+    return Object.fromEntries(
+      Object.entries(v)
+        .filter(([k]) => k !== 'fiat_value')
+        .map(([k, x]) => [k, checkFiat(x, peg, where)])
+    )
+  }
+
   it('an entity the export holds as the indexer does answers the same before and after the restart, with modified untouched', async () => {
     for (const r of w.restart.slice(1)) {
+      const pegBefore = await pegAt(r.height - 1)
+      const pegAfter = await pegAt(r.height)
       for (const id of r.ac.kept.slice(0, 40)) {
         const row = w.ac.get(id)
         if (!row || row.end !== null) continue
         const a = expectOk(await getAt(fx, `/v5/accreditation/get/${id}`, r.height - 1)).accreditation
         const b = expectOk(await getAt(fx, `/v5/accreditation/get/${id}`, r.height)).accreditation
-        expect(b).toEqual(a)
+        expect(checkFiat(b, pegAfter, `${id}@${r.height}`)).toEqual(checkFiat(a, pegBefore, `${id}@${r.height - 1}`))
       }
     }
   })

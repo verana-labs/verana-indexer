@@ -1,7 +1,6 @@
 import { encoders } from '../../core/encode'
-import { compositeKey, type EntityDef, type Fields, type RouteHook } from '../../core/types'
+import { compositeKey, type EntityDef, type Fields, type RouteHook, splitKey } from '../../core/types'
 import { derived, stored } from '../_fields'
-import { asNumber } from '../_values'
 import { idList } from '../cs/entities'
 import { ecosystemLinks } from '../ec/entities'
 
@@ -17,6 +16,15 @@ export interface ParticipationRef {
 // `<vs_id>/<schema_id>/<role>`, the entity key of the deposit items and the key of the key map
 export const participationKey = (ref: ParticipationRef): string => compositeKey(ref.vsId, ref.schemaId, ref.role)
 
+export function parseParticipationKey(key: string): ParticipationRef {
+  const parts = splitKey(key)
+  const vsId = Number(parts[0])
+  const schemaId = Number(parts[1])
+  if (parts.length !== 3 || !Number.isSafeInteger(vsId) || !Number.isSafeInteger(schemaId))
+    throw new Error(`not a participation key: ${key}`)
+  return { vsId, schemaId, role: parts[2] }
+}
+
 // The zero state of a deposit that was just created: no ledger, no entries
 export const emptyDepositFields = (ref: ParticipationRef): Fields => ({
   vs_id: ref.vsId,
@@ -31,9 +39,9 @@ export const emptyDepositFields = (ref: ParticipationRef): Fields => ({
   accreditation_ids: [],
 })
 
-// The entry that holds the deposit, with its owner
+// The entry that holds the deposit, with its owner; read from the key, which a marker-only item still carries
 export const participationRoute: RouteHook = (ctx, entry) =>
-  ecosystemLinks(ctx, [asNumber(entry.fields.vs_id)], entry.validFrom)
+  ecosystemLinks(ctx, [parseParticipationKey(entry.key).vsId], entry.validFrom)
 
 // TD-QRY-4/-5 object. The key is reusable: a deposit created again after EMPTIED is a new row with a new entry id,
 // which is the row `id`. `corporation_id` and `ecosystem_id` are joins, never changed. The ledger columns are held

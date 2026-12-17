@@ -1,7 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // The expected response objects at a height, built from the model and the joins the responses read.
 import { type Fx, vsAt } from './_fixture'
-import type { AcRow, PtdRow, World } from './_model'
+import type { AcRow, Ledger, PtdRow, World } from './_model'
+import { decOut } from './_recording'
 
 export interface Ex {
   [k: string]: any
@@ -21,19 +22,48 @@ export async function joinsAt(fx: Fx, h: number, schemas: string[]): Promise<Joi
 }
 
 export function summary(w: World, r: PtdRow, h: number, j: Joins): Ex {
+  const l = r.ledger.at(h) as Ledger
   return {
     vs_id: r.vs,
     schema_id: r.schema,
     role: r.role,
     corporation_id: w.ownerOf(r.vs),
     ecosystem_id: j.eco(r.schema),
+    tu: decOut(l.tu),
+    fiat_cost: decOut(l.fiat),
+    // the peg of the block is a M5a2 model value: only its form is checked here
+    fiat_value: expect.stringMatching(/^[0-9]+\.[0-9]{18}$/),
+    unrepaid_slash: decOut(l.slash),
+    unrepaid_fiat: decOut(l.unrepaidFiat),
+    slash_count: l.count,
+    excluded: l.excluded,
+    barred: l.slash > 0n || l.excluded,
     accreditation_ids: r.ids.at(h),
     ...w.markerAt(r.end, h),
   }
 }
 
 export function ptdJson(w: World, r: PtdRow, h: number, j: Joins): Ex {
-  return { id: undefined, ...summary(w, r, h, j), vid: j.vid(r.vs) }
+  // the derived fields of the object are checked in full by the M5a2 suite: here they are present
+  const derived = [
+    'last_slashed',
+    'last_slashed_height',
+    'last_repaid',
+    'last_repaid_height',
+    'slashed_tu',
+    'slashed_fiat',
+    'repaid_tu',
+    'repaid_fiat',
+    'corporation_barred',
+    'ecosystem_barred',
+    'repay_amount',
+  ]
+  return {
+    id: undefined,
+    ...summary(w, r, h, j),
+    vid: j.vid(r.vs),
+    ...Object.fromEntries(derived.map((k) => [k, undefined])),
+  }
 }
 
 export function acJson(w: World, r: AcRow, h: number, j: Joins): Ex {

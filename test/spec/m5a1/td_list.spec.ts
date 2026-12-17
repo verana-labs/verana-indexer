@@ -68,9 +68,9 @@ describe.each(WITH_PTD())('TD-QRY-5 $name', (ds) => {
   }
 
   describe('L3072-3100 the list', () => {
-    it('answers { participation_trust_deposits, block_height } with the response block and no tu_peg_value', async () => {
+    it('answers { participation_trust_deposits, block_height } with the response block and tu_peg_value', async () => {
       const body = expectOk(await getAt(fx, `${L}?limit=1`))
-      expect(Object.keys(body).sort()).toEqual(['block_height', 'participation_trust_deposits'])
+      expect(Object.keys(body).sort()).toEqual(['block_height', 'participation_trust_deposits', 'tu_peg_value'])
       expect(body.block_height).toBe(String(last))
       shape('ListParticipationTrustDepositsResponse', body)
       expect(expectOk(await getAt(fx, `${L}?limit=1`, w.firstHeight)).block_height).toBe(String(w.firstHeight))
@@ -227,10 +227,6 @@ describe.each(WITH_PTD())('TD-QRY-5 $name', (ds) => {
 
   describe('parameters', () => {
     it.each([
-      'barred=true',
-      'excluded=false',
-      'min_tu=1',
-      'max_tu=1',
       'trust_data=summary',
       'trust_sections=services',
       'trust_service_types=LinkedDomains',

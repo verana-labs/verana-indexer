@@ -1,6 +1,7 @@
 import { getEcosystem } from '../../api/ecosystem/get'
 import { ecosystemHistory, HISTORY_TYPES } from '../../api/ecosystem/history'
 import { listEcosystems } from '../../api/ecosystem/list'
+import { listParticipants } from '../../api/ecosystem/participants'
 import {
   defineRoute,
   enumParser,
@@ -13,6 +14,7 @@ import {
   stringParser,
 } from '../../api/framework'
 import { GF_DATA } from '../../api/governance-framework/view'
+import { ACCREDITATION_ROLES } from '../ac/roles'
 
 const language = param('preferred_language', stringParser(64))
 
@@ -70,5 +72,21 @@ export default [
     pagination: 'id',
     params: [param('entity_types', listParser(enumParser(HISTORY_TYPES)))],
     handler: ecosystemHistory,
+  }),
+  defineRoute({
+    path: '/v5/ecosystem/participants',
+    response: 'EcosystemParticipant',
+    pagination: 'id',
+    echoBlockHeight: false,
+    later: TRUST,
+    params: [
+      param('ecosystem_id', parseUint64, { required: true }),
+      param('schema_id', parseUint64),
+      param('role', enumParser(ACCREDITATION_ROLES)),
+      param('barred', parseBoolean),
+      param('excluded', parseBoolean),
+      param('acceptance_pending', parseBoolean),
+    ],
+    handler: listParticipants,
   }),
 ]

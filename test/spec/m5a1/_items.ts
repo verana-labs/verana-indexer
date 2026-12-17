@@ -5,10 +5,20 @@ import type { Item } from './_model'
 export const M5_TYPES = ['ACCREDITATION', 'PARTICIPATION_TRUST_DEPOSIT']
 
 // The items and events this milestone adds: its two entity types, the schema root lists, and the resolver trigger
+// Ledger events (mints, slashes, repay, exclusions) have their own items since M5a2 and are checked there
+export const LEDGER_TYPES = [
+  'mint_trust_units',
+  'repay_slash',
+  'slash_trust_deposit',
+  'slash_participation_trust_deposit',
+  'set_participation_exclusion',
+  'set_corporation_exclusion',
+]
 export const isM5Api = (i: any): boolean =>
-  M5_TYPES.includes(i.entity_type) ||
-  (i.entity_type === 'CREDENTIAL_SCHEMA' && i.event?.module === 'ac') ||
-  (i.entity_type === 'VERIFIABLE_SERVICE' && i.event?.type === 'trigger_resolver')
+  !LEDGER_TYPES.includes(i.event?.type) &&
+  (M5_TYPES.includes(i.entity_type) ||
+    (i.entity_type === 'CREDENTIAL_SCHEMA' && i.event?.module === 'ac') ||
+    (i.entity_type === 'VERIFIABLE_SERVICE' && i.event?.type === 'trigger_resolver'))
 export const isM5Model = (i: Item): boolean =>
   M5_TYPES.includes(i.entity_type) ||
   (i.entity_type === 'CREDENTIAL_SCHEMA' && i.module === 'ac') ||

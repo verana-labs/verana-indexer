@@ -1,4 +1,5 @@
 import { applyIdPage, atHeight, type Body, type RouteCtx } from '../framework'
+import { pegOf } from './ledger'
 import { depositsAt, renderDeposits } from './view'
 
 // Deposits across the network; live ones unless `include_deleted`
@@ -12,6 +13,11 @@ export async function listParticipationDeposits(ctx: RouteCtx): Promise<Body> {
   if (p.role !== undefined) q.where('v.role', p.role)
   if (p.has_accreditations !== undefined)
     q.whereRaw(`cardinality(v.accreditation_ids) ${p.has_accreditations ? '>' : '='} 0`)
+  if (p.barred !== undefined)
+    q.whereRaw(p.barred ? '(v.unrepaid_slash > 0 OR v.excluded)' : 'NOT (v.unrepaid_slash > 0 OR v.excluded)')
+  if (p.excluded !== undefined) q.where('v.excluded', p.excluded)
+  if (p.min_tu !== undefined) q.where('v.tu', '>=', p.min_tu.text)
+  if (p.max_tu !== undefined) q.where('v.tu', '<', p.max_tu.text)
   if (p.corporation_id !== undefined)
     q.whereIn(
       'v.vs_id',
@@ -30,5 +36,5 @@ export async function listParticipationDeposits(ctx: RouteCtx): Promise<Body> {
       ctx.db('credential_schema_v').where('ecosystem_id', p.ecosystem_id.toString()).select('entry_id')
     )
   const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
-  return { participation_trust_deposits: await renderDeposits(ctx, rows) }
+  return { participation_trust_deposits: await renderDeposits(ctx, rows), tu_peg_value: await pegOf(ctx) }
 }

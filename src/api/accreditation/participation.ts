@@ -1,10 +1,11 @@
 import { VersionStore } from '../../core/store/store'
-import { type Db, toRowNumber, type Version } from '../../core/types'
+import { type Db, DELETED_MARKER_FIELDS, toRowNumber, type Version } from '../../core/types'
 import { CREDENTIAL_SCHEMA } from '../../modules/cs/entities'
 import { type ParticipationRef, participationKey } from '../../modules/td/participation'
 import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import type { Body } from '../framework'
-import { encode, fieldsOfRow, MARKER_FIELDS } from '../trust-deposit/view'
+import { ledgerBody, pegAtHeight } from '../trust-deposit/ledger'
+import { encode, fieldsOfRow } from '../trust-deposit/view'
 
 export const store = new VersionStore()
 
@@ -61,9 +62,10 @@ export async function summaryOf(db: Db, row: Version, height: number): Promise<B
     role: String(f.role),
     corporation_id: joins.corporationId,
     ecosystem_id: joins.ecosystemId,
+    ...ledgerBody(f, await pegAtHeight(db, height)),
     accreditation_ids: ((f.accreditation_ids as bigint[]) ?? []).map(String),
   }
-  for (const name of MARKER_FIELDS) out[name] = encode(name, f[name])
+  for (const name of DELETED_MARKER_FIELDS) out[name] = encode(name, f[name])
   return out
 }
 

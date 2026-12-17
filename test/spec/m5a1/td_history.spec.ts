@@ -15,7 +15,7 @@ import {
   ptdKey,
   unknownParameter,
 } from './_fixture'
-import { expectItemsLike } from './_items'
+import { expectItemsLike, LEDGER_TYPES } from './_items'
 import type { PtdRow } from './_model'
 import { WITH_PTD, worldOf } from './_worlds'
 
@@ -30,6 +30,7 @@ describe.each(WITH_PTD())('TD-QRY-6 $name', (ds) => {
   const last = w.lastHeight
   let fx: Fx
 
+  const notLedger = (i: any) => !LEDGER_TYPES.includes(i.event?.type)
   const own = (key: string, h = last) =>
     w.items.filter((i) => i.entity_type === 'PARTICIPATION_TRUST_DEPOSIT' && i.entity_key === key && i.height <= h)
   const keys = [...new Map(w.ptd.map((r) => [ptdKey(r), r])).values()]
@@ -56,7 +57,7 @@ describe.each(WITH_PTD())('TD-QRY-6 $name', (ds) => {
   it('each key holds the items of every row of the key, newest first, in full', async () => {
     for (const r of withItems) {
       const body = expectOk(await hist(r, 'sort=id'))
-      expectItemsLike(body.activity, own(ptdKey(r)), `ptd ${ptdKey(r)}`)
+      expectItemsLike(body.activity.filter(notLedger), own(ptdKey(r)), `ptd ${ptdKey(r)}`)
       for (const i of body.activity) checkItem(i, recs)
       expect(expectOk(await hist(r)).activity.map((i: any) => i.id)).toEqual(
         body.activity.map((i: any) => i.id).reverse()
@@ -81,15 +82,15 @@ describe.each(WITH_PTD())('TD-QRY-6 $name', (ds) => {
     }
   })
 
-  it('a mint, a slash, an exclusion or a repayment writes no item of the participation in this version', async () => {
+  it('a mint, a slash, an exclusion or a repayment writes an item of the participation', async () => {
+    const seen = new Set<string>()
     for (const r of withItems)
       for (const i of expectOk(await hist(r)).activity)
-        expect([
-          'mint_trust_units',
-          'slash_participation_trust_deposit',
-          'set_participation_exclusion',
-          'repay_slash',
-        ]).not.toContain(i.event?.type)
+        if (!notLedger(i)) {
+          seen.add(i.event.type)
+          expect(i.entity_key).toBe(ptdKey(r))
+        }
+    for (const t of seen) expect(LEDGER_TYPES).toContain(t)
   })
 
   it('At-Block-Height cuts the timeline; a key with no deposit at or before the block is 404', async () => {
@@ -99,7 +100,7 @@ describe.each(WITH_PTD())('TD-QRY-6 $name', (ds) => {
       if (first > w.firstHeight) expectProblem(await hist(r, '', first - 1), 404)
       for (const h of [...new Set(items.map((i) => i.height))]) {
         const got = expectOk(await hist(r, 'sort=id', h))
-        expect(got.activity.length).toBe(own(ptdKey(r), h).length)
+        expect(got.activity.filter(notLedger).length).toBe(own(ptdKey(r), h).length)
         expect(got.block_height).toBe(String(h))
       }
     }
