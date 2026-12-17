@@ -361,8 +361,8 @@ describe.each(DATASETS)('GF-QRY-4 CORPORATION $name', (ds) => {
       expectProblem(await getAt(fx, `${L}?${s}`), 400)
     })
 
-    it('ECOSYSTEM pending stays 400', async () => {
-      expectProblem(await getAt(fx, `${L}?kind=ECOSYSTEM&ecosystem_id=1&pending=true`), 400)
+    it('ECOSYSTEM pending is served from M5a1 and needs the ecosystem', async () => {
+      expectOk(await getAt(fx, `${L}?kind=ECOSYSTEM&ecosystem_id=1&pending=true`))
       expectProblem(await getAt(fx, `${L}?kind=ECOSYSTEM&corporation_id=1&pending=true`), 400)
     })
 

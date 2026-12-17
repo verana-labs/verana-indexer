@@ -361,12 +361,13 @@ describe('GF-QRY-4 pagination and errors', () => {
       expect({ q, status: (await w.get(MANY(q))).status }).toEqual({ q, status: 400 })
   })
 
-  test('AC14 pending of kind ECOSYSTEM is not available in this version', async () => {
-    for (const q of ['kind=ECOSYSTEM&ecosystem_id=1&pending=true', 'kind=ECOSYSTEM&ecosystem_id=1&pending=false']) {
-      const reply = await w.get(MANY(q))
-      expect({ q, status: reply.status }).toEqual({ q, status: 400 })
-      expect(reply.json.detail).toMatch(/not available/)
-    }
+  test('AC14 pending of kind ECOSYSTEM lists the parties that did not accept the version in force', async () => {
+    const reply = await w.get(MANY('kind=ECOSYSTEM&ecosystem_id=1&pending=true'))
+    expect(reply.status).toBe(200)
+    for (const r of reply.json.acceptances) shape('Acceptance', r)
+    expect(await rows('kind=ECOSYSTEM&ecosystem_id=1&pending=false', 29)).toEqual(
+      await rows('kind=ECOSYSTEM&ecosystem_id=1', 29)
+    )
   })
 
   test('AC14 pending of kind NETWORK lists the corporations that did not accept the version in force', async () => {

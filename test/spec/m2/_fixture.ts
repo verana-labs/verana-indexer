@@ -1,5 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // Shared set-up and checks of the M2 specs.
+
+import { withoutM5a1 } from '../../helper/m5a1_fields'
 import { expectRegistryShape, type Milestone } from '../../helper/registry_shape'
 import { corpJson, vsJson } from './_expected'
 import { M2FakeNode } from './_fake_node'
@@ -46,7 +48,7 @@ export function heightsOf(module: string | null, type: string): number[] {
 
 // A response object holds the M2 fields and no field of a later milestone (the registry), nothing it does not list
 export function shape(object: string, body: unknown, milestone: Milestone = 'M2', optional: string[] = []): void {
-  expectRegistryShape(object, body, { milestone, closed: true, optional })
+  expectRegistryShape(object, withoutM5a1(object, body), { milestone, closed: true, optional })
 }
 
 // The registry objects of the M2 responses
@@ -70,8 +72,9 @@ export const enc = encodeURIComponent
 
 const ns = (t: string): bigint => parseNs(t)
 
-// The fields M3a adds; the M2 model does not hold ecosystems
-export const withoutEcosystems = ({ ecosystem_ids: _e, controlled_ecosystem_ids: _c, ...rest }: any): any => rest
+// The fields of later milestones the M2 model does not hold: ecosystems (M3a) and roles (M5a1)
+export const withoutEcosystems = ({ ecosystem_ids: _e, controlled_ecosystem_ids: _c, roles: _r, ...rest }: any): any =>
+  rest
 
 // The fee grant of a VerifiableService, which M4 serves
 export const withoutFeeAllowance = ({ fee_allowance: _f, ...rest }: any): any => rest

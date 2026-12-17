@@ -1,8 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // VS-QRY-1/-2 `ecosystem_ids` (L1451, L1581) and CO-QRY-1/-2 `controlled_ecosystem_ids` (L1772) from M3a on
 import '../m1b/_env'
-import { expectOk, expectProblem } from '../m1b/_http'
-import { close, enc, type Fx, getAt, LAST, notAvailable, openFull, versionHeights } from './_fixture'
+import { expectOk } from '../m1b/_http'
+import { close, enc, type Fx, getAt, LAST, openFull, versionHeights } from './_fixture'
 
 jest.setTimeout(480_000)
 
@@ -84,12 +84,15 @@ describe('VS-QRY-1/-2 ecosystem_ids (E23, A22)', () => {
   })
 })
 
-describe('VS-QRY-2 parameters that need participation data (L1581, A22)', () => {
-  it.each(['ecosystem_id=1', 'schema_id=1'])('%s is not available in this version', async (q) => {
-    expectOk(await getAt(fx, '/v5/verifiable-service/list'))
-    const res = await getAt(fx, `/v5/verifiable-service/list?${q}`)
-    expectProblem(res, 400)
-    expect(res.json.detail).toMatch(notAvailable(q.split('=')[0]))
+describe('VS-QRY-2 schema_id and ecosystem_id are served from M5a1 (L1581, A22)', () => {
+  it('ecosystem_id keeps the entry of the ecosystem, whatever the participations', async () => {
+    const eco = ecosOf('83', LAST)[0]
+    const got = expectOk(await getAt(fx, `/v5/verifiable-service/list?ecosystem_id=${eco}&limit=1024`))
+    expect(got.verifiable_services.map((v: any) => v.id)).toContain('83')
+  })
+
+  it('schema_id answers a list', async () => {
+    expectOk(await getAt(fx, '/v5/verifiable-service/list?schema_id=1'))
   })
 })
 

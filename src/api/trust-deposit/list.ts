@@ -1,0 +1,34 @@
+import { applyIdPage, atHeight, type Body, type RouteCtx } from '../framework'
+import { depositsAt, renderDeposits } from './view'
+
+// Deposits across the network; live ones unless `include_deleted`
+export async function listParticipationDeposits(ctx: RouteCtx): Promise<Body> {
+  if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
+  const p = ctx.params
+  const q = depositsAt(ctx).select('v.*')
+  if (p.include_deleted !== true) q.where('v.deleted', false)
+  if (p.vs_id !== undefined) q.where('v.vs_id', p.vs_id.toString())
+  if (p.schema_id !== undefined) q.where('v.schema_id', p.schema_id.toString())
+  if (p.role !== undefined) q.where('v.role', p.role)
+  if (p.has_accreditations !== undefined)
+    q.whereRaw(`cardinality(v.accreditation_ids) ${p.has_accreditations ? '>' : '='} 0`)
+  if (p.corporation_id !== undefined)
+    q.whereIn(
+      'v.vs_id',
+      ctx.db('verifiable_service_v').where('corporation_id', p.corporation_id.toString()).select('entry_id')
+    )
+  if (p.vid !== undefined)
+    q.whereIn(
+      'v.vs_id',
+      atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
+        .where('s.vid', p.vid)
+        .select('s.entry_id')
+    )
+  if (p.ecosystem_id !== undefined)
+    q.whereIn(
+      'v.schema_id',
+      ctx.db('credential_schema_v').where('ecosystem_id', p.ecosystem_id.toString()).select('entry_id')
+    )
+  const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
+  return { participation_trust_deposits: await renderDeposits(ctx, rows) }
+}

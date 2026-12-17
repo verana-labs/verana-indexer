@@ -1,7 +1,7 @@
 import { fromBech32, toBech32 } from '@cosmjs/encoding'
 import { buildMsgTypeMap } from '../../core/activity/msg_type'
 import { encodeCoins, fieldOf } from '../../core/encode'
-import type { Coin, Fields, HandlerCtx } from '../../core/types'
+import type { Coin, Fields, HandlerCtx, MsgHookCtx } from '../../core/types'
 import { MsgType } from '../../gen/verana/de/v1/msg_type'
 import { durationSeconds } from '../_values'
 
@@ -55,7 +55,7 @@ export function periodOf(value: unknown): bigint | null {
 }
 
 // The fields that end a row
-export const ended = (ctx: HandlerCtx, reason: string): Fields => ({
+export const ended = (ctx: Pick<HandlerCtx | MsgHookCtx, 'block' | 'batch'>, reason: string): Fields => ({
   deleted: true,
   deleted_at: ctx.block.timeNs,
   deleted_height: ctx.block.height,

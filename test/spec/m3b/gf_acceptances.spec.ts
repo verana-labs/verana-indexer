@@ -483,15 +483,11 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
       )
     })
 
-    it('A9d pending of ECOSYSTEM belongs to a later milestone: every use of the parameter is 400 "not available in this version"', async () => {
-      for (const q of [
-        `kind=ECOSYSTEM&ecosystem_id=${e}&pending=true`,
-        `kind=ECOSYSTEM&ecosystem_id=${e}&pending=false`,
-      ]) {
-        const res = await getAt(fx, `${P}?${q}`)
-        expectProblem(res, 400)
-        expect(res.json.detail).toMatch(/not available/i)
-      }
+    it('A9d pending of ECOSYSTEM is served: pending=false is the plain list', async () => {
+      expect(await rows(`kind=ECOSYSTEM&ecosystem_id=${e}&pending=false`)).toEqual(
+        await rows(`kind=ECOSYSTEM&ecosystem_id=${e}`)
+      )
+      expectOk(await getAt(fx, `${P}?kind=ECOSYSTEM&ecosystem_id=${e}&pending=true`))
     })
 
     it('L2223 pending with history or version is 400', async () => {

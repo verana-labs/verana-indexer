@@ -216,11 +216,11 @@ Ecosystem	participant_corporations	derived	M5a1	pending	1980
 Ecosystem	versions	stored	M3b	pending	1981	
 Ecosystem	resolved_names	derived	M8b	pending	1982	
 Ecosystem	trust_data	derived	M8b	pending	1983	
-EcosystemParticipant	corporation_id	derived	M5a1	pending	2096	
-EcosystemParticipant	vs_id	derived	M5a1	pending	2097	
-EcosystemParticipant	vid	derived	M5a1	pending	2098	
-EcosystemParticipant	participations	derived	M5a1	pending	2099	
-EcosystemParticipant	tu	derived	M5a1	pending	2100	
+EcosystemParticipant	corporation_id	derived	M5a2	pending	2096	
+EcosystemParticipant	vs_id	derived	M5a2	pending	2097	
+EcosystemParticipant	vid	derived	M5a2	pending	2098	
+EcosystemParticipant	participations	derived	M5a2	pending	2099	
+EcosystemParticipant	tu	derived	M5a2	pending	2100	
 EcosystemParticipant	fiat_value	derived	M5a2	pending	2101	
 EcosystemParticipant	trust_deposit	derived	M5a2	pending	2102	
 EcosystemParticipant	ecosystem_bar	derived	M5a2	pending	2103	

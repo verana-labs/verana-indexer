@@ -213,7 +213,6 @@ describe('CS-QRY-2 filters (Q18)', () => {
 
 describe('CS-QRY-2 parameters of later milestones answer 400 (Q19, A11)', () => {
   it.each([
-    'participant_corporation_id=1',
     'min_accreditations=1',
     'max_accreditations_issuer=1',
     'min_participations=1',

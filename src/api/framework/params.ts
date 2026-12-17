@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { fromBech32, toBech32 } from '@cosmjs/encoding'
-import { encodeDec18 } from '../../core/encode'
+import { DEC18_SCALE, encodeDec18 } from '../../core/encode'
 import { badRequest, quote } from './errors'
 
 // A parser fails with a ParseError; the request layer adds the parameter name
@@ -179,13 +179,12 @@ export interface DecimalInput {
 }
 
 const DECIMAL = /^[0-9]+(?:\.[0-9]{1,18})?$/
-const SCALE = BigInt('1000000000000000000')
 
 // 0 to 18 fractional digits, compared numerically
 export const parseDecimal: Parser<DecimalInput> = (raw) => {
   if (!DECIMAL.test(raw)) return fail('must be a decimal number with at most 18 fractional digits')
   const [whole, fraction = ''] = raw.split('.')
-  return { scaled: BigInt(whole) * SCALE + BigInt(fraction.padEnd(18, '0')), text: encodeDec18(raw) }
+  return { scaled: BigInt(whole) * DEC18_SCALE + BigInt(fraction.padEnd(18, '0')), text: encodeDec18(raw) }
 }
 
 // Percent escapes once, `+` as a space

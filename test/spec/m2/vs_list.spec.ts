@@ -325,8 +325,6 @@ describe('V12 the budget of every listed entry is proxied', () => {
 
 describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
   const later = [
-    'schema_id=1',
-    'has_accreditations=true',
     'q=abc',
     'trusted=true',
     'trust_data=summary',

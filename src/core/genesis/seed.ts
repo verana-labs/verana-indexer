@@ -186,7 +186,8 @@ async function removeAbsent(env: SeedEnv, def: EntityDef, keep: Set<string>, bef
         version.key,
         marker
       )
-      await ctx.store.write(ctx.trx, def, version.entryId, genesis.initialHeight, marker)
+      const stored = hasModified(def) ? { ...marker, modified: genesis.genesisTimeNs } : marker
+      await ctx.store.write(ctx.trx, def, version.entryId, genesis.initialHeight, stored)
       removed++
     }
     if (page.length < PAGE) break

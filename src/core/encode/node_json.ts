@@ -1,5 +1,5 @@
 // A decoded message as the node writes it in proto JSON (the SDK codec: original field names, every field with its
-// default, 64-bit integers as strings, enums by name, an unset nullable message as null, an unset gogoproto
+// default, 64-bit integers as strings, enums by name, an unset nullable message, Int or Dec as null, an unset gogoproto
 // non-nullable message as an object of defaults, an Any as `@type` and the fields of its message)
 import { MSG_SCHEMA, type SchemaField } from '../../gen/msg_schema'
 import { toProtoJson } from './proto_json'
@@ -25,10 +25,11 @@ function defaultOf(kind: string, ref: string, flags: string): unknown {
     case 'n':
       return 0
     case 'l':
-    case 'I':
       return '0'
+    case 'I':
+      return flags.includes('N') ? '0' : null
     case 'D':
-      return ZERO_DEC
+      return flags.includes('N') ? ZERO_DEC : null
     case 'e':
       return ref
     case 'M':

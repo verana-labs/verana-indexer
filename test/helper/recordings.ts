@@ -9,6 +9,8 @@ export const M2_DIR = path.join(fixtures, 'm2')
 export const M3A_DIR = path.join(fixtures, 'm3a')
 export const M3B_DIR = path.join(fixtures, 'm3b')
 export const M4_DIR = path.join(fixtures, 'm4')
+export const M5A1_DIR = path.join(fixtures, 'm5a1')
+export const M5A1_SYNTHETIC_DIR = path.join(M5A1_DIR, 'synthetic')
 export const RECORDINGS_DIR = override ?? M0_DIR
 export const M2_RECORDINGS_DIR = override ?? M2_DIR
 export const recordingFile = (name: string): string => path.join(RECORDINGS_DIR, name)
@@ -22,4 +24,5 @@ export const RECORDING_SETS: [string, string][] = override
       ['m3a', M3A_DIR],
       ['m3b', M3B_DIR],
       ['m4', M4_DIR],
+      ['m5a1', M5A1_DIR],
     ]

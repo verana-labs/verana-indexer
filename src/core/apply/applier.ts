@@ -219,8 +219,11 @@ export class Applier {
   private async cycle(): Promise<void> {
     await this.refresh()
     await this.recoverPhase2()
-    const genesis = parseGenesis(await loadGenesis(this.opts.source, this.opts.genesisFile))
-    await this.plan(genesis)
+    if (await this.continues()) {
+      this.pending = null
+    } else {
+      await this.plan(parseGenesis(await loadGenesis(this.opts.source, this.opts.genesisFile)))
+    }
     for (;;) {
       if (this.aborted) return
       const next = this.nextHeight()
@@ -232,6 +235,22 @@ export class Applier {
       }
       await this.syncRange(this.opts.source, next, latest)
     }
+  }
+
+  // A source of blocks that follow the indexed chain (a recording with no genesis) continues the current segment
+  private async continues(): Promise<boolean> {
+    const continuation = (await this.opts.source.continuation?.()) ?? null
+    if (continuation === null) return false
+    if (this.current === null) throw new Error('a continuation needs an indexed prefix and the index is empty')
+    if (continuation.chainId !== this.current.chainId) {
+      throw new Error(`the continuation is of chain ${continuation.chainId}, the index follows ${this.current.chainId}`)
+    }
+    if (this.state.processedHeight < continuation.afterHeight) {
+      throw new Error(
+        `the continuation follows block ${continuation.afterHeight}, the index is at ${this.state.processedHeight}`
+      )
+    }
+    return true
   }
 
   private async refresh(): Promise<void> {

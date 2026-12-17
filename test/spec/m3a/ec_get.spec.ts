@@ -51,7 +51,6 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
     'verified',
     'ecosystem_slash_events',
     'fiat_value',
-    'participant_corporations',
     'resolved_names',
     'trust_data',
   ])('A2 omits %s (a later milestone), it is not null', async (field) => {

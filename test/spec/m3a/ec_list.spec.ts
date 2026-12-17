@@ -293,7 +293,6 @@ describe('ES-QRY-2 filters (Q8, Q9, E30), evaluated at the response block', () =
 
 describe('ES-QRY-2 parameters of later milestones answer 400 (A11, Q10)', () => {
   it.each([
-    'participant_corporation_id=1',
     'q=abc',
     'trusted=true',
     'trust_data=summary',

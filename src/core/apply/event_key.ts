@@ -16,6 +16,7 @@ export const VPR_MODULES: ReadonlySet<string> = new Set([
 ])
 
 const BY_TYPE: Record<string, string> = {
+  expire_accreditation_skipped: 'ac',
   transfer: 'bank',
   coin_spent: 'bank',
   coin_received: 'bank',

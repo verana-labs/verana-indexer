@@ -59,6 +59,12 @@ describe('governance framework routes', () => {
       pending: true,
     })
     expect(() => parseRequest(acceptances, query('kind=CORPORATION&pending=maybe'), null)).toThrow(/pending/)
+    expect(parseRequest(acceptances, query('kind=ECOSYSTEM&ecosystem_id=1&pending=true'), null).params).toMatchObject({
+      pending: true,
+    })
+    expect(() => parseRequest(acceptances, query('kind=ECOSYSTEM&ecosystem_id=1&pending=maybe'), null)).toThrow(
+      /pending/
+    )
   })
 
   test('the method without parameters and the check', () => {

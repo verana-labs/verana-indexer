@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // Shared set-up and checks of the M3a specs.
 import { Buffer } from 'node:buffer'
+import { withoutM5a1 } from '../../helper/m5a1_fields'
 import { expectRegistryShape, type FieldRegistry, loadFieldRegistry } from '../../helper/registry_shape'
 import { FakeNode } from '../m1b/_fake_node'
 import { at, expectOk, get, type Res } from '../m1b/_http'
@@ -88,7 +89,7 @@ export function shape(object: string, body: unknown): void {
   if (object === 'Ecosystem' && body !== null && typeof body === 'object') {
     checked = Object.fromEntries(Object.entries(body).filter(([k]) => !M3B_ECOSYSTEM_FIELDS.includes(k)))
   }
-  expectRegistryShape(object, checked, { milestone: 'M3a', closed: true, registry: m3aRegistry() })
+  expectRegistryShape(object, withoutM5a1(object, checked), { milestone: 'M3a', closed: true, registry: m3aRegistry() })
 }
 
 export const enc = encodeURIComponent
@@ -297,9 +298,9 @@ export function versionHeights(list: { h: number }[] | undefined): number[] {
 // GET with the header, the body parsed
 export const getAt = (fx: Fx, path: string, h?: number): Promise<Res> => get(fx.api, path, h === undefined ? {} : at(h))
 
-// An `Ecosystem` as served without the fields the M3b specs hold (acceptances, versions): the M3a model has none
+// An `Ecosystem` as served without the fields of later milestones (acceptances, versions, participants): the M3a model has none
 export function withoutGf(e: any): any {
-  const { acceptances: _n, acceptances_current: _c, versions: _v, ...kept } = e
+  const { acceptances: _n, acceptances_current: _c, versions: _v, participant_corporations: _p, ...kept } = e
   return kept
 }
 
@@ -355,7 +356,7 @@ export const wantOf = (w: World, keys: [string, string][], upTo = Number.MAX_SAF
 // A CredentialSchema as served against the model. `modified` of a schema whose export carries root accreditations may be
 // newer than the M3a items give (the interim restart item, ROOTED)
 export function csEqual(got: any, want: any): void {
-  const { modified: gm, ...g } = got
+  const { modified: gm, root_accreditation_ids: _roots, ...g } = got
   const { modified: wm, ...w } = want
   expect(g).toEqual(w)
   if (ROOTED.includes(got.id))

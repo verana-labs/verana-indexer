@@ -37,6 +37,14 @@ describe('renderNodeJson', () => {
     })
   })
 
+  it('renders an unset nullable decimal as null and a set one as given', () => {
+    const base = { corporation: 'c', signer: 's', role: 'ISSUER', vsId: '8' }
+    expect(renderNodeJson('/verana.ac.v1.MsgStartOnboarding', base)).toMatchObject({ vua_reward_rate: null })
+    expect(
+      renderNodeJson('/verana.ac.v1.MsgStartOnboarding', { ...base, vuaRewardRate: '0.100000000000000000' })
+    ).toMatchObject({ vua_reward_rate: '0.100000000000000000' })
+  })
+
   it('keeps the plain rendering for a type outside the schema', () => {
     expect(renderNodeJson('/unknown.v1.Msg', { fooBar: 1n })).toEqual({ foo_bar: '1' })
   })

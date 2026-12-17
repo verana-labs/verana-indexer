@@ -8,7 +8,7 @@ import { listMigrationFiles } from '../../src/common/utils/migrations'
 import { Applier } from '../../src/core/apply/applier'
 import { markRunning, publicMessage } from '../../src/core/apply/status'
 import { RecordingSource } from '../../src/core/fetch/recording_source'
-import type { BlockSource, GenesisDoc, RawBlock } from '../../src/core/fetch/source'
+import type { BlockSource, Continuation, GenesisDoc, RawBlock } from '../../src/core/fetch/source'
 import { loadRegistry } from '../../src/core/registry'
 import type { Logger } from '../../src/core/types'
 import { getConfigForEnv } from '../../src/knexfile'
@@ -34,6 +34,9 @@ class Capped implements BlockSource {
   ) {}
   genesis(): Promise<GenesisDoc> {
     return this.inner.genesis()
+  }
+  continuation(): Promise<Continuation | null> {
+    return this.inner.continuation()
   }
   async latestHeight(): Promise<number> {
     return Math.min(this.cap, await this.inner.latestHeight())

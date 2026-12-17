@@ -23,7 +23,7 @@ const SPONSOR = ['sponsor_corporation_id', 'sponsorship_active']
 
 export const shape = (object: string, body: unknown, optional: string[] = []): void =>
   expectRegistryShape(object, body, {
-    milestone: object === 'Corporation' ? 'M4' : 'M3b',
+    milestone: object === 'Corporation' ? 'M4' : object === 'Ecosystem' ? 'M5a1' : 'M3b',
     closed: true,
     registry: gfRegistry(),
     optional: object === 'Corporation' ? [...optional, ...SPONSOR, 'delegate_count'] : optional,

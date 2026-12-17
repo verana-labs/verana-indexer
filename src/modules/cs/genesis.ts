@@ -86,30 +86,11 @@ async function assertNoneMissing(appState: unknown, ctx: SeedCtx): Promise<void>
   }
 }
 
-// The root accreditations follow the ac events, which a later module handles: a restart keeps the stored ones
-async function keepRoots(records: SeedRecord[], ctx: SeedCtx): Promise<void> {
-  if (ctx.genesis.initialHeight <= 1) return
-  for (let at = 0; at < records.length; at += CHUNK) {
-    const chunk = records.slice(at, at + CHUNK)
-    const held = await ctx.store.getMany(
-      ctx.trx,
-      CREDENTIAL_SCHEMA,
-      chunk.map((r) => Number(r.key)),
-      ctx.genesis.initialHeight - 1
-    )
-    for (const record of chunk) {
-      const current = held.get(Number(record.key))
-      if (current) record.fields.root_accreditation_ids = current.fields.root_accreditation_ids
-    }
-  }
-}
-
 // Genesis `cs`: the params and `credential_schemas[]`
 export async function seedCs(appState: unknown, ctx: SeedCtx): Promise<SeedRecord[]> {
   const texts = await textsOf(appState, ctx)
   await assertNoneMissing(appState, ctx)
   const records = exportedOf(appState).map((e) => schemaRecord(e, texts.get(String(e.id)) as string))
-  await keepRoots(records, ctx)
   return [...seedCsParams(appState), ...records]
 }
 

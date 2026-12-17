@@ -20,10 +20,8 @@ export function versionOfRow(row: Record<string, unknown>): Version {
   }
 }
 
-// The counters and the root accreditations are not served yet
-const SERVED = CREDENTIAL_SCHEMA.fields.filter(
-  (f) => f.kind !== 'item' && f.name !== 'root_accreditation_ids' && f.name !== 'json_schema'
-)
+// The counters are not served yet
+const SERVED = CREDENTIAL_SCHEMA.fields.filter((f) => f.kind !== 'item' && f.name !== 'json_schema')
 
 // CredentialSchema objects, in the order of `versions`, as of the response block
 export async function renderSchemas(db: Db, versions: Version[], height: number): Promise<Body[]> {

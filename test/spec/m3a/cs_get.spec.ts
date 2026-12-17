@@ -32,7 +32,6 @@ describe('CS-QRY-1 response shape (L2358-2393, Q17)', () => {
   })
 
   it.each([
-    'root_accreditation_ids',
     'active_root_accreditation_id',
     'accreditations',
     'accreditations_issuer',

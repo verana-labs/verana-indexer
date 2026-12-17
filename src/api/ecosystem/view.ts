@@ -6,6 +6,7 @@ import { ECOSYSTEM } from '../../modules/ec/entities'
 import { vsRowsOf } from '../../modules/ec/vs_history'
 import { atHeight, type Body, modifiedOf, type RouteCtx } from '../framework'
 import { type GfData, versionsByOwner } from '../governance-framework/view'
+import { partyCounts } from '../participants/parties'
 
 type Row = Record<string, unknown>
 
@@ -88,6 +89,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
   const history = await historyOf(ctx, ids)
   const counts = await schemaCounts(ctx, ids)
   const accepted = await acceptanceCounts(ctx, ids)
+  const parties = await partyCounts(ctx, ids)
   const mode: GfData = ctx.params.gf_data ?? 'NONE'
   const frameworks = await versionsByOwner(
     ctx,
@@ -115,6 +117,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       acceptance_deadline: encoded(fields, 'acceptance_deadline'),
       acceptances: [...byVersion.values()].reduce((sum, n) => sum + n, 0),
       acceptances_current: byVersion.get(Number(fields.active_version)) ?? 0,
+      participant_corporations: parties.get(String(r.entry_id)) ?? 0,
       vid: entry ? String(entry.vid) : null,
       corporation_id: entry ? encodeInt64(String(entry.corporation_id)) : null,
       modified: modifiedOf(fields),

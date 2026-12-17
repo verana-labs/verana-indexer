@@ -13,6 +13,7 @@ import {
   upToHeight,
 } from '../framework'
 import { networkAt } from './network'
+import { pendingEcosystemRows } from './pending_ecosystem'
 import { versionsOf } from './view'
 
 type Row = Record<string, unknown>
@@ -193,11 +194,10 @@ async function historyRows(ctx: RouteCtx): Promise<Body[]> {
 // Acceptances of a kind: the current state, or with `history` one row per acceptance event
 export async function listAcceptances(ctx: RouteCtx): Promise<Body> {
   const p = ctx.params
-  if (p.pending !== undefined && p.kind === 'ECOSYSTEM')
-    throw badRequest('parameter pending is not available in this version')
   if (p.kind === 'CORPORATION') return listDelegateAcceptances(ctx)
   if (p.pending === true && (p.history === true || p.version !== undefined))
     throw badRequest('parameter pending cannot be combined with history or version')
+  if (p.kind === 'ECOSYSTEM' && p.pending === true) return { acceptances: await pendingEcosystemRows(ctx) }
   if (p.kind === 'ECOSYSTEM' && p.ecosystem_id === undefined && p.corporation_id === undefined)
     throw badRequest('kind ECOSYSTEM needs ecosystem_id or corporation_id')
   if (p.history === true) return { acceptances: await historyRows(ctx) }

@@ -23,7 +23,7 @@ describe('ES-QRY-1 get', () => {
   test('E17 the ecosystem has the registry shape and the stored values', async () => {
     const reply = await fx.get('/v5/ecosystem/get/2')
     expect(reply.status).toBe(200)
-    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M3b', closed: true })
+    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M5a1', closed: true })
     const row = await fx.t.db('ecosystem_v').where({ entry_id: '2' }).whereNull('valid_to').first()
     expect(reply.json.ecosystem).toMatchObject({
       id: '2',
@@ -238,7 +238,7 @@ describe('ES-QRY-2 list', () => {
   })
 
   test('A11 a parameter or a sort of a later module answers 400', async () => {
-    for (const q of ['q=a', 'participant_corporation_id=1', 'trusted=true', 'min_tu=1', 'max_issued=3', 'sort=tu']) {
+    for (const q of ['q=a', 'trusted=true', 'min_tu=1', 'max_issued=3', 'sort=tu']) {
       const reply = await fx.get(`${LIST}?${q}`)
       expect(reply.status).toBe(400)
       expect(reply.text).toContain('is not available in this version')
@@ -277,10 +277,11 @@ describe('A22 ecosystem ids of verifiable services and corporations', () => {
     expect(none.json.verifiable_service.ecosystem_ids).toEqual([])
   })
 
-  test('the ecosystem_id filter of the list is not available yet', async () => {
+  test('the ecosystem_id filter of the list keeps the entry of the ecosystem', async () => {
+    const vs = (await fx.get('/v5/ecosystem/get/17')).json.ecosystem.vs_id
     const reply = await fx.get('/v5/verifiable-service/list?ecosystem_id=17')
-    expect(reply.status).toBe(400)
-    expect(reply.json.detail).toBe('parameter ecosystem_id is not available in this version')
+    expect(reply.status).toBe(200)
+    expect(reply.json.verifiable_services.map((s: { id: string }) => s.id)).toContain(vs)
   })
 
   test('a corporation lists the ecosystems of its verifiable services, ascending', async () => {

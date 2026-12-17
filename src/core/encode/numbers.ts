@@ -16,6 +16,9 @@ export function encodeDuration(seconds: bigint | number | string): string {
   return `${text}s`
 }
 
+// One unit of a decimal with 18 fractional digits
+export const DEC18_SCALE = BigInt('1000000000000000000')
+
 // Exactly 18 fractional digits; a longer fraction must end in zeros, nothing is rounded
 export function encodeDec18(v: string | bigint | number): string {
   let text = String(v)

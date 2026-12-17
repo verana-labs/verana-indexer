@@ -196,13 +196,13 @@ async function readsOf(table: string, run: () => Promise<void>): Promise<{ all: 
 describe('restart reads', () => {
   const many = () => state(Array.from({ length: 6 }, (_, i) => entry(i + 1, doc(`S${i}`))))
 
-  test('the held strings and roots are read once per chunk, and not at a first genesis', async () => {
+  test('the held strings are read once per chunk, and not at a first genesis', async () => {
     const first = await readsOf('credential_schema_json', () => seed(1, many(), false))
     expect(first.all).toBe(0)
     const versions = await readsOf('credential_schema_v', () => seed(500, many(), true))
-    expect(versions.batch).toBe(1)
-    // the compare reads each record, the seeder one chunk, and the list of absent schemas one page
-    expect(versions.all).toBe(6 + 1 + 1)
+    expect(versions.batch).toBe(0)
+    // the compare reads each record, and the list of absent schemas one page
+    expect(versions.all).toBe(6 + 1)
     expect(await readsOf('credential_schema_json', () => seed(900, many(), true))).toEqual({ all: 1, batch: 1 })
   })
 })
@@ -285,11 +285,19 @@ describe('restart compare (S29, A9, A25)', () => {
     await expect(seed(500, state([entry(1, doc('A'))]), true)).rejects.toThrow(/credential schema 2 .*incomplete/)
   })
 
-  test('the root accreditations of the export are not compared: the ac events keep them (interim)', async () => {
+  test('X1 the root accreditations of the export are compared: a changed list is an item', async () => {
     const before = (await items()).length
     await seed(500, state([entry(1, doc('A'), { root_accreditation_ids: ['4'] }), entry(2, doc('B'))]), true)
+    expect((await items()).length).toBe(before + 1)
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 1, 500))?.fields.root_accreditation_ids).toEqual([BigInt(4)])
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 2, 500))?.fields.root_accreditation_ids).toEqual([])
+  })
+
+  test('X1 the same root list is no change', async () => {
+    await seed(500, state([entry(1, doc('A'), { root_accreditation_ids: ['4', '9'] }), entry(2, doc('B'))]), true)
+    const before = (await items()).length
+    await seed(900, state([entry(1, doc('A'), { root_accreditation_ids: ['4', '9'] }), entry(2, doc('B'))]), true)
     expect((await items()).length).toBe(before)
-    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 1, 500))?.fields.root_accreditation_ids).toEqual([])
   })
 })
 

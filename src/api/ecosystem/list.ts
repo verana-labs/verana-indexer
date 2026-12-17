@@ -1,4 +1,5 @@
 import { applyIdPage, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
+import { ecosystemsOfCorporation } from '../participants/live'
 import { ecosystemsOfFormerVid } from './vid'
 import { renderEcosystems, versions } from './view'
 
@@ -43,6 +44,10 @@ export async function listEcosystems(ctx: RouteCtx): Promise<Body> {
   if (p.archived !== undefined) q.where('v.archived', p.archived)
   if (p.corporation_id !== undefined)
     q.whereIn('v.vs_id', entries(ctx).where('s.corporation_id', p.corporation_id.toString()).select('s.entry_id'))
+  if (p.participant_corporation_id !== undefined) {
+    const of = ecosystemsOfCorporation(ctx.view, p.participant_corporation_id)
+    q.whereRaw(`v.entry_id IN (${of.text})`, of.bindings)
+  }
   if (p.vs_id !== undefined) q.where('v.vs_id', p.vs_id.toString())
   if (p.vid !== undefined) await whereVid(ctx, q)
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)

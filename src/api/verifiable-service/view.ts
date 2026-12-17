@@ -8,6 +8,7 @@ import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { formerRowsOf, type VidHistoryRow } from '../../modules/vs/vid_history'
 import { renderFeeGrants } from '../delegation/fee_grant_view'
 import { atHeight, type Body, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
+import { rolesOf } from '../participants/roles'
 
 export const store = new VersionStore()
 
@@ -133,6 +134,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
   const identifiers = await identifiersOf(ctx, versions)
   const ecosystems = await ecosystemIdsOf(ctx, ids)
   const allowances = await feeAllowancesOf(ctx, versions)
+  const roles = await rolesOf(ctx, ids)
   const budgets = new Map<number, Json>()
   await Promise.all(
     versions
@@ -157,6 +159,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     corporation_identifier: identifiers.has(v.entryId),
     former_vids: (former.get(v.entryId) ?? []).map(rowFields) as Json[],
     ecosystem_ids: ecosystems.get(v.entryId) ?? [],
+    roles: roles.get(v.entryId) ?? [],
     budget: budgets.get(v.entryId) ?? null,
     fee_allowance:
       v.fields.vs_account === ''

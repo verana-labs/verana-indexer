@@ -15,8 +15,17 @@ export interface GenesisDoc {
   [key: string]: unknown
 }
 
+// A source that holds blocks of a chain the index already follows, with no genesis of its own
+export interface Continuation {
+  chainId: string
+  // the block the source continues: the index must have reached it
+  afterHeight: number
+}
+
 export interface BlockSource {
   genesis(): Promise<GenesisDoc>
+  // Recording-replay option: blocks that follow an indexed prefix, with no genesis
+  continuation?(): Promise<Continuation | null>
   latestHeight(): Promise<number>
   // heights from..to inclusive, in order; throws HeightNotFound at the first height the source cannot serve
   blocks(from: number, to: number): AsyncIterable<RawBlock>

@@ -15,7 +15,7 @@ export const credentialSchemaRoute: RouteHook = (ctx, entry) =>
 
 // CS-QRY-1/-2 object. `json_schema` lives in the side table `credential_schema_json` (see json_store.ts), not in the
 // version rows. The computed-once fields and `archived_at` are derived by the spec and kept as columns, so that a list
-// page and its filters need no scan. `root_accreditation_ids` is stored and written, not served yet.
+// page and its filters need no scan.
 export const CREDENTIAL_SCHEMA: EntityDef = {
   type: CREDENTIAL_SCHEMA_TYPE,
   table: 'credential_schema',
@@ -60,7 +60,8 @@ export const CREDENTIAL_SCHEMA: EntityDef = {
     stored('pricing_asset', 'text', encoders.text, { source: 'decoded pricing_asset' }),
     stored('digest_algorithm', 'text', encoders.text, { source: 'decoded digest_algorithm' }),
     stored('root_accreditation_ids', 'int8[]', idList, {
-      source: '[] at creation; from genesis; ac events; not served in M3a',
+      source:
+        '[] at creation; from genesis; create_root_accreditation adds, revoke and expire of an ECOSYSTEM entry remove',
     }),
     stored('json_schema_id', 'text', encoders.text, { source: '$id of the stored json_schema, computed once' }),
     stored('title', 'text', encoders.text, { source: 'top-level title of json_schema, computed once' }),

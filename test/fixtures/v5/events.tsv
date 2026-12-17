@@ -83,9 +83,9 @@ sdk	revoke_feegrant		TX,PROPOSAL			FEE_GRANT	M4	pending	1364
 sdk	use_feegrant		TX			FEE_GRANT	M4	pending	1364
 sdk	update_feegrant		TX			FEE_GRANT	M4	pending	1364
 sdk	tx		TX				M4	pending	1365
-sdk	transfer		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
-sdk	coin_spent		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
-sdk	coin_received		TX,PROPOSAL,END_BLOCK				M5a1	pending	1366
+sdk	transfer		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
+sdk	coin_spent		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
+sdk	coin_received		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
 sdk	burn		TX,END_BLOCK				M6	pending	1366
 sdk	create_validator		TX,PROPOSAL			VALIDATOR	M2	pending	1367
 sdk	complete_unbonding		END_BLOCK			VALIDATOR	M2	pending	1367

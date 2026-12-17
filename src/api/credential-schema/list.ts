@@ -12,9 +12,10 @@ import {
   parseUint64,
   whereModifiedAfter,
 } from '../framework'
+import { schemasOfCorporation } from '../participants/live'
 import { renderSchemas, versionOfRow } from './view'
 
-// The standard list filters on counters and the participants: not available yet
+// The standard list filters on counters: not available yet
 const COUNTERS = [
   'accreditations',
   'accreditations_ecosystem',
@@ -35,7 +36,7 @@ const COUNTERS = [
   'verified',
   'ecosystem_slash_events',
 ]
-const LATER = ['participant_corporation_id', ...COUNTERS.flatMap((c) => [`min_${c}`, `max_${c}`])]
+const LATER = [...COUNTERS.flatMap((c) => [`min_${c}`, `max_${c}`])]
 
 const SRI = /^sha384-[A-Za-z0-9+/]{64}$/
 
@@ -57,6 +58,7 @@ export default defineRoute({
     param('archived', parseBoolean),
     ...enumNames.map((name) => param(name, enumParser(CS_ENUMS[name]))),
     param('verifier_credential_schema_id', parseUint64),
+    param('participant_corporation_id', parseUint64),
     param('json_schema_digest_sri', digestParser),
     param('ecs_kind', enumParser(ECS_KINDS)),
     param('modified_after', parseTimestamp),
@@ -70,6 +72,10 @@ export default defineRoute({
     for (const name of enumNames) if (p[name] !== undefined) q.where(`v.${name}`, p[name])
     if (p.verifier_credential_schema_id !== undefined) {
       q.whereRaw('v.verifier_credential_schema_ids @> ARRAY[?]::int8[]', [p.verifier_credential_schema_id.toString()])
+    }
+    if (p.participant_corporation_id !== undefined) {
+      const held = schemasOfCorporation(ctx.view, p.participant_corporation_id)
+      q.whereRaw(`v.entry_id IN (${held.text})`, held.bindings)
     }
     if (p.json_schema_digest_sri !== undefined) q.where('v.json_schema_digest_sri', p.json_schema_digest_sri)
     if (p.ecs_kind !== undefined) q.where('v.ecs_kind', p.ecs_kind)

@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
 import { HeightNotFound } from './errors'
-import type { BlockSource, GenesisDoc, RawBlock } from './source'
+import type { BlockSource, Continuation, GenesisDoc, RawBlock } from './source'
 
 export interface RecordingHeader {
   chain_id: string
@@ -10,7 +10,14 @@ export interface RecordingHeader {
   genesis: GenesisDoc
 }
 
-const HEIGHT = /^\{"kind":"block","height":(\d+)/
+// A recording of blocks that follow `after_height` of a recording already synced: no genesis
+export interface ContinuationHeader {
+  chain_id: string
+  initial_height: number
+  after_height?: number
+}
+
+const HEIGHT = /^\{"kind":\s*"block",\s*"height":\s*(\d+)/
 
 // Reads a kit recording: gzip JSONL, a header line, then one line per block
 export class RecordingSource implements BlockSource {
@@ -19,17 +26,29 @@ export class RecordingSource implements BlockSource {
 
   constructor(private path: string) {}
 
-  async header(): Promise<RecordingHeader> {
+  async anyHeader(): Promise<RecordingHeader | ContinuationHeader> {
     for await (const line of this.lines()) {
-      const h = JSON.parse(line) as RecordingHeader & { kind: string }
+      const h = JSON.parse(line) as (RecordingHeader | ContinuationHeader) & { kind: string }
       if (h.kind !== 'header') throw new Error(`recording ${this.path} has no header line`)
       return h
     }
     throw new Error(`recording ${this.path} is empty`)
   }
 
+  async header(): Promise<RecordingHeader> {
+    const h = await this.anyHeader()
+    if (!('genesis' in h)) throw new Error(`recording ${this.path} is a continuation and has no genesis`)
+    return h
+  }
+
   async genesis(): Promise<GenesisDoc> {
     return (await this.header()).genesis
+  }
+
+  async continuation(): Promise<Continuation | null> {
+    const h = await this.anyHeader()
+    if ('genesis' in h) return null
+    return { chainId: h.chain_id, afterHeight: h.after_height ?? h.initial_height - 1 }
   }
 
   async latestHeight(): Promise<number> {
@@ -47,8 +66,7 @@ export class RecordingSource implements BlockSource {
   // every block in file order, no contiguity check
   async *scan(): AsyncGenerator<RawBlock> {
     for await (const line of this.lines()) {
-      if (!line.startsWith('{"kind":"block"')) continue
-      yield this.parse(line)
+      if (HEIGHT.test(line)) yield this.parse(line)
     }
   }
 

@@ -2,6 +2,7 @@
 // Shared set-up and checks of the M3b specs.
 import '../m1b/_env'
 import { it } from '@jest/globals'
+import { withoutM5a1 } from '../../helper/m5a1_fields'
 import { expectRegistryShape, type FieldRegistry, loadFieldRegistry } from '../../helper/registry_shape'
 import { FakeNode } from '../m1b/_fake_node'
 import { at, expectOk, expectProblem, get, type Res } from '../m1b/_http'
@@ -84,7 +85,7 @@ export function m3bRegistry(): FieldRegistry {
 }
 
 export function shape(object: string, body: unknown): void {
-  expectRegistryShape(object, body, { milestone: 'M3b', closed: true, registry: m3bRegistry() })
+  expectRegistryShape(object, withoutM5a1(object, body), { milestone: 'M3b', closed: true, registry: m3bRegistry() })
 }
 
 export const DOC_KEYS = ['created', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']

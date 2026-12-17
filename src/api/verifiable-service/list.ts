@@ -14,6 +14,7 @@ import {
   stringParser,
   whereModifiedAfter,
 } from '../framework'
+import { accredited, ecosystemEntry, entriesUnderEcosystem, entriesUnderSchema } from '../participants/live'
 import { renderServices, versionOfRow } from './view'
 
 const MSG_TYPES = Object.keys(MsgType).filter((n) => n.startsWith('MSG_TYPE_') && n !== 'MSG_TYPE_UNSPECIFIED')
@@ -25,16 +26,7 @@ export default defineRoute({
   path: '/v5/verifiable-service/list',
   response: 'VerifiableService',
   pagination: 'id',
-  later: [
-    'schema_id',
-    'ecosystem_id',
-    'has_accreditations',
-    'q',
-    'trusted',
-    'trust_data',
-    'trust_sections',
-    'trust_service_types',
-  ],
+  later: ['q', 'trusted', 'trust_data', 'trust_sections', 'trust_service_types'],
   params: [
     param('corporation_id', parseUint64),
     param('vs_account', accountParser()),
@@ -42,6 +34,9 @@ export default defineRoute({
     param('include_former', parseBoolean),
     param('vid_prefix', stringParser(2048)),
     param('msg_type', enumParser(MSG_TYPES)),
+    param('schema_id', parseUint64),
+    param('ecosystem_id', parseUint64),
+    param('has_accreditations', parseBoolean),
     param('modified_after', parseTimestamp),
   ],
   requires: { include_former: ['vid'] },
@@ -74,6 +69,23 @@ export default defineRoute({
     }
     if (p.vid_prefix !== undefined) q.whereRaw("v.vid LIKE ? ESCAPE '!'", [likePrefix(p.vid_prefix)])
     if (p.msg_type !== undefined) q.whereRaw('v.msg_types @> ARRAY[?]::text[]', [p.msg_type])
+    if (p.schema_id !== undefined) {
+      const under = entriesUnderSchema(ctx.view, p.schema_id)
+      q.whereRaw(`v.entry_id IN (${under.text})`, under.bindings)
+    }
+    if (p.ecosystem_id !== undefined) {
+      const under = entriesUnderEcosystem(ctx.view, p.ecosystem_id)
+      const own = ecosystemEntry(ctx.view, p.ecosystem_id)
+      q.where((b) =>
+        b
+          .whereRaw(`v.entry_id IN (${under.text})`, under.bindings)
+          .orWhereRaw(`v.entry_id IN (${own.text})`, own.bindings)
+      )
+    }
+    if (p.has_accreditations !== undefined) {
+      const held = accredited(ctx.view, 'v.entry_id')
+      q.whereRaw(`${p.has_accreditations ? '' : 'NOT '}${held.text}`, held.bindings)
+    }
     if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)
     const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
     return { verifiable_services: await renderServices(ctx, rows.map(versionOfRow)) }
