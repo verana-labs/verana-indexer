@@ -2,8 +2,19 @@
 // IDX-ES-QRY-2 List Ecosystems (L2012-2042)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import { close, enc, type Fx, getAt, LAST, notAvailable, openFull, pages, shape, withoutGf } from './_fixture'
-import { ecosystemJson } from './_model'
+import {
+  close,
+  ecosystemWant,
+  enc,
+  type Fx,
+  getAt,
+  LAST,
+  notAvailable,
+  openFull,
+  pages,
+  shape,
+  withoutGf,
+} from './_fixture'
 import { parseNs } from './_recording'
 
 jest.setTimeout(240_000)
@@ -22,7 +33,7 @@ const model = (h: number): any[] =>
   fx.w
     .ecoIds()
     .filter((id) => fx.w.ecoAt(id, h))
-    .map((id) => ecosystemJson(fx.w, id, h))
+    .map((id) => ecosystemWant(fx.w, id, h))
 const ids = (rows: any[]): string[] => rows.map((r) => r.id)
 const desc = (rows: any[]): any[] => [...rows].sort((a, b) => Number(b.id) - Number(a.id))
 
@@ -73,17 +84,7 @@ describe('ES-QRY-2 pagination and sort (Q2, Q3, Q41)', () => {
     expectProblem(await list(q), 400)
   })
 
-  it.each([
-    'sort=tu',
-    'sort=%2Btu',
-    'sort=-tu',
-  ])('%s is a sort of a later milestone, 400 "not available"', async (q) => {
-    const res = await list(q)
-    expectProblem(res, 400)
-    expect(res.json.detail).toMatch(notAvailable('sort'))
-  })
-
-  it('400 for a cursor, always: there is no sort on tu in this version', async () => {
+  it('400 for a cursor that no page issued, with or without sort=tu (sort=tu itself is served from M5b)', async () => {
     expectProblem(await list('cursor=abc'), 400)
     expectProblem(await list('cursor=abc&sort=tu'), 400)
   })
@@ -291,22 +292,13 @@ describe('ES-QRY-2 filters (Q8, Q9, E30), evaluated at the response block', () =
   })
 })
 
-describe('ES-QRY-2 parameters of later milestones answer 400 (A11, Q10)', () => {
+describe('ES-QRY-2 parameters of later milestones answer 400 (A11, Q10; the counter bounds of M5b are served)', () => {
   it.each([
     'q=abc',
     'trusted=true',
     'trust_data=summary',
     'trust_sections=identity',
     'trust_service_types=x',
-    'min_accreditations=1',
-    'max_accreditations=1',
-    'min_accreditations_ecosystem=1',
-    'max_accreditations_holder=1',
-    'min_participations=1',
-    'max_participations=1',
-    'min_tu=1',
-    'max_tu=1',
-    'min_ecosystem_slash_events=1',
   ])('%s', async (q) => {
     expectOk(await list())
     const res = await list(q)

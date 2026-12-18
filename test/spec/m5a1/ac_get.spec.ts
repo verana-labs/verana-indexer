@@ -195,22 +195,9 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
 
   describe('R27 fields and parameters of later milestones', () => {
     it.each([
-      'accreditation_state',
-      'renewal_pending',
-      'active',
-      'recognized',
-      'excluded_above',
-      'barred',
-      'creation_path',
-      'corporation_available_actions',
-      'validator_available_actions',
-      'controller_available_actions',
       'available_actions',
       'unavailable_actions',
-      'children',
       'resolved_names',
-      'ecosystem_slash_events',
-      'tu',
       'trust_data',
     ])('%s is absent, not null', async (f) => {
       const id = [...w.ac.keys()][0]
@@ -221,7 +208,6 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
       'trust_data=summary',
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-      'for_corporation_id=1',
     ])('400 naming the parameter for %s', async (q) => {
       const id = [...w.ac.keys()][0]
       const res = await get(fx.api, `${G}/${id}?${q}`)

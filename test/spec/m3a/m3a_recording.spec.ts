@@ -8,17 +8,19 @@ import {
   csEqual,
   dbName,
   ecoKeys,
+  ecosystemWant,
   expectFeed,
   FakeNode,
   m3aItems,
   NO_RESTART,
   rawBytes,
+  schemaWant,
   versionHeights,
   wantOf,
   withoutGf,
 } from './_fixture'
 import { type Api, startApi, syncRecording } from './_harness'
-import { authJson, ecosystemJson, rateJson, schemaJson, World } from './_model'
+import { authJson, rateJson, World } from './_model'
 import { loadChain, M3A_SEG1, M3A_SEG2 } from './_recording'
 
 jest.setTimeout(900_000)
@@ -57,7 +59,7 @@ describe('M3a recording', () => {
           expectProblem(res, 404)
           continue
         }
-        expect({ id, h, e: withoutGf(expectOk(res).ecosystem) }).toEqual({ id, h, e: ecosystemJson(w, id, h) })
+        expect({ id, h, e: withoutGf(expectOk(res).ecosystem) }).toEqual({ id, h, e: ecosystemWant(w, id, h) })
       }
     }
   })
@@ -77,7 +79,7 @@ describe('M3a recording', () => {
           expectProblem(res, 404)
           continue
         }
-        csEqual(expectOk(res).schema, schemaJson(w, id, h))
+        csEqual(expectOk(res).schema, schemaWant(w, id, h))
         const bytes = await rawBytes(api, `/v5/credential-schema/js/${id}`, { 'At-Block-Height': String(h) })
         expect(bytes.headers.get('content-type')).toBe('application/schema+json')
         expect(bytes.bytes.toString('utf8')).toBe(w.schemaAt(id, h)?.json_schema)

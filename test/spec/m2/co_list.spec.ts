@@ -46,7 +46,7 @@ describe('Q21 L1913 response, order and bounds', () => {
   it('every listed corporation is the Corporation object of Get at the response block', async () => {
     const body = expectOk(await list('limit=1024'))
     for (const c of body.corporations) {
-      shape(OBJECTS.corp, c, 'M4', ['versions', 'sponsor_corporation_id', 'sponsorship_active', 'delegate_count'])
+      shape(OBJECTS.corp, c, 'M5b', ['versions', 'sponsor_corporation_id', 'sponsorship_active', 'delegate_count'])
       expectCorp(fx.m, c, c.id, 961)
     }
   })
@@ -58,11 +58,11 @@ describe('Q21 L1913 response, order and bounds', () => {
     for (const bad of ['0', '1025', '-1', 'abc', '1.5']) expectProblem(await list(`limit=${bad}`), 400)
   })
 
-  it('sort id, %2Bid ascending and -id descending; other values 400, tu included until M5b', async () => {
+  it('sort id, %2Bid ascending and -id descending; other values 400 (tu is a column of M5b)', async () => {
     expect(ids(expectOk(await list('sort=id')))).toEqual(asc(fx.m.corpIds(961)))
     expect(ids(expectOk(await list('sort=%2Bid')))).toEqual(asc(fx.m.corpIds(961)))
     expect(ids(expectOk(await list('sort=-id')))).toEqual(desc(fx.m.corpIds(961)))
-    for (const bad of ['tu', '%2Btu', '-tu', 'created', 'vs_id']) expectProblem(await list(`sort=${bad}`), 400)
+    for (const bad of ['created', 'vs_id']) expectProblem(await list(`sort=${bad}`), 400)
   })
 
   it('min_id is inclusive, max_id exclusive; an empty range is an empty page; malformed values are 400', async () => {
@@ -246,7 +246,7 @@ describe('A11 and L181 parameters of later milestones, unknown parameters', () =
     expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
   })
 
-  it('L1916 cursor is 400 (it needs sort=tu, which is a later milestone)', async () => {
+  it('L1916 a cursor is 400 without sort=tu, and a cursor that no page issued is 400 with it', async () => {
     expectOk(await list('limit=1'))
     expectProblem(await list('cursor=abc'), 400)
     expectProblem(await list('cursor=abc&sort=tu'), 400)

@@ -3,6 +3,8 @@
 
 import { withoutM5a1 } from '../../helper/m5a1_fields'
 import { expectRegistryShape, type Milestone } from '../../helper/registry_shape'
+import type { Derived } from '../m5b/_derived'
+import { loadSchemas, worldsOfFiles } from '../m5b/_fixture'
 import { corpJson, vsJson } from './_expected'
 import { M2FakeNode } from './_fake_node'
 import { type Api, dbName, startApi, syncRecording } from './_harness'
@@ -24,7 +26,12 @@ export async function open(tag: string, opts: { seg2?: boolean; paths?: string[]
   for (const p of opts.paths ?? [SEG1, ...(opts.seg2 === false ? [] : [SEG2])]) await syncRecording(db, p)
   const node = await new M2FakeNode().start()
   const api = await startApi(db, { proxy: node })
-  return { db, api, node, m: opts.m ?? model() }
+  const files = opts.paths ?? [SEG1, ...(opts.seg2 === false ? [] : [SEG2])]
+  const { d } = worldsOfFiles(`m2spec:${files.join('|')}`, files)
+  await loadSchemas({ api, d })
+  const m = opts.m ?? model()
+  derivedOf.set(m, d)
+  return { db, api, node, m }
 }
 
 export async function close(fx: Fx | undefined): Promise<void> {
@@ -48,7 +55,9 @@ export function heightsOf(module: string | null, type: string): number[] {
 
 // A response object holds the M2 fields and no field of a later milestone (the registry), nothing it does not list
 export function shape(object: string, body: unknown, milestone: Milestone = 'M2', optional: string[] = []): void {
-  expectRegistryShape(object, withoutM5a1(object, body), { milestone, closed: true, optional })
+  // from M5b on the object is checked whole
+  const checked = milestone === 'M5b' || milestone === 'M6' ? body : withoutM5a1(object, body)
+  expectRegistryShape(object, checked, { milestone, closed: true, optional })
 }
 
 // The registry objects of the M2 responses
@@ -111,10 +120,17 @@ export function expectVs(m: Model, actual: any, id: string, h: number, budget: a
   else expect(modified).toBe(want)
 }
 
+// The accreditation counters of a corporation, from the model of the recordings
+const derivedOf = new WeakMap<Model, Derived>()
+export function corpCounters(m: Model, id: string, h: number): any {
+  const d = derivedOf.get(m) as Derived
+  return { ...d.corpCounters(id, h), pending_validations: d.tasksOf(id, h).length }
+}
+
 export function expectCorp(m: Model, actual: any, id: string, h: number): void {
   const { modified: want, ...rest } = corpJson(m, id, h)
   const { modified, ...got } = withoutSponsorship(withoutGf(withoutEcosystems(actual)))
-  expect(got).toEqual(rest)
+  expect(got).toEqual({ ...rest, ...corpCounters(m, id, h) })
   if (m.laterCorps.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)
 }

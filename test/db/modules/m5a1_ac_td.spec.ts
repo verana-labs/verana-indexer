@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { writeEntity } from '../../../src/core/activity/write_entity'
 import { buildRegistry } from '../../../src/core/registry'
-import { defineModule, type Fields, type HandlerCtx } from '../../../src/core/types'
+import { persistedFields } from '../../../src/core/store/entity_table'
+import { defineModule, type EntityDef, type Fields, type HandlerCtx } from '../../../src/core/types'
 import { endAccreditation, endMarker } from '../../../src/modules/ac/end'
 import { ACCREDITATION } from '../../../src/modules/ac/entities'
 import { acExpiry, armAccreditationExpiry } from '../../../src/modules/ac/expiry'
+import { CREDENTIAL_SCHEMA } from '../../../src/modules/cs/entities'
 import { applyDepositChange, ensureLiveDeposit, liveDeposit } from '../../../src/modules/td/deposit'
 import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participation'
+import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { items, makeApplier, openApplierDb } from '../core/apply/helpers'
@@ -102,7 +105,36 @@ const acFx = defineModule({
   },
 })
 
-const registry = () => buildRegistry([fxCore, acFx])
+function blankRow(def: EntityDef, set: Fields): Fields {
+  const blank: Record<string, unknown> = { int8: 0n, int4: 0, bool: false, text: '', 'int8[]': [], 'text[]': [] }
+  const out: Fields = {}
+  for (const f of persistedFields(def)) if (f.kind === 'stored' && f.nullable !== true) out[f.name] = blank[f.sql] ?? ''
+  return { ...out, ...set }
+}
+
+// The service entry and the schema the deposit's metrics are placed by
+const scaffoldFx = defineModule({
+  name: 'vs',
+  entities: [VERIFIABLE_SERVICE, CREDENTIAL_SCHEMA],
+  seedAfter: [],
+  skips: [],
+  ticks: [],
+  handlers: {},
+  seed: () => [
+    {
+      entityType: 'VERIFIABLE_SERVICE',
+      key: String(REF.vsId),
+      fields: blankRow(VERIFIABLE_SERVICE, { id: REF.vsId, corporation_id: 70 }),
+    },
+    {
+      entityType: 'CREDENTIAL_SCHEMA',
+      key: String(REF.schemaId),
+      fields: blankRow(CREDENTIAL_SCHEMA, { id: REF.schemaId, ecosystem_id: 2, root_accreditation_ids: [] }),
+    },
+  ],
+})
+
+const registry = () => buildRegistry([fxCore, scaffoldFx, acFx])
 const run = (blocks: ReturnType<typeof emptyBlocks>) =>
   makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G_TIME), blocks), { registry: registry() }).run()
 
@@ -180,7 +212,7 @@ describe('the accreditation expiry source', () => {
         await acExpiry.run({ ...ctx, store }, h, ns, after)
       },
     }
-    const reg = buildRegistry([fxCore, { ...acFx, ticks: [probe] }])
+    const reg = buildRegistry([fxCore, scaffoldFx, { ...acFx, ticks: [probe] }])
     await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G_TIME), blocks), { registry: reg }).run()
     expect(order).toEqual([2, 1, 3])
     const rows = await t.db('accreditation_v').whereNull('valid_to').orderBy('entry_id')
@@ -199,7 +231,7 @@ describe('the end function', () => {
     await run(blocks)
     const block = (h: number, ns: bigint) => ({ height: h, timeNs: ns })
     const call = (id: number, h: number, ns: bigint) =>
-      t.db.transaction((trx) => endAccreditation({ trx, store: t.store }, id, block(h, ns)))
+      t.db.transaction((trx) => endAccreditation({ trx, store: t.store, metrics: t.metrics }, id, block(h, ns)))
     expect(await call(99, 4, at(9))).toBe('absent')
     expect(await call(1, 4, at(4))).toBe('not_due')
     expect(await call(1, 6, at(6))).toBe('ended')
@@ -366,7 +398,7 @@ describe('ensure live deposit and the emptiness test', () => {
       txs: [tx([ac('revoke_accreditation', { accreditation_ids: '1', vs_id: '7', schema_id: '3', role: 'ISSUER' })])],
     })
     await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G_TIME), blocks), {
-      registry: buildRegistry([fxCore, ledger]),
+      registry: buildRegistry([fxCore, scaffoldFx, ledger]),
     }).run()
     const live = (await deposit()).find((r) => r.valid_to === null)
     expect(live).toMatchObject({ deleted: false, tu: '0.000003501502002502', slash_count: 2, accreditation_ids: [] })

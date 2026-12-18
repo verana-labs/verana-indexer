@@ -592,7 +592,7 @@ describe('the ac and td modules', () => {
         'ac/slash_participation_trust_deposit',
       ])
     )
-    expect(ac?.ticks.map((t) => t.name)).toEqual(['ac_expiry'])
+    expect(ac?.ticks.map((t) => t.name)).toEqual(['ac_expiry', 'ac_shadow', 'ac_counters'])
     expect(ac?.ticks[0].expiry).toBe(true)
     expect(ac?.seedAfter).toEqual(['vs'])
   })

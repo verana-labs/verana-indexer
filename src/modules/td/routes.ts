@@ -1,3 +1,4 @@
+import { FOR_CORPORATION } from '../../api/accreditation/actions'
 import { parseExchangeId } from '../../api/exchange/records'
 import {
   defineRoute,
@@ -25,9 +26,9 @@ import { PAYOUT_STATUSES } from '../ds/epoch_payout'
 import { TD_PARAMS, TD_PARAMS_ENTITY } from './params'
 import { SANCTION_KINDS } from './sanction_rows'
 
-// Trust, ledger and action parameters belong to later versions; TD-QRY-4 lists only `for_corporation_id` and
-// TD-QRY-6 none, so the framework answers the others as unknown
-const TRUST = ['trust_data', 'trust_sections', 'trust_service_types', 'for_corporation_id']
+// Trust parameters belong to later versions; TD-QRY-4 lists only `for_corporation_id`, which is served, and TD-QRY-6 none,
+// so the framework answers the others as unknown
+const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
 const time = (name: string) => param(name, parseTimestamp)
 
@@ -53,8 +54,7 @@ export default [
   defineRoute({
     path: '/v5/trust-deposit/participation',
     response: 'GetParticipationTrustDepositResponse',
-    params: KEY_PARAMS,
-    later: ['for_corporation_id'],
+    params: [...KEY_PARAMS, FOR_CORPORATION],
     handler: getParticipationDeposit,
   }),
   defineRoute({
@@ -74,6 +74,7 @@ export default [
       param('excluded', parseBoolean),
       param('min_tu', parseDecimal),
       param('max_tu', parseDecimal),
+      FOR_CORPORATION,
     ],
     later: TRUST,
     handler: listParticipationDeposits,

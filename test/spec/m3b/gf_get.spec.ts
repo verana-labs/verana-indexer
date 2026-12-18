@@ -42,7 +42,7 @@ function changePoints(w: World, id: string): number[] {
 describe.each(DATASETS)('GF-QRY-1 $name', (ds) => {
   const w = worldOf(ds)
   const eachGf = (rows: readonly (readonly any[])[]) =>
-    eachOf(rows, emptyIn(ds, ['m0g', 'm3a'], 'the recording holds no gf event of this kind'))
+    eachOf(rows, emptyIn(ds, ['m0g', 'm2', 'm3a'], 'the recording holds no gf event of this kind'))
   const chains = ds.files.map((f) => loadChain(f))
   const ids = Object.keys(w.stateAt(w.lastHeight).gfv).sort((a, b) => Number(a) - Number(b))
   let fx: Fx

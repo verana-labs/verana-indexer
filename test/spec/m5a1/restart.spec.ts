@@ -109,6 +109,26 @@ describe.each(CASES)('restart $name', (c) => {
     }
   })
 
+  // The entries above one the restart adds, removes, changes or ends, before and after it
+  const COUNTER = /^(accreditations|children)/
+  const ancestorsOfChanged = (r: (typeof w.restart)[number]): Set<string> => {
+    const out = new Set<string>()
+    const ended = [...w.ac].filter(([, x]) => x.end?.height === r.height).map(([id]) => id)
+    for (const h of [r.height - 1, r.height])
+      for (const id of [...r.ac.added, ...r.ac.removed, ...r.ac.different, ...ended]) {
+        const seen = new Set<string>([id])
+        let row = w.ac.get(id)
+        let up = row ? w.stateOf(row, h)?.validator_accreditation_id : null
+        while (up && !seen.has(up)) {
+          seen.add(up)
+          out.add(up)
+          row = w.ac.get(up)
+          up = row ? w.stateOf(row, h)?.validator_accreditation_id : null
+        }
+      }
+    return out
+  }
+
   // Every `fiat_value` is its `tu` at the peg in force; the rest of the body is what stays the same
   const pegAt = async (h: number): Promise<bigint> =>
     scaled(expectOk(await getAt(fx, '/v5/trust-deposit/participations?limit=1', h)).tu_peg_value)
@@ -128,12 +148,18 @@ describe.each(CASES)('restart $name', (c) => {
     for (const r of w.restart.slice(1)) {
       const pegBefore = await pegAt(r.height - 1)
       const pegAfter = await pegAt(r.height)
+      const above = ancestorsOfChanged(r)
       for (const id of r.ac.kept.slice(0, 40)) {
         const row = w.ac.get(id)
         if (!row || row.end !== null) continue
         const a = expectOk(await getAt(fx, `/v5/accreditation/get/${id}`, r.height - 1)).accreditation
         const b = expectOk(await getAt(fx, `/v5/accreditation/get/${id}`, r.height)).accreditation
-        expect(checkFiat(b, pegAfter, `${id}@${r.height}`)).toEqual(checkFiat(a, pegBefore, `${id}@${r.height - 1}`))
+        // the counters of an entry follow the entries below it, so only an ancestor of an edited entry may differ
+        const kept = (x: any) =>
+          above.has(id) ? Object.fromEntries(Object.entries(x).filter(([k]) => !COUNTER.test(k))) : x
+        expect(kept(checkFiat(b, pegAfter, `${id}@${r.height}`))).toEqual(
+          kept(checkFiat(a, pegBefore, `${id}@${r.height - 1}`))
+        )
       }
     }
   })

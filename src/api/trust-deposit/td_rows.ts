@@ -1,5 +1,6 @@
 import type { Knex } from 'knex'
 import { encodeInt64 } from '../../core/encode'
+import { barredSql } from '../../modules/td/barred'
 import { SANCTION_TABLE } from '../../modules/td/sanction_rows'
 import { atHeight, type Body, type RouteCtx } from '../framework'
 import { inForce } from '../participants/live'
@@ -16,10 +17,7 @@ export const tdAt = (ctx: RouteCtx, alias = 't'): Knex.QueryBuilder =>
 export async function barredCorporations(ctx: RouteCtx, ids: string[]): Promise<Set<string>> {
   const wanted = [...new Set(ids)]
   if (wanted.length === 0) return new Set()
-  const rows = (await tdAt(ctx)
-    .whereIn('t.entry_id', wanted)
-    .whereRaw('(t.unrepaid_slash > 0 OR t.excluded)')
-    .select('t.entry_id')) as Row[]
+  const rows = (await tdAt(ctx).whereIn('t.entry_id', wanted).whereRaw(barredSql('t')).select('t.entry_id')) as Row[]
   return new Set(rows.map((r) => String(r.entry_id)))
 }
 
@@ -54,7 +52,7 @@ async function participationCounts(
   const p = inForce(ctx.view, 'p')
   const s = inForce(ctx.view, 's')
   const { rows } = (await ctx.db.raw(
-    `SELECT s.corporation_id, count(*) AS n, count(*) FILTER (WHERE p.unrepaid_slash > 0 OR p.excluded) AS b
+    `SELECT s.corporation_id, count(*) AS n, count(*) FILTER (WHERE ${barredSql('p')}) AS b
      FROM participation_trust_deposit_v p
      JOIN verifiable_service_v s ON s.entry_id = p.vs_id AND ${s.text}
      WHERE ${p.text} AND p.deleted = false AND s.corporation_id IN (${ids.map(() => '?').join(', ')})

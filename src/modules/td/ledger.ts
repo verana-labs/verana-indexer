@@ -1,5 +1,6 @@
 import { shortMsgName } from '../../core/activity/msg_type'
 import type { ActivityItem, Fields, Handler, HandlerCtx, SeedRecord } from '../../core/types'
+import { seedParticipationMetrics } from '../_stats/participation_seed'
 import type { ModuleUnit } from '../_unit'
 import { text } from '../_values'
 import { roleName } from '../ac/roles'
@@ -112,4 +113,5 @@ export function seedParticipationDeposits(appState: unknown): SeedRecord[] {
 export const ledgerUnit: ModuleUnit = {
   handlers: { 'td/mint_trust_units': mintTrustUnits, 'td/repay_slash': repaySlash },
   seed: seedParticipationDeposits,
+  seedEffects: seedParticipationMetrics,
 }

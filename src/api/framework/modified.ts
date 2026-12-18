@@ -11,7 +11,7 @@ export function modifiedOf(fields: Fields): string {
   return encodeTimeNs(BigInt(at), 'sub')
 }
 
-const INT64_MAX = 2n ** 63n - 1n
+export const INT64_MAX = 2n ** 63n - 1n
 
 // `modified_after`: strictly after the time, for a query over a version table
 export function whereModifiedAfter(query: Knex.QueryBuilder, column: string, after: bigint): Knex.QueryBuilder {

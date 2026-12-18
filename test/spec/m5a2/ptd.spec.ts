@@ -196,9 +196,8 @@ describe.each(WITH_PTD())('TD-QRY-4 with the ledger $name', (ds) => {
   })
 
   describe('errors', () => {
-    // TD-QRY-4 lists `for_corporation_id` only (L2998-3010): the trust parameters are unknown there
+    // TD-QRY-4 lists `for_corporation_id` only (L2998-3010), served from M5b: the trust parameters are unknown there
     it.each([
-      ['for_corporation_id=1', notAvailable('for_corporation_id')],
       ['trust_data=summary', unknownParameter('trust_data')],
       ['trust_sections=services', unknownParameter('trust_sections')],
       ['trust_service_types=LinkedDomains', unknownParameter('trust_service_types')],
@@ -386,7 +385,6 @@ describe.each(WITH_PTD())('TD-QRY-5 with the ledger $name', (ds) => {
       'trust_data=summary',
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-      'for_corporation_id=1',
     ])('400 naming the parameter for %s', async (p) => {
       const res = await getAt(fx, `${L}?${p}`)
       expectProblem(res, 400)

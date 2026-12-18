@@ -1,4 +1,5 @@
 import type { ActivityItem, Handler, HandlerCtx } from '../../core/types'
+import { addSlashEvent } from '../_stats/walk'
 import type { ModuleUnit } from '../_unit'
 import { applyBarEvent } from '../td/bar_ops'
 import { addDecimal, subDecimal } from '../td/decimal'
@@ -30,9 +31,8 @@ const setParticipationExclusion: Handler = async (ctx) => {
   })
 }
 
-// Ecosystem slash: the deposit's units and cost basis move to its debt and the count rises, the corporation's deposit
-// loses the units and the cost, and the participation is excluded on request. The revoke events that follow in the batch
-// are the accreditation unit's.
+// Ecosystem slash: the deposit's units and cost move to its debt and the count rises, the corporation's deposit loses
+// them, and the participation is excluded on request.
 const slashParticipationTrustDeposit: Handler = async (ctx) => {
   const ref = refOf(ctx)
   const { corporation_id, tu_amount: tu, slashed_fiat: fiat, exclude } = ctx.event.attrs
@@ -46,6 +46,7 @@ const slashParticipationTrustDeposit: Handler = async (ctx) => {
     slash_count: Number(slot.fields.slash_count ?? 0) + 1,
     excluded: slot.fields.excluded === true || exclude === 'true',
   })
+  await addSlashEvent(ctx, ref)
   const td = await requireTrustDeposit(ctx, Number(corporation_id))
   await applyTrustDepositChange(ctx, td, {
     tu: subDecimal(td.fields.tu, tu),

@@ -5,6 +5,7 @@ import { requiredId } from '../_attrs'
 import { storedNs } from '../_values'
 import { syncRootAccreditations } from '../cs/roots'
 import { applyEntryEvent } from '../td/entries'
+import { addChildOf } from './derived/u2_counters'
 import { expiredMarker, isDue } from './end'
 import { ACCREDITATION } from './entities'
 import { roleName } from './roles'
@@ -95,6 +96,7 @@ export const expireAccreditation: Handler = async (ctx) => {
   else if (ended && current.fields.swept_height === null && (await wasSkipped(ctx, id))) changes = {}
   else changes = { ...markerOf(ctx, current), swept_height: ctx.block.height }
   const { item } = await writeEntity(ctx, ACCREDITATION, id, String(id), changes)
+  if (!ended) addChildOf(ctx, current.fields, -1)
   if (!byMessage && 'end_reason' in changes) asChangeFromLive(item)
   await applyEntryEvent(ctx)
   await syncRootAccreditations(ctx)

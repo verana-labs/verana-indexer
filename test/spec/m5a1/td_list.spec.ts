@@ -230,7 +230,6 @@ describe.each(WITH_PTD())('TD-QRY-5 $name', (ds) => {
       'trust_data=summary',
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-      'for_corporation_id=1',
     ])('400 naming the parameter for %s', async (p) => {
       const res = await getAt(fx, `${L}?${p}`)
       expectProblem(res, 400)

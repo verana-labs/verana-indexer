@@ -3,12 +3,19 @@ import { canonicalJson, eventCoin, fieldOf } from '../../core/encode'
 import type { ActivityItem, Fields, HandlerCtx, Json, Version } from '../../core/types'
 import { messageOf, required, requiredId, requiredTime } from '../_attrs'
 import { timeOf, unsetTime, wholeSecondsNs } from '../_values'
+import { insertEntryClosure } from './closure'
+import { addChildOf } from './derived/u2_counters'
 import { endMarker, isDue } from './end'
 import { ACCREDITATION } from './entities'
 import { armAccreditationExpiry } from './expiry'
 import { roleName } from './roles'
 
 const key = (id: number): string => String(id)
+
+const validatorOf = (fields: Fields): number | null =>
+  fields.validator_accreditation_id === null || fields.validator_accreditation_id === undefined
+    ? null
+    : Number(fields.validator_accreditation_id)
 
 // Event time of the node, in whole seconds
 export const nowOf = (ctx: HandlerCtx): bigint => wholeSecondsNs(requiredTime(ctx.event, 'now'))
@@ -89,9 +96,11 @@ export function withoutSweep(marker: Fields): Fields {
 export async function createAccreditation(ctx: HandlerCtx, fields: Fields): Promise<void> {
   const id = Number(fields.id)
   await ctx.store.newEntry(ctx.trx, ACCREDITATION, key(id))
+  await insertEntryClosure(ctx.trx, id, validatorOf(fields))
   const marker = endInThePast(ctx, fields)
   const all = marker ? { ...fields, ...withoutSweep(marker) } : fields
   await writeEntity(ctx, ACCREDITATION, id, key(id), all)
+  if (!marker) addChildOf(ctx, fields, 1)
   armAccreditationExpiry(ctx, all)
 }
 
@@ -112,6 +121,7 @@ export async function changeAccreditation(
   if (marker) Object.assign(changes, withoutSweep(marker))
   Object.assign(changes, extra)
   const { item } = await writeEntity(ctx, ACCREDITATION, current.entryId, key(current.entryId), changes)
+  if (marker) addChildOf(ctx, current.fields, -1)
   armAccreditationExpiry(ctx, { ...next, ...(marker ?? {}) })
   return item
 }
@@ -125,4 +135,5 @@ export async function endAccreditationByMessage(
 ): Promise<void> {
   const marker = withoutSweep(endMarker(reason, { height: ctx.block.height, deletedAtNs, txHash: ctx.batch.txHash }))
   await writeEntity(ctx, ACCREDITATION, current.entryId, key(current.entryId), marker)
+  addChildOf(ctx, current.fields, -1)
 }

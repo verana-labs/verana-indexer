@@ -1,12 +1,13 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // Shared set-up and checks of the M3a specs.
 import { Buffer } from 'node:buffer'
-import { withoutM5a1 } from '../../helper/m5a1_fields'
+import { withoutExchange, withoutM5a1 } from '../../helper/m5a1_fields'
 import { expectRegistryShape, type FieldRegistry, loadFieldRegistry } from '../../helper/registry_shape'
 import { FakeNode } from '../m1b/_fake_node'
 import { at, expectOk, get, type Res } from '../m1b/_http'
+import { loadSchemas, worldsOfFiles } from '../m5b/_fixture'
 import { type Api, dbName as m1bDbName, startApi, syncRecording } from './_harness'
-import { type Item, World } from './_model'
+import { ecosystemJson, type Item, schemaJson, World } from './_model'
 import { SEG1, SEG2, seg1, seg2 } from './_recording'
 
 export { FakeNode }
@@ -44,7 +45,9 @@ export async function openFull(tag: string): Promise<Fx> {
   await syncRecording(db, SEG2)
   const node = await new FakeNode().start()
   const api = await startApi(db, { proxy: node })
-  return { db, api, node, w: worldFull() }
+  const w = worldFull()
+  await loadDerived(api, w)
+  return { db, api, node, w }
 }
 
 // The second segment alone: its genesis seeds every entity (ecosystems, schemas, rates)
@@ -53,7 +56,9 @@ export async function openGenesis(tag: string): Promise<Fx> {
   await syncRecording(db, SEG2)
   const node = await new FakeNode().start()
   const api = await startApi(db, { proxy: node })
-  return { db, api, node, w: worldGenesis() }
+  const w = worldGenesis()
+  await loadDerived(api, w)
+  return { db, api, node, w }
 }
 
 export async function close(fx: Fx | undefined): Promise<void> {
@@ -306,11 +311,28 @@ export function withoutGf(e: any): any {
     versions: _v,
     participant_corporations: _p,
     barred_corporations: _b,
-    issued: _i,
-    verified: _vf,
     ...kept
   } = e
-  return kept
+  return withoutExchange('Ecosystem', kept)
+}
+
+const derivedOf = (w: World) => {
+  const files = w.chains.map((c) => c.path)
+  return worldsOfFiles(`m3aspec:${files.join('|')}`, files).d
+}
+
+// The schemas the derived model joins by, read from the API of the recordings it is built from
+export const loadDerived = (api: Api, w: World): Promise<void> => loadSchemas({ api, d: derivedOf(w) })
+
+// An Ecosystem and a CredentialSchema as the model serves them: the M3a fields and the counters, flags and active root of
+// accreditations from the model of the same recordings. The exchange counters are not part of it.
+export const ecosystemWant = (w: World, id: string, h: number): any => ({
+  ...ecosystemJson(w, id, h),
+  ...derivedOf(w).ecoCounters(id, h),
+})
+export const schemaWant = (w: World, id: string, h: number): any => {
+  const d = derivedOf(w)
+  return { ...schemaJson(w, id, h), ...d.schemaCounters(id, h), active_root_accreditation_id: d.activeRoot(id, h) }
 }
 
 // The fields every request refuses, with the parameter's name: the later-milestone parameters of ruling A11
@@ -365,9 +387,9 @@ export const wantOf = (w: World, keys: [string, string][], upTo = Number.MAX_SAF
 // A CredentialSchema as served against the model. `modified` of a schema whose export carries root accreditations may be
 // newer than the M3a items give (the interim restart item, ROOTED)
 export function csEqual(got: any, want: any): void {
-  const { modified: gm, root_accreditation_ids: _roots, issued: _i, verified: _vf, ...g } = got
+  const { modified: gm, root_accreditation_ids: _roots, ...rest } = got
   const { modified: wm, ...w } = want
-  expect(g).toEqual(w)
+  expect(withoutExchange('CredentialSchema', rest)).toEqual(w)
   if (ROOTED.includes(got.id))
     expect(BigInt(Date.parse(`${gm.slice(0, 19)}Z`)) >= BigInt(Date.parse(`${wm.slice(0, 19)}Z`))).toBe(true)
   else expect(gm).toBe(wm)

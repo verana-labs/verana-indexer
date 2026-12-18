@@ -1,6 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // What this version completes of earlier entities: VS roles and has_accreditations, VS-QRY-2 schema_id and ecosystem_id,
 // CS root_accreditation_ids, ES participant_corporations and participant_corporation_id (spec L1453, L1581-1583, L1980, L2024, L2381, L2434)
+
+import { loadSchemas, worldsOfFiles } from '../m5b/_fixture'
 import { joinsAt } from './_expected'
 import {
   alive,
@@ -29,6 +31,7 @@ describe.each(DATASETS)('completions $name', (ds) => {
 
   beforeAll(async () => {
     fx = await open(ds, 'comp')
+    await loadSchemas({ api: fx.api, d: worldsOfFiles(ds.name, ds.files).d })
     await alive(fx, '/v5/verifiable-service/list')
   }, 600_000)
   afterAll(() => close(fx))
@@ -197,15 +200,28 @@ describe.each(DATASETS)('completions $name', (ds) => {
     })
 
     it.each([
-      'active_root_accreditation_id',
       'accreditations',
       'accreditations_issuer',
       'participations',
       'tu',
       'ecosystem_slash_events',
-    ])('%s is not served in this version', async (f) => {
-      const s = (await pages(fx, '/v5/credential-schema/list', 'schemas'))[0]
-      if (s) expect(Object.hasOwn(s, f)).toBe(false)
+    ])('%s of every schema is the value of the model', async (f) => {
+      const { d } = worldsOfFiles(ds.name, ds.files)
+      const schemas = await pages(fx, '/v5/credential-schema/list', 'schemas')
+      expect(schemas.map((x) => x.id).sort()).toEqual([...d.schemas.keys()].sort())
+      for (const s of schemas)
+        expect({ id: s.id, [f]: s[f] }).toEqual({ id: s.id, [f]: d.schemaCounters(s.id, w.lastHeight)[f] })
+    })
+
+    it('active_root_accreditation_id of every schema is the value of the model', async () => {
+      const { d } = worldsOfFiles(ds.name, ds.files)
+      const schemas = await pages(fx, '/v5/credential-schema/list', 'schemas')
+      expect(schemas.map((x) => x.id).sort()).toEqual([...d.schemas.keys()].sort())
+      for (const s of schemas)
+        expect({ id: s.id, root: s.active_root_accreditation_id }).toEqual({
+          id: s.id,
+          root: d.activeRoot(s.id, w.lastHeight),
+        })
     })
   })
 

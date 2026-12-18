@@ -1,9 +1,10 @@
 import type { BlockCtx, Fields } from '../../core/types'
 import { storedNs } from '../_values'
+import { addChildOf } from './derived/u2_counters'
 import { ACCREDITATION } from './entities'
 import type { ACCREDITATION_END_REASONS } from './roles'
 
-type StoreCtx = Pick<BlockCtx, 'trx' | 'store'>
+type StoreCtx = Pick<BlockCtx, 'trx' | 'store' | 'metrics'>
 
 export type AccreditationEndReason = (typeof ACCREDITATION_END_REASONS)[number]
 
@@ -63,5 +64,6 @@ export async function endAccreditation(
   if (!isDue(version.fields, block.timeNs)) return 'not_due'
   const until = storedNs(version.fields.effective_until) as bigint
   await ctx.store.write(ctx.trx, ACCREDITATION, id, block.height, expiredMarker(until, block.height))
+  addChildOf(ctx, version.fields, -1)
   return 'ended'
 }

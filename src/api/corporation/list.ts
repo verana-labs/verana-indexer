@@ -1,6 +1,8 @@
 import type { Knex } from 'knex'
+import { barredSql } from '../../modules/td/barred'
 import { councilGroupAt } from '../council/lookup'
-import { applyIdPage, atHeight, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
+import { sortedPage } from '../derived/sorted_page'
+import { atHeight, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
 import { networkAt } from '../governance-framework/network'
 import { membersOfGroups } from '../group/view'
 import { tdAt } from '../trust-deposit/td_rows'
@@ -31,9 +33,24 @@ async function whereVid(ctx: RouteCtx, q: Knex.QueryBuilder): Promise<void> {
   q.where((b) => b.whereIn('v.entry_id', current).orWhereIn('v.entry_id', former))
 }
 
+// The `tu` of the trust deposit of the corporation at the response block; a corporation with no deposit ranks as 0
+function depositTu(ctx: RouteCtx): { text: string; bindings: unknown[] } {
+  const height = String(ctx.height)
+  return ctx.view.current
+    ? {
+        text: 'COALESCE((SELECT t.tu FROM trust_deposit_v t WHERE t.entry_id = v.entry_id AND t.valid_to IS NULL), 0)',
+        bindings: [],
+      }
+    : {
+        text: `COALESCE((SELECT t.tu FROM trust_deposit_v t WHERE t.entry_id = v.entry_id
+          AND t.valid_from <= ?::int8 AND (t.valid_to IS NULL OR t.valid_to > ?::int8)), 0)`,
+        bindings: [height, height],
+      }
+}
+
 // Corporations at the response block, filters joined by AND
 export async function listCorporations(ctx: RouteCtx): Promise<Body> {
-  if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
+  if (ctx.page.kind !== 'sort') throw new Error('the route paginates by sort')
   const p = ctx.params
   const q = atHeight(ctx.db('corporation_v as v'), ctx.view, {
     alias: 'v',
@@ -65,11 +82,11 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
     if (p[name] === undefined) continue
     const held = tdAt(ctx)
       .whereRaw('t.entry_id = v.entry_id')
-      .whereRaw(name === 'barred' ? '(t.unrepaid_slash > 0 OR t.excluded)' : 't.excluded')
+      .whereRaw(name === 'barred' ? barredSql('t') : 't.excluded')
     if (p[name] === true) q.whereExists(held)
     else q.whereNotExists(held)
   }
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
-  const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')
-  return { corporations: await renderCorporations(ctx, rows) }
+  const page = await sortedPage(ctx, q, ctx.page, depositTu(ctx))
+  return { corporations: await renderCorporations(ctx, page.rows), ...page.cursor }
 }

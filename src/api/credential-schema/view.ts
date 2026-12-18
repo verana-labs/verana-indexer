@@ -1,7 +1,11 @@
+import { encodeInt64 } from '../../core/encode'
+import { blockTimeNs } from '../../core/store/block_time'
 import { columnOf, persistedFields } from '../../core/store/entity_table'
 import { VersionStore } from '../../core/store/store'
 import { fromDb } from '../../core/store/values'
 import { type Db, type Fields, toRowNumber, type Version } from '../../core/types'
+import { activeRootsAt } from '../../modules/ac/derived'
+import { readScopeCounters } from '../../modules/ac/derived/u2_counters'
 import { CREDENTIAL_SCHEMA } from '../../modules/cs/entities'
 import { jsonSchemasOf } from '../../modules/cs/json_store'
 import { countersAt } from '../exchange/counters'
@@ -24,7 +28,7 @@ export function versionOfRow(row: Record<string, unknown>): Version {
 const SERVED = CREDENTIAL_SCHEMA.fields.filter((f) => f.kind !== 'item' && f.name !== 'json_schema')
 
 // CredentialSchema objects, in the order of `versions`, as of the response block
-export async function renderSchemas(db: Db, versions: Version[], height: number): Promise<Body[]> {
+export async function renderSchemas(db: Db, versions: Version[], height: number, head: boolean): Promise<Body[]> {
   const json = await jsonSchemasOf(
     db,
     versions.map((v) => v.entryId),
@@ -36,6 +40,28 @@ export async function renderSchemas(db: Db, versions: Version[], height: number)
     versions.map((v) => v.entryId),
     height
   )
+  const timeNs = await blockTimeNs(db, height)
+  const active =
+    timeNs === null
+      ? new Map<number, number | null>()
+      : await activeRootsAt(
+          db,
+          new Map(
+            versions.map((v) => [
+              v.entryId,
+              ((v.fields.root_accreditation_ids as unknown[] | undefined) ?? []).map(Number),
+            ])
+          ),
+          { height, timeNs }
+        )
+  const derived = await readScopeCounters(
+    db,
+    'CREDENTIAL_SCHEMA',
+    versions.map((v) => v.entryId),
+    { accreditations: true, participations: true, tu: true },
+    height,
+    head
+  )
   return versions.map((v) => {
     const out: Body = {}
     for (const f of SERVED) out[f.name] = f.encode(v.fields[f.name])
@@ -43,6 +69,9 @@ export async function renderSchemas(db: Db, versions: Version[], height: number)
     out.modified = modifiedOf(v.fields)
     out.issued = counted.get(String(v.entryId))?.issued ?? 0
     out.verified = counted.get(String(v.entryId))?.verified ?? 0
+    const root = active.get(v.entryId) ?? null
+    out.active_root_accreditation_id = root === null ? null : encodeInt64(root)
+    Object.assign(out, derived.get(v.entryId))
     return out
   })
 }

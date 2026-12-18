@@ -238,8 +238,8 @@ describe('ES-QRY-2 list', () => {
     expect((await fx.get(`${LIST}?sort=id`)).status).toBe(200)
   })
 
-  test('A11 a parameter or a sort of a later module answers 400', async () => {
-    for (const q of ['q=a', 'trusted=true', 'min_tu=1', 'max_tu=3', 'sort=tu']) {
+  test('A11 a parameter of the resolver part answers 400', async () => {
+    for (const q of ['q=a', 'trusted=true', 'trust_data=summary']) {
       const reply = await fx.get(`${LIST}?${q}`)
       expect(reply.status).toBe(400)
       expect(reply.text).toContain('is not available in this version')

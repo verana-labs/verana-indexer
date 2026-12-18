@@ -157,8 +157,8 @@ describe('CS-QRY-2 list', () => {
     expect((await list('modified_after=2000-01-01T00:00:00Z&limit=1')).json.schemas).toHaveLength(1)
   })
 
-  test('parameters of later milestones are 400 "not available in this version"', async () => {
-    for (const q of ['min_accreditations=1', 'max_participations_holder=1', 'min_tu=1', 'max_tu=1']) {
+  test('parameters of the resolver part are 400 "not available in this version"', async () => {
+    for (const q of ['q=a', 'trusted=true', 'trust_data=summary']) {
       const r = await list(q)
       expect(r.status).toBe(400)
       expect(r.json.detail).toMatch(/not available in this version/)

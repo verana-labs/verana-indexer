@@ -15,12 +15,12 @@ const url = (e: string, c: string, at?: string) =>
   `${P}?ecosystem_id=${e}&corporation_id=${c}${at === undefined ? '' : `&at=${enc(at)}`}`
 
 // only the m3b recording increases an ecosystem while an acceptance of the former version is still open
-const GRACE_EMPTY = ['m0', 'm0g', 'm3a']
+const GRACE_EMPTY = ['m0', 'm0g', 'm2', 'm3a']
 
 describe.each(DATASETS)('GF-QRY-6 $name', (ds) => {
   const w = worldOf(ds)
   const eachGf = (rows: readonly (readonly any[])[]) =>
-    eachOf(rows, emptyIn(ds, ['m0g', 'm3a'], 'the recording holds no gf event of this kind'))
+    eachOf(rows, emptyIn(ds, ['m0g', 'm2', 'm3a'], 'the recording holds no gf event of this kind'))
   const chains = ds.files.map((f) => loadChain(f))
   const last = w.stateAt(w.lastHeight)
   const ecoIds = Object.keys(last.ecos)

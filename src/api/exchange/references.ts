@@ -1,6 +1,6 @@
 import { encodeInt64 } from '../../core/encode'
 import { toNs } from '../../core/types'
-import { barredSql } from '../../modules/td/barred'
+import { accreditationFlagsAt } from '../../modules/ac/derived'
 import { type VidHistoryRow, vidRowsOfVid, viewOfRow } from '../../modules/vs/vid_history'
 import { atHeight, type Body, badRequest, notFound, type RouteCtx, responseTimeNs, upToHeight } from '../framework'
 import { renderAnchorings } from './anchoring'
@@ -34,34 +34,10 @@ const accOf = (r: Row): Acc => ({
   effectiveUntil: r.effective_until === null ? null : toNs(r.effective_until as string),
 })
 
-// Unrepaid slash or exclusion, of the participation or of the corporation that owns the entry
-async function barred(ctx: RouteCtx, a: Acc): Promise<boolean> {
-  const participation = await atHeight(ctx.db('participation_trust_deposit_v as p'), ctx.view, {
-    alias: 'p',
-    current: true,
-  })
-    .where({ 'p.vs_id': String(a.vsId), 'p.schema_id': String(a.schemaId), 'p.role': a.role })
-    .whereRaw(barredSql('p'))
-    .first('p.entry_id')
-  if (participation) return true
-  const owner = await atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
-    .where('s.entry_id', String(a.vsId))
-    .first('s.corporation_id')
-  if (!owner) return false
-  const deposit = await atHeight(ctx.db('trust_deposit_v as t'), ctx.view, { alias: 't', current: true })
-    .where('t.entry_id', String(owner.corporation_id))
-    .whereRaw(barredSql('t'))
-    .first('t.entry_id')
-  return deposit !== undefined
-}
-
-// accreditation_state of an entry at the response block, first matching row
-async function stateOf(ctx: RouteCtx, a: Acc, timeNs: bigint): Promise<string> {
-  if (a.deleted) return a.endReason ?? 'EXPIRED'
-  if (a.effectiveFrom === null) return 'PENDING'
-  if (a.effectiveUntil !== null && a.effectiveUntil <= timeNs) return 'EXPIRED'
-  if (await barred(ctx, a)) return 'BARRED'
-  return a.effectiveFrom > timeNs ? 'FUTURE' : 'ACTIVE'
+// accreditation_state of entries at the response block
+async function statesOf(ctx: RouteCtx, accs: Acc[], timeNs: bigint): Promise<Map<number, string>> {
+  const flags = await accreditationFlagsAt(ctx.db, [...new Set(accs.map((a) => a.id))], { height: ctx.height, timeNs })
+  return new Map([...flags].map(([id, f]) => [id, f.accreditation_state]))
 }
 
 const entryAt = (ctx: RouteCtx, vsId: bigint | number | string) =>
@@ -91,9 +67,8 @@ interface Lookup {
   anchoring: string
 }
 
-// An identifier given to the method: the entry it names, 404 when none matches. Among several entries the one with an
-// anchoring of the digest under the schema wins, else under NO_DIGEST the former match replaced first, else the
-// current match.
+// The entry an identifier names, 404 when none matches. The entry with an anchoring of the digest under the schema wins,
+// else under NO_DIGEST the former match replaced first, else the current match.
 async function entryOfVid(ctx: RouteCtx, vid: string, timeNs: bigint, input: Lookup): Promise<number> {
   const found = await matches(ctx, vid, timeNs)
   if (found.length === 0) throw notFound('no entry has that identifier')
@@ -185,13 +160,8 @@ export async function getReferences(ctx: RouteCtx): Promise<Body> {
     const effective = (await accreditationsOf(ctx, issuer, input.schemaId, 'ISSUER')).filter(
       (a) => a.effectiveFrom !== null && a.effectiveFrom <= timeNs
     )
-    let pick: Acc | null = null
-    for (const a of effective) {
-      if ((await stateOf(ctx, a, timeNs)) === 'ACTIVE') {
-        pick = a
-        break
-      }
-    }
+    const states = await statesOf(ctx, effective, timeNs)
+    let pick: Acc | null = effective.find((a) => states.get(a.id) === 'ACTIVE') ?? null
     pick ??= effective[0] ?? null
     if (pick) {
       accreditation = pick
@@ -202,12 +172,12 @@ export async function getReferences(ctx: RouteCtx): Promise<Body> {
   let verifierAccreditation: Acc | null = null
   let verifierSource: string | null = null
   if (verifier !== null) {
-    for (const a of await accreditationsOf(ctx, verifier, input.schemaId, 'VERIFIER')) {
-      if ((await stateOf(ctx, a, timeNs)) === 'ACTIVE') {
-        verifierAccreditation = a
-        verifierSource = 'ACTIVE_ENTRY'
-        break
-      }
+    const candidates = await accreditationsOf(ctx, verifier, input.schemaId, 'VERIFIER')
+    const states = await statesOf(ctx, candidates, timeNs)
+    const active = candidates.find((a) => states.get(a.id) === 'ACTIVE')
+    if (active) {
+      verifierAccreditation = active
+      verifierSource = 'ACTIVE_ENTRY'
     }
     if (verifierAccreditation === null && OPEN_VERIFIER.includes(String(schema.verifier_onboarding_mode)))
       verifierSource = 'SERVICE_ENTRY'
@@ -227,7 +197,9 @@ export async function getReferences(ctx: RouteCtx): Promise<Body> {
       issuer_accreditation_id: accreditation ? id(accreditation.id) : null,
       issuer_vs_id: accreditation ? null : id(issuer),
       issuer_reference_source: source,
-      issuer_accreditation_state: accreditation ? await stateOf(ctx, accreditation, timeNs) : null,
+      issuer_accreditation_state: accreditation
+        ? ((await statesOf(ctx, [accreditation], timeNs)).get(accreditation.id) ?? null)
+        : null,
       anchoring: anchored ? (await renderAnchorings(ctx, [anchored]))[0] : null,
       verifier: ref(verifier),
       verifier_accreditation_id: verifierAccreditation ? id(verifierAccreditation.id) : null,

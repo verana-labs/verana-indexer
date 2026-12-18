@@ -1,8 +1,11 @@
 import { dispatchKey } from '../../core/apply/event_key'
 import { canonicalJson } from '../../core/encode'
 import type { ActivityItem, Batch, BlockCtx, ChainEvent, Fields, HandlerCtx, Json, MsgHookCtx } from '../../core/types'
+import { addParticipationTu } from '../_stats/walk'
+import { addParticipationCount } from '../ac/derived/u2_counters'
 import { roleName } from '../ac/roles'
 import { ended } from '../de/values'
+import { scaledOf } from './decimal'
 import {
   emptyDepositFields,
   PARTICIPATION_TRUST_DEPOSIT,
@@ -179,6 +182,9 @@ export async function applyDepositChange(
     ...(slot.created ? after : patch),
     ...(marker ?? {}),
   })
+  await addParticipationTu(ctx, ref, scaledOf(after.tu) - scaledOf(slot.fields.tu))
+  if (slot.created) await addParticipationCount(ctx, ref, 1)
+  if (marker) await addParticipationCount(ctx, ref, -1)
   return {
     entryId: slot.entryId,
     key: slot.key,

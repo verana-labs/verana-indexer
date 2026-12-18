@@ -32,16 +32,30 @@ export const HEIGHT_HEADER = 'x-cosmos-block-height'
 type Outcome =
   | { kind: 'ok'; body: string }
   | { kind: 'notFound'; message: string }
+  | { kind: 'invalid'; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'skipped' }
 
 const GRPC_NOT_FOUND = 5
+const GRPC_INVALID_ARGUMENT = 3
 const LOWEST_HEIGHT = /lowest height is (\d+)/
 // a state query below the retained range (sdk code 38)
 const PRUNED = /version does not exist/i
 // the node answered and just has no such block or entry (feegrant answers a missing grant with HTTP 500 code 13); no health signal
 const NODE_ANSWERED =
-  /lowest height is|height in the future|invalid height|version does not exist|collections: not found/i
+  /lowest height is|height in the future|invalid height|version does not exist|less than or equal to the current blockchain height|collections: not found/i
+
+// the node cannot serve the height itself, as opposed to refusing the request
+const HEIGHT_UNAVAILABLE =
+  /lowest height is|height in the future|invalid height|version does not exist|less than or equal to the current blockchain height/i
+
+// What the node said to a request: the body, a refusal of the request (NotFound, InvalidArgument) with its message, or
+// no usable answer (down, slow, pruned, skipped)
+export type NodeAnswer<T> =
+  | { kind: 'ok'; body: T }
+  | { kind: 'notFound'; message: string }
+  | { kind: 'invalid'; message: string }
+  | { kind: 'unavailable' }
 
 export function parseLowestHeight(message: string): number | null {
   const m = LOWEST_HEIGHT.exec(message)
@@ -62,6 +76,14 @@ function grpcCode(body: string): number | null {
   try {
     const j = JSON.parse(body) as { code?: unknown }
     return typeof j?.code === 'number' ? j.code : null
+  } catch {
+    return null
+  }
+}
+
+const parsed = <T>(body: string): { value: T } | null => {
+  try {
+    return { value: JSON.parse(body) as T }
   } catch {
     return null
   }
@@ -114,7 +136,7 @@ export class ProxyClient {
 
   async get<T>(route: string, height: number, opts: { deadline?: Deadline } = {}): Promise<T | null> {
     const out = await this.request(route, height, opts.deadline)
-    return out.kind === 'ok' ? (JSON.parse(out.body) as T) : null
+    return out.kind === 'ok' ? (parsed<T>(out.body)?.value ?? null) : null
   }
 
   async getOrNotFound<T>(
@@ -123,9 +145,19 @@ export class ProxyClient {
     opts: { deadline?: Deadline } = {}
   ): Promise<T | NotFound | null> {
     const out = await this.request(route, height, opts.deadline)
-    if (out.kind === 'ok') return JSON.parse(out.body) as T
+    if (out.kind === 'ok') return parsed<T>(out.body)?.value ?? null
     if (out.kind === 'notFound') return { notFound: true, message: out.message }
     return null
+  }
+
+  async answer<T>(route: string, height: number, opts: { deadline?: Deadline } = {}): Promise<NodeAnswer<T>> {
+    const out = await this.request(route, height, opts.deadline)
+    if (out.kind === 'ok') {
+      const body = parsed<T>(out.body)
+      return body ? { kind: 'ok', body: body.value } : { kind: 'unavailable' }
+    }
+    if (out.kind === 'notFound' || out.kind === 'invalid') return { kind: out.kind, message: out.message }
+    return { kind: 'unavailable' }
   }
 
   // first height the node answers for: `initialHeight`, the node's lowest height, or null when unknown;
@@ -284,6 +316,10 @@ export class ProxyClient {
     if (status === 404 || grpcCode(body) === GRPC_NOT_FOUND) {
       breaker.success()
       return { kind: 'notFound', message }
+    }
+    if ((status === 400 || grpcCode(body) === GRPC_INVALID_ARGUMENT) && !HEIGHT_UNAVAILABLE.test(message)) {
+      breaker.success()
+      return { kind: 'invalid', message }
     }
     if (NODE_ANSWERED.test(message)) breaker.success()
     else breaker.failure()

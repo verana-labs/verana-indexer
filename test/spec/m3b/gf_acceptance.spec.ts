@@ -31,7 +31,7 @@ function changePoints(w: World, e: string, c: string): number[] {
 describe.each(DATASETS)('GF-QRY-3 $name', (ds) => {
   const w = worldOf(ds)
   const eachGf = (rows: readonly (readonly any[])[]) =>
-    eachOf(rows, emptyIn(ds, ['m0g', 'm3a'], 'the recording holds no gf event of this kind'))
+    eachOf(rows, emptyIn(ds, ['m0g', 'm2', 'm3a'], 'the recording holds no gf event of this kind'))
   const chains = ds.files.map((f) => loadChain(f))
   const last = w.stateAt(w.lastHeight)
   const pairs = Object.values(last.acc).map((a) => [a.ecosystem_id, a.corporation_id] as const)

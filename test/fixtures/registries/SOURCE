@@ -7,3 +7,5 @@ M4 registry fixes: no owner changed (regeneration reproduced fields.tsv); events
 M5a1 registry fixes: EcosystemParticipant fields owner M5a2 (ES-QRY-4 is M5a2); events.tsv marks sdk transfer, coin_spent and coin_received as skip (M5a1 owner)
 M5a2 registry fixes: TrqpAuthorizationVerana corporation_barred owner M8c (TRQP is held); regeneration reproduces fields.tsv and events.tsv
 M6 registry fixes: EpochPayout payout_status is derived (the ds payout row and the td row join at read time); events.tsv marks sdk burn as skip (M6 owner)
+M5b registry notes (A18): EcosystemPending id and vs_id are derived; notes on Corporation pending_validations and the Accreditation tu, ecosystem_slash_events and barred rows; regeneration reproduces fields.tsv
+M5b integration: the 95 rows owned by M5b are marked served; the kit file keeps them pending until it is regenerated

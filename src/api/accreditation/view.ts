@@ -1,9 +1,16 @@
-import { persistedFields } from '../../core/store/entity_table'
-import { type Db, type Json, type Version } from '../../core/types'
+import { columnOf, persistedFields } from '../../core/store/entity_table'
+import { fromDb } from '../../core/store/values'
+import { type Db, type Json, toRowNumber, type Version } from '../../core/types'
+import { StateReads } from '../../modules/ac/derived'
+import { readEntryCounters } from '../../modules/ac/derived/u2_counters'
 import { ACCREDITATION } from '../../modules/ac/entities'
+import { CREDENTIAL_SCHEMA } from '../../modules/cs/entities'
+import { participationKey } from '../../modules/td/participation'
+import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { countersAt } from '../exchange/counters'
 import { type Body, modifiedOf } from '../framework'
-import { joinsOf, participationAt, store } from './participation'
+import { participationsAt, store } from './participation'
+import { stateFieldsOf } from './state'
 
 export { store }
 
@@ -12,31 +19,116 @@ const STORED = persistedFields(ACCREDITATION).filter((f) => f.name !== 'adjusted
 
 const adjustedField = ACCREDITATION.fields.find((f) => f.name === 'adjusted')
 
-// The Accreditation of the response block: stored fields, the joins read at that block, and the participation
-export async function renderAccreditation(db: Db, version: Version, height: number): Promise<Body> {
-  const f = version.fields
-  const out: Body = {}
-  for (const field of STORED) out[field.name] = field.encode(f[field.name])
-  const own = await joinsOf(db, Number(f.vs_id), Number(f.schema_id), height)
-  const validatorId = f.validator_accreditation_id === null ? null : Number(f.validator_accreditation_id)
-  const validator = validatorId === null ? null : await store.get(db, ACCREDITATION, validatorId, height)
-  const validatorOwner = validator
-    ? await joinsOf(db, Number(validator.fields.vs_id), Number(f.schema_id), height)
-    : null
-  out.vid = own.vid
-  out.corporation_id = own.corporationId
-  out.ecosystem_id = own.ecosystemId
-  out.validator_vs_id = validator ? String(validator.fields.vs_id) : null
-  out.validator_corporation_id = validatorOwner ? validatorOwner.corporationId : null
-  out.modified = modifiedOf(f)
-  const counted = (await countersAt(db, 'ACCREDITATION', [version.entryId], height)).get(String(version.entryId))
-  out.issued = counted?.issued ?? 0
-  out.verified = counted?.verified ?? 0
-  out.adjusted = (adjustedField?.encode(f.adjusted) ?? null) as Json
-  out.participation = await participationAt(
+// The version a row of `accreditation_v` holds
+export function versionOfRow(row: Record<string, unknown>): Version {
+  const fields: Version['fields'] = {}
+  for (const f of persistedFields(ACCREDITATION)) fields[f.name] = fromDb(f.sql, row[columnOf(f)])
+  return {
+    entryId: toRowNumber(row.entry_id as string),
+    key: String(row.entry_id),
+    validFrom: toRowNumber(row.valid_from as string),
+    validTo: row.valid_to === null ? null : toRowNumber(row.valid_to as string),
+    fields,
+  }
+}
+
+interface Join {
+  vid: string | null
+  corporationId: string | null
+  ecosystemId: string | null
+}
+
+// The Accreditations of the response block: stored fields, the joins read at that block, the participation, the
+// counters and the state, for a page at once. `head` is the response block being the last processed one.
+export async function renderAccreditations(
+  db: Db,
+  versions: Version[],
+  height: number,
+  head: boolean,
+  timeNs: bigint,
+  state: StateReads = new StateReads(db, { height, timeNs, head })
+): Promise<Body[]> {
+  if (versions.length === 0) return []
+  const validatorIds = [
+    ...new Set(
+      versions.flatMap((v) =>
+        v.fields.validator_accreditation_id === null ? [] : [Number(v.fields.validator_accreditation_id)]
+      )
+    ),
+  ]
+  const validators = await store.getMany(db, ACCREDITATION, validatorIds, height)
+  const vsIds = [
+    ...new Set([
+      ...versions.map((v) => Number(v.fields.vs_id)),
+      ...[...validators.values()].map((v) => Number(v.fields.vs_id)),
+    ]),
+  ]
+  const schemaIds = [...new Set(versions.map((v) => Number(v.fields.schema_id)))]
+  const services = await store.getMany(db, VERIFIABLE_SERVICE, vsIds, height)
+  const schemas = await store.getMany(db, CREDENTIAL_SCHEMA, schemaIds, height)
+  const joinOf = (vsId: number, schemaId: number): Join => {
+    const vs = services.get(vsId)
+    const schema = schemas.get(schemaId)
+    return {
+      vid: vs ? String(vs.fields.vid) : null,
+      corporationId: vs ? String(vs.fields.corporation_id) : null,
+      ecosystemId: schema ? String(schema.fields.ecosystem_id) : null,
+    }
+  }
+  const refs = versions.map((v) => ({
+    vsId: Number(v.fields.vs_id),
+    schemaId: Number(v.fields.schema_id),
+    role: String(v.fields.role),
+  }))
+  const joins = new Map(refs.map((r) => [`${r.vsId}/${r.schemaId}`, joinOf(r.vsId, r.schemaId)]))
+  const participations = await participationsAt(db, refs, height, joins)
+  const counted = await countersAt(
     db,
-    { vsId: Number(f.vs_id), schemaId: Number(f.schema_id), role: String(f.role) },
+    'ACCREDITATION',
+    versions.map((v) => v.entryId),
     height
   )
-  return out
+  const counters = await readEntryCounters(
+    db,
+    versions.map((v, i) => ({ id: v.entryId, ...refs[i] })),
+    height,
+    head
+  )
+  const stateFields = await stateFieldsOf(
+    state,
+    versions.map((v) => v.entryId)
+  )
+  return versions.map((version, i) => {
+    const f = version.fields
+    const out: Body = {}
+    for (const field of STORED) out[field.name] = field.encode(f[field.name])
+    const own = joins.get(`${refs[i].vsId}/${refs[i].schemaId}`) as Join
+    const validator =
+      f.validator_accreditation_id === null ? undefined : validators.get(Number(f.validator_accreditation_id))
+    const validatorOwner = validator ? joinOf(Number(validator.fields.vs_id), refs[i].schemaId) : null
+    out.vid = own.vid
+    out.corporation_id = own.corporationId
+    out.ecosystem_id = own.ecosystemId
+    out.validator_vs_id = validator ? String(validator.fields.vs_id) : null
+    out.validator_corporation_id = validatorOwner ? validatorOwner.corporationId : null
+    out.modified = modifiedOf(f)
+    out.issued = counted.get(String(version.entryId))?.issued ?? 0
+    out.verified = counted.get(String(version.entryId))?.verified ?? 0
+    Object.assign(out, stateFields.get(version.entryId), counters.get(version.entryId))
+    out.adjusted = (adjustedField?.encode(f.adjusted) ?? null) as Json
+    out.participation = participations.get(participationKey(refs[i])) ?? null
+    return out
+  })
+}
+
+// One Accreditation of the response block
+export async function renderAccreditation(
+  db: Db,
+  version: Version,
+  height: number,
+  head: boolean,
+  timeNs: bigint,
+  state?: StateReads
+): Promise<Body> {
+  return (await renderAccreditations(db, [version], height, head, timeNs, state))[0]
 }

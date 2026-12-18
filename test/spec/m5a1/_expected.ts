@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // The expected response objects at a height, built from the model and the joins the responses read.
+import { M5B_SERVED } from '../../helper/m5a1_fields'
 import { type Fx, vsAt } from './_fixture'
 import type { AcRow, Ledger, PtdRow, World } from './_model'
 import { decOut } from './_recording'
@@ -99,8 +100,22 @@ export function expectLike(actual: any, want: Ex, where = '', skip: string[] = [
     got[k] = actual[k]
   }
   expect({ where, ...got }).toEqual({ where, ...exp })
-  // fields M6 serves on the objects of this model
-  const served = ['issued', 'verified']
+  // fields later milestones serve on the objects of this model
+  const served = [
+    'issued',
+    'verified',
+    'accreditation_state',
+    'renewal_pending',
+    'active',
+    'recognized',
+    'excluded_above',
+    'barred',
+    'creation_path',
+    'corporation_available_actions',
+    'validator_available_actions',
+    'controller_available_actions',
+    ...(M5B_SERVED.Accreditation ?? []),
+  ]
   expect(
     Object.keys(actual)
       .filter((k) => !served.includes(k) || k in want)

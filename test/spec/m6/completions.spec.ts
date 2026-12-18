@@ -99,8 +99,7 @@ describe.each(DATASETS)('issued and verified $name', (ds) => {
       }
     })
 
-    // The accreditation, participation, tu and slash counters of the Ecosystem object are M5b
-    it.failing('ES get has every registry field of the M6 object', async () => {
+    it('ES get has every registry field of the M6 object', async () => {
       const h = fx.m.lastHeight
       const rows = await pages(fx, '/v5/ecosystem/list', 'ecosystems', '', at(h))
       for (const { id } of rows.slice(0, 20))
@@ -182,8 +181,6 @@ describe.each(DATASETS)('issued and verified $name', (ds) => {
       pages(fx, c.path, c.field, q, at(fx.m.lastHeight))
 
     for (const c of cases) {
-      // The accreditation list is M5b: the AC cases fail until it lands
-      const it = c.name === 'AC' ? globalThis.it.failing : globalThis.it
       describe(c.name, () => {
         it.each([
           ['min_issued', (v: number, t: number) => v >= t],

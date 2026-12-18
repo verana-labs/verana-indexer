@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
+import { TD_PARAMS_ENTITY } from '../../../../src/modules/td/params'
 import { type GfWorld, iso, openGfWorld, sec } from '../../../helper/gf_world'
 import { buildScenario } from './scenario'
 import { shape } from './shape'
@@ -9,6 +10,18 @@ let w: GfWorld
 beforeAll(async () => {
   w = await openGfWorld()
   await buildScenario(w)
+  // the peg of the tu, which an ecosystem reads for its `fiat_value`
+  await w.put(TD_PARAMS_ENTITY, await w.entry(TD_PARAMS_ENTITY, 'td'), 1, {
+    trust_deposit_rate: '0.05',
+    main_fiat_currency: 'USD',
+    tu_peg_value_genesis: '1.000000000000000000',
+    tu_decay_rate: '0.001',
+    epoch_length: '60s',
+    vua_reward_rate: '0.05',
+    vna_total_supply: '1000',
+    network_gas_price: '0.00000025',
+    max_gas_per_msg_type: [],
+  })
 }, 180000)
 afterAll(async () => w?.close())
 

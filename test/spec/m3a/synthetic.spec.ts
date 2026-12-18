@@ -14,18 +14,21 @@ import {
   csEqual,
   dbName,
   ecoKeys,
+  ecosystemWant,
   enc,
   expectFeed,
   FakeNode,
+  loadDerived,
   NO_RESTART,
   rawBytes,
+  schemaWant,
   shape,
   wantOf,
   withoutGf,
 } from './_fixture'
 import { type Api, startApi, syncRecording } from './_harness'
 import { digestSri, ECS_DIGESTS, type EcsKind, ecsText, jcsOfText, jsonSchemaId } from './_jcs'
-import { authJson, ecosystemJson, rateJson, schemaJson, World } from './_model'
+import { authJson, rateJson, World } from './_model'
 import { loadChain, SEG2 } from './_recording'
 
 jest.setTimeout(480_000)
@@ -100,6 +103,7 @@ beforeAll(async () => {
   await syncRecording(db, file)
   node = await new FakeNode().start()
   api = await startApi(db, { proxy: node })
+  await loadDerived(api, w)
 }, 600_000)
 afterAll(async () => {
   await api?.close()
@@ -151,7 +155,7 @@ describe('canonical json_schema from genesis (S10, S14, A8-A10, A28)', () => {
 
   it('every schema equals the model of the edited recording, at the genesis and at the last block', async () => {
     for (const h of [GENESIS_LAST, LAST]) {
-      for (const id of w.schemaIds()) csEqual((await schema(id, h)) as any, schemaJson(w, id, h))
+      for (const id of w.schemaIds()) csEqual((await schema(id, h)) as any, schemaWant(w, id, h))
     }
   })
 })
@@ -212,7 +216,7 @@ describe('an ecosystem archived in the genesis (E28, S8)', () => {
     const e = expectOk(await g('/v5/ecosystem/get/3')).ecosystem
     expect(e.archived).toBe(true)
     expect(e.archived_at).toBeNull()
-    expect(withoutGf(e)).toEqual(ecosystemJson(w, '3', LAST))
+    expect(withoutGf(e)).toEqual(ecosystemWant(w, '3', LAST))
   })
 
   it('the list filter archived=true keeps it, archived=false does not', async () => {

@@ -38,8 +38,9 @@ export default [
   defineRoute({
     path: '/v5/corporation/list',
     response: 'ListCorporationsResponse',
-    pagination: 'id',
-    later: ['q', 'trusted', ...TRUST, 'cursor'],
+    pagination: 'sort',
+    page: { sortColumns: [{ name: 'tu', type: 'numeric', column: 'x.sort_value' }] },
+    later: ['q', 'trusted', ...TRUST],
     params: [
       param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
       language,

@@ -26,7 +26,9 @@ describe('corporation routes', () => {
 
   test('A11 a parameter of a later milestone is named as not available', () => {
     expect(() => parseRequest(list, query('trusted=true'), null)).toThrow(/trusted is not available/)
-    expect(() => parseRequest(list, query('sort=tu'), null)).toThrow(/sort/)
+    expect(parseRequest(list, query('sort=tu'), null).page).toMatchObject({ kind: 'sort' })
+    expect(() => parseRequest(list, query('sort=vs_id'), null)).toThrow(/sort/)
+    expect(() => parseRequest(list, query('min_accreditations=1'), null)).toThrow(/unknown parameter/)
   })
 
   test('the governance framework parameters are parsed', () => {

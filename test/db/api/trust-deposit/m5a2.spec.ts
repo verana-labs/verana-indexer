@@ -769,6 +769,45 @@ describe('completions', () => {
     }
   })
 
+  test('AV19 for_corporation_id adds the deposit actions to the deposit and to each listed one, nothing without it', async () => {
+    const key = 'vs_id=103&schema_id=19&role=ISSUER'
+    const plain = (await ok(`/v5/trust-deposit/participation?${key}`)).participation_trust_deposit
+    expect([Object.hasOwn(plain, 'available_actions'), Object.hasOwn(plain, 'unavailable_actions')]).toEqual([
+      false,
+      false,
+    ])
+    const exclusion = 'MSG_TYPE_SET_PARTICIPATION_EXCLUSION'
+    const slash = 'MSG_TYPE_SLASH_PARTICIPATION_TRUST_DEPOSIT'
+    for (const x of new Set([owner, controller])) {
+      const one = (await ok(`/v5/trust-deposit/participation?${key}&for_corporation_id=${x}`))
+        .participation_trust_deposit
+      const listed = (
+        await ok(`/v5/trust-deposit/participations?limit=1024&include_deleted=true&for_corporation_id=${x}`)
+      ).participation_trust_deposits
+      expect(listed.length).toBeGreaterThan(0)
+      for (const d of [one, ...listed]) {
+        expect(Array.isArray(d.available_actions)).toBe(true)
+        for (const u of d.unavailable_actions) expect(Object.keys(u).sort()).toEqual(['msg_type', 'reasons'])
+        for (const a of [...d.available_actions, ...d.unavailable_actions.map((u: Any) => u.msg_type)])
+          expect(a).toMatch(/^MSG_TYPE_[A-Z_]+$/)
+      }
+      const here = listed.find(
+        (d: Any) => `vs_id=${d.vs_id}&schema_id=${d.schema_id}&role=${d.role}` === key && !d.deleted
+      )
+      expect(here.available_actions).toEqual(one.available_actions)
+      if (x === controller) {
+        const all = [...one.available_actions, ...one.unavailable_actions.map((u: Any) => u.msg_type)]
+        expect(all).toEqual(expect.arrayContaining([slash, exclusion]))
+      }
+    }
+    const nobody = (await ok(`/v5/trust-deposit/participation?${key}&for_corporation_id=987654321`))
+      .participation_trust_deposit
+    expect([nobody.available_actions, nobody.unavailable_actions]).toEqual([[], []])
+    for (const bad of ['abc', '-1', '1.5'])
+      for (const route of [`participation?${key}&`, 'participations?'])
+        expect(await status(`/v5/trust-deposit/${route}for_corporation_id=${bad}`)).toBe(400)
+  })
+
   test('Q3 the accreditation participation summary carries the ledger fields', async () => {
     const accreditation = await fx.t.db('accreditation_v').whereNull('valid_to').where('deleted', false).first()
     const body = await ok(`/v5/accreditation/get/${accreditation.entry_id}`)

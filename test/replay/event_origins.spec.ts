@@ -138,7 +138,7 @@ describe('R22 the origin of every event is one the Event table allows', () => {
         ? 2500
         : name === 'm3b' || name === 'm4' || name === 'm5a1' || name === 'm6'
           ? 4000
-          : name === 'm5a2'
+          : name === 'm5a2' || name === 'm5b'
             ? 7000
             : 9000
     )

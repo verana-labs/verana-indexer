@@ -11,7 +11,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   ptdKey,
@@ -178,10 +177,9 @@ describe.each(WITH_PTD())('TD-QRY-4 $name', (ds) => {
       expectProblem(await get(fx.api, `${G}?${q(k)}`, at(0)), 400)
     })
 
-    it('400 "not available" for for_corporation_id, the one action parameter TD-QRY-4 lists (L3004)', async () => {
-      const res = await one(k, undefined, 'for_corporation_id=1')
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable('for_corporation_id'))
+    it('for_corporation_id, the one action parameter TD-QRY-4 lists (L3004), is served; a malformed one is 400', async () => {
+      expectOk(await one(k, undefined, 'for_corporation_id=1'))
+      expectProblem(await one(k, undefined, 'for_corporation_id=-1'), 400)
     })
 
     it.each([

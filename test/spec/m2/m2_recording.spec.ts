@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { checkItem } from '../m1b/_expect'
 import { at, expectOk, get } from '../m1b/_http'
 import { corpJson, groupJson, proposalJson, seatJson, voteJson, vsJson } from './_expected'
-import { close, type Fx, open, withoutEcosystems, withoutGf, withoutSponsorship } from './_fixture'
+import { close, corpCounters, type Fx, open, withoutEcosystems, withoutGf, withoutSponsorship } from './_fixture'
 import { expectItems, whole } from './_history'
 import { corpItems, groupItems, proposalItems, useSource, vsItems } from './_items'
 import { Model } from './_model'
@@ -124,7 +124,7 @@ describeIf('M2 recording of unit U6', () => {
     for (const c of co.corporations) {
       const { modified: _a, ...want } = corpJson(fx.m, c.id, h)
       const { modified: _c, ...got } = withoutSponsorship(withoutGf(withoutEcosystems(c)))
-      expect(got).toEqual(want)
+      expect(got).toEqual({ ...want, ...corpCounters(fx.m, c.id, h) })
       const g = expectOk(await get(api, `/v5/group/get/${c.id}`, h1)).group
       const wantG = groupJson(fx.m, c.id, h)
       const byAddr = (x: any) => ({

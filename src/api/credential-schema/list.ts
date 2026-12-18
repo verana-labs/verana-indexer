@@ -1,5 +1,6 @@
 import { CS_ENUMS } from '../../modules/cs/enums'
 import { ECS_KINDS } from '../../modules/cs/json_schema'
+import { counterBoundParams, whereCounterBounds } from '../derived/counter_bounds'
 import { whereCounters } from '../exchange/counters'
 import {
   applyIdPage,
@@ -17,26 +18,8 @@ import {
 import { schemasOfCorporation } from '../participants/live'
 import { renderSchemas, versionOfRow } from './view'
 
-// The standard list filters on counters: not available yet
-const COUNTERS = [
-  'accreditations',
-  'accreditations_ecosystem',
-  'accreditations_issuer_grantor',
-  'accreditations_issuer',
-  'accreditations_verifier_grantor',
-  'accreditations_verifier',
-  'accreditations_holder',
-  'participations',
-  'participations_ecosystem',
-  'participations_issuer_grantor',
-  'participations_issuer',
-  'participations_verifier_grantor',
-  'participations_verifier',
-  'participations_holder',
-  'tu',
-  'ecosystem_slash_events',
-]
-const LATER = [...COUNTERS.flatMap((c) => [`min_${c}`, `max_${c}`])]
+// Parameters the resolver part will serve
+const LATER = ['q', 'trusted', 'trust_data', 'trust_sections', 'trust_service_types']
 
 const SRI = /^sha384-[A-Za-z0-9+/]{64}$/
 
@@ -62,6 +45,7 @@ export default defineRoute({
     param('json_schema_digest_sri', digestParser),
     param('ecs_kind', enumParser(ECS_KINDS)),
     param('modified_after', parseTimestamp),
+    ...counterBoundParams({ participations: true }),
     ...['issued', 'verified'].flatMap((n) => [
       param(`min_${n}`, parseUint64OrZero),
       param(`max_${n}`, parseUint64OrZero),
@@ -84,8 +68,9 @@ export default defineRoute({
     if (p.json_schema_digest_sri !== undefined) q.where('v.json_schema_digest_sri', p.json_schema_digest_sri)
     if (p.ecs_kind !== undefined) q.where('v.ecs_kind', p.ecs_kind)
     whereCounters(q, 'CREDENTIAL_SCHEMA', 'v.entry_id', ctx.height, p)
+    whereCounterBounds(q, { kind: 'CREDENTIAL_SCHEMA', idColumn: 'v.entry_id' }, ctx.height, ctx.view.current, p)
     if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)
     const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
-    return { schemas: await renderSchemas(ctx.db, rows.map(versionOfRow), ctx.height) }
+    return { schemas: await renderSchemas(ctx.db, rows.map(versionOfRow), ctx.height, ctx.view.current) }
   },
 })

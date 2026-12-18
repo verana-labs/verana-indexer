@@ -1,4 +1,5 @@
 import { type Body, notFound, type RouteCtx } from '../framework'
+import { addParticipationActions } from './actions'
 import { keyOf } from './key'
 import { pegOf } from './ledger'
 import { depositsAt, entriesOfKey, renderDeposits } from './view'
@@ -16,5 +17,6 @@ export async function getParticipationDeposit(ctx: RouteCtx): Promise<Body> {
     .first('v.*')
   if (!row) throw notFound(`no participation deposit ${key}`)
   const [deposit] = await renderDeposits(ctx, [row])
+  await addParticipationActions(ctx, [deposit], ctx.params.for_corporation_id)
   return { participation_trust_deposit: deposit, tu_peg_value: await pegOf(ctx) }
 }

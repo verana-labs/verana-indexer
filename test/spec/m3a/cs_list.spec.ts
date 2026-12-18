@@ -2,8 +2,7 @@
 // IDX-CS-QRY-2 List Credential Schemas (L2416-2444)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import { close, csEqual, enc, type Fx, getAt, LAST, notAvailable, openFull, pages, shape } from './_fixture'
-import { schemaJson } from './_model'
+import { close, csEqual, enc, type Fx, getAt, LAST, notAvailable, openFull, pages, schemaWant, shape } from './_fixture'
 import { parseNs } from './_recording'
 
 jest.setTimeout(240_000)
@@ -22,7 +21,7 @@ const model = (h: number): any[] =>
   fx.w
     .schemaIds()
     .filter((id) => fx.w.schemaAt(id, h))
-    .map((id) => schemaJson(fx.w, id, h))
+    .map((id) => schemaWant(fx.w, id, h))
 const desc = (rows: any[]): any[] => [...rows].sort((a, b) => Number(b.id) - Number(a.id))
 const ids = (rows: any[]): string[] => rows.map((r) => r.id)
 const bad = async (q: string) => {
@@ -211,15 +210,13 @@ describe('CS-QRY-2 filters (Q18)', () => {
   })
 })
 
-describe('CS-QRY-2 parameters of later milestones answer 400 (Q19, A11)', () => {
+describe('CS-QRY-2 the held trust parameters answer 400 (Q19, A11)', () => {
   it.each([
-    'min_accreditations=1',
-    'max_accreditations_issuer=1',
-    'min_participations=1',
-    'max_participations_holder=1',
-    'min_tu=1',
-    'max_tu=1',
-    'min_ecosystem_slash_events=1',
+    'q=abc',
+    'trusted=true',
+    'trust_data=summary',
+    'trust_sections=identity',
+    'trust_service_types=x',
   ])('%s', async (q) => {
     expectOk(await list())
     const res = await list(q)

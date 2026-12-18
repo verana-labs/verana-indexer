@@ -2,9 +2,19 @@
 // IDX-CS-QRY-1 Get Credential Schema (L2355-2414)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import { close, csEqual, type Fx, getAt, LAST, openFull, openGenesis, shape, versionHeights } from './_fixture'
+import {
+  close,
+  csEqual,
+  type Fx,
+  getAt,
+  LAST,
+  openFull,
+  openGenesis,
+  schemaWant,
+  shape,
+  versionHeights,
+} from './_fixture'
 import { digestSri, ecsKindOf, jcsOfText, jsonSchemaId } from './_jcs'
-import { schemaJson } from './_model'
 
 jest.setTimeout(240_000)
 
@@ -39,8 +49,8 @@ describe('CS-QRY-1 response shape (L2358-2393, Q17)', () => {
     'participations_holder',
     'tu',
     'ecosystem_slash_events',
-  ])('M2 A15: %s is stored or computed later and not served in this version', async (field) => {
-    expect(Object.hasOwn(expectOk(await byId(1)).schema, field)).toBe(false)
+  ])('%s is the value of the model', async (field) => {
+    expect(expectOk(await byId(1)).schema[field]).toEqual(schemaWant(fx.w, '1', LAST)[field])
   })
 
   it('encodes ids as strings, validity periods and anchoring counters as numbers, durations as "<n>s" (S1, Q36)', async () => {
@@ -65,7 +75,7 @@ describe('CS-QRY-1 every schema of the recording at the heights where it changes
           continue
         }
         expect(expectOk(res).block_height).toBe(String(h))
-        csEqual(res.json.schema, schemaJson(fx.w, id, h))
+        csEqual(res.json.schema, schemaWant(fx.w, id, h))
       }
     }
   })
@@ -101,7 +111,7 @@ describe('CS-QRY-1 the sources of the fields (S3, S20-S22)', () => {
   it('S3: a schema created through a group proposal has the same fields (height 227, schema 4, ecosystem 6)', async () => {
     const s = expectOk(await byId(4, 227)).schema
     expect(s).toMatchObject({ id: '4', ecosystem_id: '6', archived: false })
-    csEqual(s, schemaJson(fx.w, '4', 227))
+    csEqual(s, schemaWant(fx.w, '4', 227))
   })
 
   it('S20: every enum is served by name, pricing_asset_type as COIN or FIAT, for all values of the recording', async () => {

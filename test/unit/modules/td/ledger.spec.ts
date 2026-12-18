@@ -138,11 +138,9 @@ describe('TD-QRY-4 to TD-QRY-6 parameters', () => {
     }
   })
 
-  test('the action, ledger and trust parameters of later versions answer 400 with the standard text', () => {
-    expect(failure(get, 'vs_id=1&schema_id=2&role=ISSUER&for_corporation_id=3')).toEqual({
-      status: 400,
-      detail: 'parameter for_corporation_id is not available in this version',
-    })
+  test('for_corporation_id is served, the trust parameters of later versions answer 400 with the standard text', () => {
+    expect(failure(get, 'vs_id=1&schema_id=2&role=ISSUER&for_corporation_id=3')).toBeNull()
+    expect(failure(get, 'vs_id=1&schema_id=2&role=ISSUER&for_corporation_id=-1')?.status).toBe(400)
     // TD-QRY-4 lists no trust parameter and TD-QRY-6 no parameter beyond the key
     for (const name of ['trust_data', 'trust_sections', 'trust_service_types']) {
       expect(failure(get, `vs_id=1&schema_id=2&role=ISSUER&${name}=3`)?.detail).toBe(`unknown parameter "${name}"`)
@@ -150,7 +148,7 @@ describe('TD-QRY-4 to TD-QRY-6 parameters', () => {
     for (const name of ['for_corporation_id', 'trust_data', 'trust_sections', 'trust_service_types']) {
       expect(failure(history, `vs_id=1&schema_id=2&role=ISSUER&${name}=3`)?.detail).toBe(`unknown parameter "${name}"`)
     }
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types', 'for_corporation_id']) {
+    for (const name of ['trust_data', 'trust_sections', 'trust_service_types']) {
       expect(failure(list, `${name}=x`)).toEqual({
         status: 400,
         detail: `parameter ${name} is not available in this version`,

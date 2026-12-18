@@ -1,5 +1,6 @@
 import type { Knex } from 'knex'
 import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { pendingValidationCounts, readScopeCounters } from '../../modules/ac/derived/u2_counters'
 import { inGrace, ngfPending } from '../../modules/gf/check_acceptance'
 import { councilGroupAt } from '../council/lookup'
 import { atHeight, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
@@ -141,6 +142,15 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
   const active = await activeSponsorships(ctx, rows, nowNs)
   const tdRows = (await tdAt(ctx).whereIn('t.entry_id', ids).select('t.*')) as Row[]
   const tdBodies = await renderSummaries(ctx, tdRows)
+  const counted = await readScopeCounters(
+    ctx.db,
+    'CORPORATION',
+    ids.map(Number),
+    { accreditations: true, participations: true },
+    ctx.height,
+    ctx.view.current
+  )
+  const validations = await pendingValidationCounts(ctx.db, ids.map(Number), ctx.height, ctx.view.current)
   const summaries = new Map(tdRows.map((t, i) => [String(t.entry_id), tdBodies[i]]))
 
   return rows.map((r) => {
@@ -182,6 +192,8 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
             },
       open_proposals: open.get(policy) ?? 0,
       trust_deposit: summaries.get(String(r.entry_id)) ?? null,
+      ...counted.get(Number(r.entry_id)),
+      pending_validations: validations.get(Number(r.entry_id)) ?? 0,
       ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),
     }
   })

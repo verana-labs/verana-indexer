@@ -4,10 +4,17 @@ import { loadRoutes } from '../../../../src/api/framework/registry'
 import { loadRegistry } from '../../../../src/core/registry'
 import { withoutM6 } from '../../../helper/m5a1_fields'
 import { M0_DIR } from '../../../helper/recordings'
-import { expectRegistryShape } from '../../../helper/registry_shape'
+import { expectRegistryShape, loadFieldRegistry } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
 
 const SHAPE = { milestone: 'M5a1', closed: true } as const
+
+// The fields the M5b units add are served by their own suites
+const M5B = new Set(
+  (loadFieldRegistry().get('Accreditation') ?? []).filter((r) => r.owner === 'M5b').map((r) => r.field)
+)
+const withoutM5b = (body: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(body).filter(([k]) => !M5B.has(k)))
 
 let fx: ApiFixture
 // biome-ignore lint/suspicious/noExplicitAny: tests read the body freely
@@ -35,7 +42,11 @@ describe('AC-QRY-1 get', () => {
     const r = await one(created.entity_key)
     expect(r.status).toBe(200)
     expect(Object.keys(r.json).sort()).toEqual(['accreditation', 'block_height'])
-    expectRegistryShape('Accreditation', withoutM6('Accreditation', r.json.accreditation), SHAPE)
+    expectRegistryShape(
+      'Accreditation',
+      withoutM5b(withoutM6('Accreditation', r.json.accreditation) as Record<string, unknown>),
+      SHAPE
+    )
     expect(r.json.accreditation.id).toBe(created.entity_key)
     expect(r.json.accreditation).not.toHaveProperty('trust')
     expect(r.json.accreditation.participation).toBeDefined()
@@ -46,11 +57,32 @@ describe('AC-QRY-1 get', () => {
     expect((await one(created.entity_key, height)).status).toBe(200)
     expect((await one(created.entity_key, height - 1)).status).toBe(404)
     expect((await one(100000)).status).toBe(404)
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types', 'for_corporation_id']) {
+    for (const name of ['trust_data', 'trust_sections', 'trust_service_types']) {
       const r = await fx.get(`/v5/accreditation/get/${created.entity_key}?${name}=1`)
       expect(r.status).toBe(400)
       expect(r.text).toContain(`parameter ${name} is not available in this version`)
     }
+  })
+
+  test('AV1 the creation path and the three arrays are always there, for_corporation_id adds the two lists', async () => {
+    const plain = (await one(created.entity_key)).json.accreditation
+    expect(['ROOT', 'SELF_CREATED', 'ONBOARDING']).toContain(plain.creation_path)
+    for (const name of ['corporation', 'validator', 'controller']) {
+      expect(Array.isArray(plain[`${name}_available_actions`])).toBe(true)
+      for (const action of plain[`${name}_available_actions`]) expect(action).toMatch(/^MSG_TYPE_[A-Z_]+$/)
+    }
+    expect(Object.hasOwn(plain, 'available_actions')).toBe(false)
+    expect(Object.hasOwn(plain, 'unavailable_actions')).toBe(false)
+    const own = (await one(created.entity_key, undefined)).json.accreditation.corporation_id
+    const asked = (await fx.get(`/v5/accreditation/get/${created.entity_key}?for_corporation_id=${own}`)).json
+      .accreditation
+    expect(Array.isArray(asked.available_actions)).toBe(true)
+    expect(Array.isArray(asked.unavailable_actions)).toBe(true)
+    for (const u of asked.unavailable_actions) expect(Object.keys(u).sort()).toEqual(['msg_type', 'reasons'])
+    const unknown = (await fx.get(`/v5/accreditation/get/${created.entity_key}?for_corporation_id=987654321`)).json
+    expect([unknown.accreditation.available_actions, unknown.accreditation.unavailable_actions]).toEqual([[], []])
+    for (const bad of ['abc', '-1', '1.5', '99999999999999999999999'])
+      expect((await fx.get(`/v5/accreditation/get/${created.entity_key}?for_corporation_id=${bad}`)).status).toBe(400)
   })
 
   test('a bad id, an unknown parameter and a height past the last block answer 400', async () => {

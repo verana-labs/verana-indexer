@@ -28,9 +28,19 @@ describe('ecosystem routes', () => {
 
   test('A11 a parameter of a later module is named as not available', () => {
     expect(() => parseRequest(list, query('q=a'), null)).toThrow(/q is not available/)
-    expect(() => parseRequest(list, query('min_tu=1'), null)).toThrow(/min_tu is not available/)
-    expect(() => parseRequest(list, query('max_ecosystem_slash_events=1'), null)).toThrow(/is not available/)
-    expect(() => parseRequest(list, query('sort=tu'), null)).toThrow(/is not available in this version/)
+    expect(() => parseRequest(list, query('trusted=true'), null)).toThrow(/trusted is not available/)
+  })
+
+  test('C20 the counter bounds and sort=tu are served', () => {
+    expect(
+      parseRequest(list, query('min_tu=1&max_ecosystem_slash_events=2&min_participations=0'), null).params
+    ).toMatchObject({
+      min_tu: { scaled: 10n ** 18n },
+      max_ecosystem_slash_events: 2n,
+      min_participations: 0n,
+    })
+    expect(parseRequest(list, query('sort=-tu'), null).page).toMatchObject({ kind: 'sort' })
+    expect(() => parseRequest(list, query('min_participations_issuer=1'), null)).toThrow(/unknown parameter/)
   })
 
   test('the governance framework parameters are parsed', () => {

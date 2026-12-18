@@ -4,6 +4,7 @@ import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
 import {
   close,
+  ecosystemWant,
   type Fx,
   getAt,
   INCREASED,
@@ -42,15 +43,7 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
     shape('Ecosystem', body.ecosystem)
   })
 
-  it.each([
-    'accreditations',
-    'participations',
-    'tu',
-    'ecosystem_slash_events',
-    'fiat_value',
-    'resolved_names',
-    'trust_data',
-  ])('A2 omits %s (a later milestone), it is not null', async (field) => {
+  it.each(['resolved_names', 'trust_data'])('A2 omits %s (a later milestone), it is not null', async (field) => {
     const body = expectOk(await byId(2))
     expect(Object.hasOwn(body.ecosystem, field)).toBe(false)
   })
@@ -100,7 +93,7 @@ describe('ES-QRY-1 the fields of the recording at the heights where an ecosystem
       }
       const body = expectOk(res)
       expect(body.block_height).toBe(String(h))
-      expect({ h, e: withoutGf(body.ecosystem) }).toEqual({ h, e: ecosystemJson(w, id, h) })
+      expect({ h, e: withoutGf(body.ecosystem) }).toEqual({ h, e: ecosystemWant(w, id, h) })
     }
   })
 })

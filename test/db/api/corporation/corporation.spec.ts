@@ -8,6 +8,7 @@ import { putMember } from '../../../../src/modules/group/members'
 import { VERIFIABLE_SERVICE } from '../../../../src/modules/vs/entities'
 import { closeVidRow, openVidRow } from '../../../../src/modules/vs/vid_history'
 import { loadM1Registry } from '../../../helper/m1_registry'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { expectRegistryShape, type ShapeOptions } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
 
@@ -130,7 +131,7 @@ describe('CO-QRY-1 get', () => {
     const reply = await body('/v5/corporation/get/4', at(120))
     expect(reply.status).toBe(200)
     expect(reply.json.block_height).toBe('120')
-    expectRegistryShape('Corporation', reply.json.corporation, M2)
+    expectRegistryShape('Corporation', withoutM6('Corporation', reply.json.corporation), M2)
     expect(reply.json.corporation).toMatchObject({
       id: '4',
       policy_address: policy['4'],
@@ -165,6 +166,12 @@ describe('CO-QRY-1 get', () => {
       'group',
       'open_proposals',
       'trust_deposit',
+      ...['accreditations', 'participations'].flatMap((f) =>
+        ['', '_ecosystem', '_issuer_grantor', '_issuer', '_verifier_grantor', '_verifier', '_holder'].map(
+          (r) => `${f}${r}`
+        )
+      ),
+      'pending_validations',
       'versions',
     ])
   })
@@ -252,7 +259,7 @@ describe('CO-QRY-2 list', () => {
     expectRegistryShape('ListCorporationsResponse', reply.json, M2)
     expect(ids(reply)).toEqual(['13', '12', '11', '10', '9'])
     expect(reply.json).not.toHaveProperty('next_cursor')
-    for (const c of reply.json.corporations) expectRegistryShape('Corporation', c, M2)
+    for (const c of reply.json.corporations) expectRegistryShape('Corporation', withoutM6('Corporation', c), M2)
   })
 
   test('P3 P6 min_id, max_id and sort', async () => {
@@ -343,7 +350,7 @@ describe('CO-QRY-2 list', () => {
     )
   })
 
-  test('A11 Q19 later parameters, cursor and sort=tu are 400', async () => {
+  test('A11 Q19 later parameters, a cursor without the sort and a counter bound are 400', async () => {
     for (const q of [
       'gf_data=SOME',
       'ngf_pending=maybe',
@@ -351,8 +358,9 @@ describe('CO-QRY-2 list', () => {
       'trusted=true',
       'trust_data=summary',
       'cursor=abc',
-      'sort=tu',
-      'sort=-tu',
+      'sort=name',
+      'min_tu=1',
+      'min_accreditations=1',
       'unknown=1',
     ]) {
       const reply = await body(`/v5/corporation/list?${q}`)

@@ -2,13 +2,16 @@ import { encodeInt64, encodeTimeNs } from '../../core/encode'
 import { columnOf, persistedFields } from '../../core/store/entity_table'
 import { fromDb } from '../../core/store/values'
 import type { Fields, Json } from '../../core/types'
+import { readScopeCounters } from '../../modules/ac/derived/u2_counters'
 import { ECOSYSTEM } from '../../modules/ec/entities'
 import { vsRowsOf } from '../../modules/ec/vs_history'
+import { fiatValue } from '../../modules/td/rounding'
 import { countersAt } from '../exchange/counters'
 import { atHeight, type Body, modifiedOf, type RouteCtx } from '../framework'
 import { type GfData, versionsByOwner } from '../governance-framework/view'
 import { partyCounts } from '../participants/parties'
 import { liveBarCountsOfEcosystems } from '../trust-deposit/bar_rows'
+import { pegOf } from '../trust-deposit/ledger'
 
 type Row = Record<string, unknown>
 
@@ -94,6 +97,15 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
   const parties = await partyCounts(ctx, ids)
   const bars = await liveBarCountsOfEcosystems(ctx, ids)
   const exchanged = await countersAt(ctx.db, 'ECOSYSTEM', ids, ctx.height)
+  const counted = await readScopeCounters(
+    ctx.db,
+    'ECOSYSTEM',
+    ids.map(Number),
+    { accreditations: true, participations: true, tu: true },
+    ctx.height,
+    ctx.view.current
+  )
+  const peg = await pegOf(ctx)
   const mode: GfData = ctx.params.gf_data ?? 'NONE'
   const frameworks = await versionsByOwner(
     ctx,
@@ -111,6 +123,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
     const entry = entries.get(String(r.vs_id))
     const [active, archived] = counts.get(String(r.entry_id)) ?? [0, 0]
     const byVersion = accepted.get(String(r.entry_id)) ?? new Map<number, number>()
+    const counters = counted.get(Number(r.entry_id)) as Record<string, number | string>
     return {
       id: encoded(fields, 'id'),
       vs_id: encoded(fields, 'vs_id'),
@@ -131,6 +144,8 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       ecosystem_vs_history: history.get(String(r.entry_id)) ?? [],
       issued: exchanged.get(String(r.entry_id))?.issued ?? 0,
       verified: exchanged.get(String(r.entry_id))?.verified ?? 0,
+      ...counters,
+      fiat_value: fiatValue(counters.tu, peg),
       active_schemas: active,
       archived_schemas: archived,
       ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),

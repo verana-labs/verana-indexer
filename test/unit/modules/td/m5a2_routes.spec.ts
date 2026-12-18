@@ -48,8 +48,14 @@ describe('TD-QRY-5 completions', () => {
   })
 
   test('Q4 the trust parameters stay held seams on the list', () => {
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types', 'for_corporation_id'])
+    for (const name of ['trust_data', 'trust_sections', 'trust_service_types'])
       expect(failure(list, `${name}=x`)).toEqual(notAvailable(name))
+  })
+
+  test('AV19 for_corporation_id is a uint64 on the list', () => {
+    expect(failure(list, 'for_corporation_id=3')).toBeNull()
+    for (const bad of ['x', '-1', '1.5', '', '18446744073709551616'])
+      expect([bad, failure(list, `for_corporation_id=${bad}`)?.status]).toEqual([bad, 400])
   })
 })
 

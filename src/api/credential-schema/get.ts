@@ -9,7 +9,7 @@ export default defineRoute({
     const id = Number(ctx.params.id)
     const version = await store.get(ctx.db, CREDENTIAL_SCHEMA, id, ctx.height)
     if (!version) throw notFound(`no credential schema ${id}`)
-    const [schema] = await renderSchemas(ctx.db, [version], ctx.height)
+    const [schema] = await renderSchemas(ctx.db, [version], ctx.height, ctx.view.current)
     return { schema }
   },
 })

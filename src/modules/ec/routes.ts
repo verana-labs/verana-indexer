@@ -1,3 +1,4 @@
+import { counterBoundParams } from '../../api/derived/counter_bounds'
 import { getEcosystem } from '../../api/ecosystem/get'
 import { ecosystemHistory, HISTORY_TYPES } from '../../api/ecosystem/history'
 import { listEcosystems } from '../../api/ecosystem/list'
@@ -20,20 +21,6 @@ const language = param('preferred_language', stringParser(64))
 
 const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
-// The bounded range filters on the counters of later modules
-const COUNTERS = [
-  'accreditations',
-  'accreditations_ecosystem',
-  'accreditations_issuer_grantor',
-  'accreditations_issuer',
-  'accreditations_verifier_grantor',
-  'accreditations_verifier',
-  'accreditations_holder',
-  'participations',
-  'tu',
-  'ecosystem_slash_events',
-].flatMap((name) => [`min_${name}`, `max_${name}`])
-
 export default [
   defineRoute({
     path: '/v5/ecosystem/get/{id}',
@@ -45,9 +32,9 @@ export default [
   defineRoute({
     path: '/v5/ecosystem/list',
     response: 'ListEcosystemsResponse',
-    pagination: 'id',
-    page: { laterSorts: ['tu'] },
-    later: ['q', 'trusted', ...TRUST, ...COUNTERS, 'cursor'],
+    pagination: 'sort',
+    page: { sortColumns: [{ name: 'tu', type: 'numeric', column: 'x.sort_value' }] },
+    later: ['q', 'trusted', ...TRUST],
     params: [
       param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
       language,
@@ -60,6 +47,7 @@ export default [
       param('modified_after', parseTimestamp),
       param('min_active_schemas', parseUint64OrZero),
       param('max_active_schemas', parseUint64OrZero),
+      ...counterBoundParams({ participations: true }),
       ...['issued', 'verified'].flatMap((n) => [
         param(`min_${n}`, parseUint64OrZero),
         param(`max_${n}`, parseUint64OrZero),
