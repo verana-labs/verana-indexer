@@ -1,13 +1,6 @@
 import { describe, expect, test } from '@jest/globals'
 import type { SeedCtx, TickSource } from '../../../src/core/types'
 import { MsgType } from '../../../src/gen/verana/de/v1/msg_type'
-import { PARTICIPATION_KEY_KIND } from '../../../src/modules/_stats/participation_key'
-import {
-  accreditationFlipSource,
-  accreditationMetric,
-  PARTICIPATION_METRICS,
-  participationMetricRefs,
-} from '../../../src/modules/_stats/walk'
 import { mergeModuleUnits } from '../../../src/modules/_unit'
 import ac from '../../../src/modules/ac'
 import {
@@ -21,9 +14,16 @@ import {
   IDENTITY_FIELDS,
   mergeDerivedParts,
   REASON_CODES,
+  roleMetric,
 } from '../../../src/modules/ac/derived'
 import { ACCREDITATION_END_REASONS } from '../../../src/modules/ac/roles'
 import { SHADOW_STATES } from '../../../src/modules/ac/shadow'
+import { PARTICIPATION_KEY_KIND } from '../../../src/modules/stats/participation_key'
+import {
+  accreditationFlipSource,
+  PARTICIPATION_METRICS,
+  participationMetricRefs,
+} from '../../../src/modules/stats/walk'
 import { STATE_CASES, type StateInputs, T } from '../../fixtures/m5b/state_cases'
 
 const SEC = BigInt(1_000_000_000)
@@ -81,7 +81,8 @@ describe('the counter contract of U2', () => {
   })
 
   test('the metric of a role is the field the walk writes', () => {
-    for (const role of COUNTER_ROLES) expect(counterFields('accreditations')).toContain(accreditationMetric(role))
+    for (const role of COUNTER_ROLES)
+      expect(counterFields('accreditations')).toContain(roleMetric('accreditations', role))
   })
 })
 
@@ -157,6 +158,6 @@ describe('the walk helper', () => {
     expect(source.sql.split(' UNION ALL ')).toHaveLength(12)
     expect(source.sql).toContain('accreditation_ancestors')
     expect(source.sql).toContain(`'accreditations_' || lower(s.role)`)
-    expect(accreditationMetric('VERIFIER_GRANTOR')).toBe('accreditations_verifier_grantor')
+    expect(roleMetric('accreditations', 'VERIFIER_GRANTOR')).toBe('accreditations_verifier_grantor')
   })
 })

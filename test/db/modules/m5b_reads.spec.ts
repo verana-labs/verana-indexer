@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { writeMetricRows } from '../../../src/core/metrics/metric_set'
 import { persistedFields } from '../../../src/core/store/entity_table'
 import type { EntityDef, Fields } from '../../../src/core/types'
-import { PARTICIPATION_KEY_KIND, participationKeyIds } from '../../../src/modules/_stats/participation_key'
 import { readEntryParticipationMetrics, readMetrics } from '../../../src/modules/ac/derived'
+import { PARTICIPATION_KEY_KIND, participationKeyIds } from '../../../src/modules/stats/participation_key'
 import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participation'
 import { TRUST_DEPOSIT } from '../../../src/modules/td/trust_deposit'
 import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
-import { writeMetricRows } from '../../helper/m5b_metric_rows'
 import { openTestDb, type TestDb } from '../core/harness'
 
 let t: TestDb

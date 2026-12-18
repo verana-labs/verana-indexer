@@ -4,6 +4,7 @@ import { parseTimeNs } from '../../core/decode/time'
 import { setPolicy } from '../../core/store/policy_map'
 import type { Handler, HandlerCtx } from '../../core/types'
 import { wholeSecondsNs } from '../_values'
+import { addCorporationCreated } from '../stats/m7_metrics'
 import { createVerifiableService } from '../vs/handlers'
 import { CORPORATION, GOVERNANCE_FRAMEWORK_DOCUMENT, GOVERNANCE_FRAMEWORK_VERSION } from './entities'
 
@@ -60,6 +61,7 @@ export const createCorporation: Handler = async (ctx) => {
 
   // its own entry and identifier row, as a registration writes them
   await createVerifiableService(ctx)
+  addCorporationCreated(ctx)
 
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_VERSION, Number(gfvId), gfvId, {
     id: gfvId,

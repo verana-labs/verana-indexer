@@ -1,4 +1,6 @@
+import { pgArray } from '../pg_array'
 import type { Db, MetricRef, MetricWriter, Trx } from '../types'
+import { blockEndSteps, type MetricTouch, takeSetWrites } from './block_end'
 
 const KEY_BATCH = 5000
 const ZERO = BigInt(0)
@@ -12,9 +14,22 @@ const keyOf = (ref: MetricRef): string => JSON.stringify([ref.kind, ref.id, ref.
 
 export class EntityMetricWriter implements MetricWriter {
   private pending = new Map<string, Pending>()
+  private touched = new Map<string, MetricTouch>()
+  private flags = new Set<string>()
 
   reset(): void {
     this.pending.clear()
+    this.touched.clear()
+    this.flags.clear()
+  }
+
+  touch(ref: Pick<MetricRef, 'kind' | 'id'>): void {
+    const touch = { kind: ref.kind, id: String(ref.id) }
+    this.touched.set(`${touch.kind}/${touch.id}`, touch)
+  }
+
+  flag(name: string): void {
+    this.flags.add(name)
   }
 
   add(ref: MetricRef, delta: bigint | number): void {
@@ -26,10 +41,34 @@ export class EntityMetricWriter implements MetricWriter {
     else this.pending.set(key, { ref: { ...ref }, delta: d })
   }
 
-  async flush(trx: Trx, height: number): Promise<void> {
+  // With the block time, the block-end steps run after the rows are written
+  async flush(trx: Trx, height: number, timeNs?: bigint): Promise<void> {
     // a net-zero delta changes nothing and writes no row
     const all = [...this.pending.values()].filter((p) => p.delta !== BigInt(0))
     this.pending = new Map()
+    await this.writeRows(trx, height, all)
+    const touches = new Map(this.touched)
+    const flags = this.flags
+    this.touched = new Map()
+    this.flags = new Set()
+    const set = takeSetWrites(trx, height)
+    if (timeNs === undefined) return
+    const steps = blockEndSteps()
+    if (steps.length === 0) return
+    for (const t of set.touches) touches.set(`${t.kind}/${t.id}`, t)
+    const end = {
+      trx,
+      height,
+      timeNs,
+      written: all.map((p) => p.ref),
+      touches: [...touches.values()],
+      wrote: all.length > 0 || set.wrote,
+      flags,
+    }
+    for (const step of steps) await step(end)
+  }
+
+  private async writeRows(trx: Trx, height: number, all: Pending[]): Promise<void> {
     for (let at = 0; at < all.length; at += KEY_BATCH) {
       const batch = all.slice(at, at + KEY_BATCH)
       await trx.raw(
@@ -51,10 +90,10 @@ export class EntityMetricWriter implements MetricWriter {
         [
           String(height),
           String(height),
-          toPgArray(batch.map((p) => p.ref.kind)),
-          toPgArray(batch.map((p) => String(p.ref.id))),
-          toPgArray(batch.map((p) => p.ref.metric)),
-          toPgArray(batch.map((p) => p.delta.toString())),
+          pgArray(batch.map((p) => p.ref.kind)),
+          pgArray(batch.map((p) => String(p.ref.id))),
+          pgArray(batch.map((p) => p.ref.metric)),
+          pgArray(batch.map((p) => p.delta.toString())),
         ]
       )
     }
@@ -68,9 +107,4 @@ export class EntityMetricWriter implements MetricWriter {
       .first(db.raw('value::text AS value'))
     return row ? BigInt(row.value as string) : ZERO
   }
-}
-
-// Array literal with every element quoted, so any text round-trips
-function toPgArray(values: string[]): string {
-  return `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
 }

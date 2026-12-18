@@ -517,7 +517,7 @@ export class Applier {
       if (await this.tick(run, ctx, afterNs)) touched = true
 
       await this.items.flush(run.trx)
-      await this.metrics.flush(run.trx, block.height)
+      await this.metrics.flush(run.trx, block.height, block.timeNs)
       run.rows.add(block, (run.segment as Segment).seq, this.step)
       run.lastHeight = block.height
       run.lastTimeNs = block.timeNs

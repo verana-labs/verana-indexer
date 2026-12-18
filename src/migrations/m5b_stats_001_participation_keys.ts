@@ -1,5 +1,5 @@
 import type { Knex } from 'knex'
-import { PARTICIPATION_KEY_TABLE } from '../modules/_stats/participation_key'
+import { PARTICIPATION_KEY_TABLE } from '../modules/stats/participation_key'
 
 export async function up(knex: Knex): Promise<void> {
   // A stable number for each participation key (vs_id, schema_id, role), the id of its metrics in the log: a deposit that

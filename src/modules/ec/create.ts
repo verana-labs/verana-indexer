@@ -5,6 +5,7 @@ import type { Handler } from '../../core/types'
 import { messageOf, required, requiredId, requiredTime } from '../_attrs'
 import { wholeSecondsNs } from '../_values'
 import { GOVERNANCE_FRAMEWORK_DOCUMENT, GOVERNANCE_FRAMEWORK_VERSION } from '../co/entities'
+import { addEcosystemCreated } from '../stats/m7_metrics'
 import { ECOSYSTEM } from './entities'
 import { openVsRow } from './vs_history'
 
@@ -34,6 +35,7 @@ export const createEcosystem: Handler = async (ctx) => {
     archived_at: null,
     deposit: deposit === undefined ? null : nativeCoin(deposit),
   })
+  addEcosystemCreated(ctx, id)
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_VERSION, Number(gfvId), gfvId, {
     id: gfvId,
     ecosystem_id: id,

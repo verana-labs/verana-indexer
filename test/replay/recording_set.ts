@@ -79,7 +79,10 @@ async function scan(file: string): Promise<SegmentInfo> {
 }
 
 export async function readRecordingSet(dir: string): Promise<RecordingSet> {
-  const exportName = readdirSync(dir).find((f) => /^export-\d+\.json$/.test(f))
+  // a run whose second segment starts from an edited export names that file
+  const names = readdirSync(dir)
+  const exportName =
+    names.find((f) => /^export-\d+-edited\.json$/.test(f)) ?? names.find((f) => /^export-\d+\.json$/.test(f))
   if (!exportName) throw new Error(`${dir}: no export-<height>.json`)
   const exportFile = path.join(dir, exportName)
   const metaFile = `${exportFile}.meta`

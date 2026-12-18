@@ -1,10 +1,9 @@
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import type { Knex } from 'knex'
-import { writeMetricDeltas } from '../../../src/core/metrics/metric_set'
+import { type MetricDelta, writeMetricDeltas, writeMetricRows } from '../../../src/core/metrics/metric_set'
 import { EntityMetricWriter } from '../../../src/core/metrics/metric_writer'
 import type { Trx } from '../../../src/core/types'
-import { type MetricDelta, writeMetricRows } from '../../helper/m5b_metric_rows'
 import { openEmptyDb } from '../core/harness'
 
 type Empty = Awaited<ReturnType<typeof openEmptyDb>>

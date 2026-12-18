@@ -178,6 +178,15 @@ describe('real modules over the recordings', () => {
           // jail by liveness has no event; the export carries it
           'VALIDATOR',
         ]
+        // the entities an edited export changes, removes or adds
+        if (set.exportFile.endsWith('-edited.json'))
+          CO_ENTITIES.push(
+            'ACCREDITATION',
+            'GROUP',
+            'PARTICIPATION_TRUST_DEPOSIT',
+            'TRUST_DEPOSIT',
+            'VERIFIABLE_SERVICE'
+          )
         for (const i of genesis.filter((g) => g.height !== first)) {
           expect([CO_ENTITIES.includes(i.entity_type), i.height]).toEqual([true, restart])
         }

@@ -254,6 +254,10 @@ export interface MetricRef {
 
 export interface MetricWriter {
   add(ref: MetricRef, delta: bigint | number): void
+  // the event reached the entity even if its deltas cancel: the block still counts as a change in its scope
+  touch(ref: Pick<MetricRef, 'kind' | 'id'>): void
+  // a named request for the block-end steps of this block
+  flag(name: string): void
   // writes one row per touched key: previous value + accumulated delta
   flush(trx: Trx, height: number): Promise<void>
   // latest value at or below `height`, 0n when none

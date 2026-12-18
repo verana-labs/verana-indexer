@@ -86,6 +86,8 @@ export const noLog: Logger = {
 
 export const noMetrics: MetricWriter = {
   add: () => undefined,
+  touch: () => undefined,
+  flag: () => undefined,
   flush: async () => undefined,
   read: async () => 0n,
   reset: () => undefined,

@@ -92,14 +92,23 @@ describe('accreditations over the recordings', () => {
             ].includes(type)
           ).toBe(true)
 
-        // the second segment's genesis finds the state equal
+        // the second segment's genesis finds the state equal; an edited export removes exactly the entries it drops
+        const editedFile = path.join(dir, `export-${height}-edited.json`)
+        const kept = existsSync(editedFile)
+          ? new Set<string>(
+              (JSON.parse(readFileSync(editedFile, 'utf8')).app_state.ac?.accreditations ?? []).map((e: Any) =>
+                String(e.id)
+              )
+            )
+          : wanted
+        const dropped = [...wanted].filter((id) => !kept.has(id)).sort()
         await replay(t, registry, [files[1]])
-        expect(
-          await t
-            .db('activity_items')
-            .where({ origin: 'GENESIS', entity_type: 'ACCREDITATION' })
-            .where('height', String(height + 1))
-        ).toEqual([])
+        const found = await t
+          .db('activity_items')
+          .where({ origin: 'GENESIS', entity_type: 'ACCREDITATION' })
+          .where('height', String(height + 1))
+        expect(found.map((r: Any) => r.entity_key).sort()).toEqual(dropped)
+        for (const r of found) expect(r.changes).toMatchObject({ deleted: true, end_reason: 'GENESIS_REMOVED' })
       } finally {
         await t.close()
       }

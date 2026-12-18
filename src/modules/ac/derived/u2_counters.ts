@@ -1,6 +1,6 @@
 import { type BlockCtx, type Db, type SeedCtx, type TickSource, type Trx, toNs } from '../../../core/types'
-import { knownParticipationKeyIds, PARTICIPATION_KEY_KIND } from '../../_stats/participation_key'
-import { addAccreditationFlips, participationScopeOf } from '../../_stats/walk'
+import { knownParticipationKeyIds, PARTICIPATION_KEY_KIND } from '../../stats/participation_key'
+import { addAccreditationFlips, participationScopeOf } from '../../stats/walk'
 import { decimalOf } from '../../td/decimal'
 import { type ParticipationRef, participationKey } from '../../td/participation'
 import { ACCREDITATION_TYPE } from '../entities'
@@ -123,6 +123,7 @@ export async function addParticipationCount(
 ): Promise<void> {
   const scope = await participationScopeOf(ctx, ref)
   for (const target of participationCountTargets(scope.ecosystemId, scope.corporationId, ref)) {
+    ctx.metrics.touch(target)
     ctx.metrics.add({ ...target, metric: 'participations' }, delta)
     ctx.metrics.add({ ...target, metric: roleMetric('participations', ref.role) }, delta)
   }

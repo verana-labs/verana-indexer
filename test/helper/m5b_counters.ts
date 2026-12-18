@@ -43,13 +43,14 @@ export async function expectedCounters(db: Knex, height: number): Promise<Expect
     ).map((r) => [String(r.entry_id), r])
   )
   const byId = new Map<string, Row>(entries.map((e) => [String(e.entry_id), e]))
-  // the validators above an entry, nearest first, deleted ones included
+  // the validators above an entry, nearest first, deleted ones and one a genesis names without listing included
   const ancestorsOf = (e: Row): string[] => {
     const seen: string[] = []
-    let at = e.validator_accreditation_id === null ? undefined : byId.get(String(e.validator_accreditation_id))
-    while (at && !seen.includes(String(at.entry_id))) {
-      seen.push(String(at.entry_id))
-      at = at.validator_accreditation_id === null ? undefined : byId.get(String(at.validator_accreditation_id))
+    let id = e.validator_accreditation_id === null ? null : String(e.validator_accreditation_id)
+    while (id !== null && id !== String(e.entry_id) && !seen.includes(id)) {
+      seen.push(id)
+      const at = byId.get(id)
+      id = at === undefined || at.validator_accreditation_id === null ? null : String(at.validator_accreditation_id)
     }
     return seen
   }

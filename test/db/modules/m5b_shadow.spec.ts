@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import { addAccreditationFlips } from '../../../src/modules/_stats/walk'
 import { insertSeedClosure } from '../../../src/modules/ac/closure'
 import { refreshExcludedAbove } from '../../../src/modules/ac/derived/u1_sync'
+import { addAccreditationFlips } from '../../../src/modules/stats/walk'
 import { type NewShadowRow, upsertShadowRows } from '../../helper/m5b_shadow'
 import { openTestDb, type TestDb } from '../core/harness'
 

@@ -1,8 +1,8 @@
 import type { ActivityItem, Handler, HandlerCtx } from '../../core/types'
-import { addSlashEvent } from '../_stats/walk'
 import type { ModuleUnit } from '../_unit'
+import { addEcosystemSlashedTu, addSlashEvent } from '../stats/walk'
 import { applyBarEvent } from '../td/bar_ops'
-import { addDecimal, subDecimal } from '../td/decimal'
+import { addDecimal, scaledOf, subDecimal } from '../td/decimal'
 import { applyDepositChange, ensureLiveDeposit, liveDeposit, participationOfEvent } from '../td/deposit'
 import { participationKey } from '../td/participation'
 import { ownerOfEntry, recordSanction } from '../td/sanction_ops'
@@ -47,6 +47,7 @@ const slashParticipationTrustDeposit: Handler = async (ctx) => {
     excluded: slot.fields.excluded === true || exclude === 'true',
   })
   await addSlashEvent(ctx, ref)
+  await addEcosystemSlashedTu(ctx, ref, scaledOf(tu))
   const td = await requireTrustDeposit(ctx, Number(corporation_id))
   await applyTrustDepositChange(ctx, td, {
     tu: subDecimal(td.fields.tu, tu),

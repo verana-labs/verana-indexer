@@ -72,6 +72,27 @@ async function oracle(files: string[]): Promise<Expected[]> {
   return out
 }
 
+// Ids of versions and documents the first segment holds: its genesis and every id an event of it names
+async function builtIds(file: string): Promise<{ versions: Set<string>; documents: Set<string> }> {
+  const out = { versions: new Set<string>(), documents: new Set<string>() }
+  const codecs = createCodecs()
+  const source = new RecordingSource(file)
+  const header = await source.header()
+  const gf = (header.genesis as { app_state?: { gf?: Record<string, unknown> } }).app_state?.gf ?? {}
+  for (const v of (gf.versions ?? []) as { id: string }[]) out.versions.add(String(v.id))
+  for (const d of (gf.documents ?? []) as { id: string }[]) out.documents.add(String(d.id))
+  for await (const raw of source.scan()) {
+    for (const tx of decodeBlock(raw, header.chain_id, codecs).txs) {
+      if (tx.code !== 0) continue
+      for (const ev of tx.events) {
+        if (ev.attrs.gfv_id !== undefined) out.versions.add(ev.attrs.gfv_id)
+        if (ev.attrs.gfd_id !== undefined) out.documents.add(ev.attrs.gfd_id)
+      }
+    }
+  }
+  return out
+}
+
 const M3B_TYPES = [
   'GOVERNANCE_FRAMEWORK_VERSION',
   'GOVERNANCE_FRAMEWORK_DOCUMENT',
@@ -160,14 +181,27 @@ describe.each(RECORDING_SETS)('gf over the %s recording', (_name, dir) => {
     }
   })
 
-  test('G14 AC5 a restart gives no GENESIS item for a version, document, acceptance or network framework the events built', async () => {
+  test('G14 AC5 a restart gives a GENESIS item only for a version or document the events did not build, and none for an acceptance or network framework', async () => {
     const header = await readHeader(files[1])
     const restart = String(header.initial_height)
+    const gf = (header.genesis as { app_state: { gf: Record<string, { id: string }[]> } }).app_state.gf
+    const built = await builtIds(files[0])
+    // an export that adds a version or document the first segment never held (spec: Restart step 3, a new entity gets a GENESIS item)
+    const added = [
+      ...gf.versions
+        .filter((v) => !built.versions.has(String(v.id)))
+        .map((v) => `GOVERNANCE_FRAMEWORK_VERSION ${v.id}`),
+      ...gf.documents
+        .filter((d) => !built.documents.has(String(d.id)))
+        .map((d) => `GOVERNANCE_FRAMEWORK_DOCUMENT ${d.id}`),
+    ]
     const rows = await t
       .db('activity_items')
       .where({ origin: 'GENESIS', height: restart })
       .whereIn('entity_type', M3B_TYPES)
-    expect(rows.map((r) => `${r.entity_type} ${r.entity_key}`)).toEqual([])
+    expect(rows.map((r) => `${r.entity_type} ${r.entity_key}`).sort()).toEqual(added.sort())
+    // only the edited m7 export adds one
+    if (_name !== 'm7') expect(added).toEqual([])
   })
 
   test('G14 the stored versions, documents and acceptances equal the export of the restart', async () => {

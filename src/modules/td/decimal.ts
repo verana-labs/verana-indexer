@@ -9,13 +9,15 @@ export function scaledOf(value: unknown): bigint {
   return negative ? -scaled : scaled
 }
 
-// Exactly 18 fractional digits
-export function decimalOf(scaled: bigint): string {
-  const negative = scaled < BigInt(0)
-  const digits = (negative ? -scaled : scaled).toString().padStart(19, '0')
+// Exactly 18 fractional digits, from the integer in decimal digits
+export function decimalOfText(scaled: string): string {
+  const negative = scaled.startsWith('-')
+  const digits = (negative ? scaled.slice(1) : scaled).padStart(19, '0')
   const text = `${digits.slice(0, -18)}.${digits.slice(-18)}`
   return negative ? `-${text}` : text
 }
+
+export const decimalOf = (scaled: bigint): string => decimalOfText(scaled.toString())
 
 export const addDecimal = (a: unknown, b: unknown): string => decimalOf(scaledOf(a) + scaledOf(b))
 

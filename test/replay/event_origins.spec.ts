@@ -136,11 +136,13 @@ describe('R22 the origin of every event is one the Event table allows', () => {
     expect(r.checked).toBeGreaterThan(
       name === 'm3a'
         ? 2500
-        : name === 'm3b' || name === 'm4' || name === 'm5a1' || name === 'm6'
-          ? 4000
-          : name === 'm5a2' || name === 'm5b'
-            ? 7000
-            : 9000
+        : name === 'm7'
+          ? 3000
+          : name === 'm3b' || name === 'm4' || name === 'm5a1' || name === 'm6'
+            ? 4000
+            : name === 'm5a2' || name === 'm5b'
+              ? 7000
+              : 9000
     )
     expect([...r.bad]).toEqual([])
   })

@@ -1,10 +1,10 @@
 import { dispatchKey } from '../../core/apply/event_key'
 import { canonicalJson } from '../../core/encode'
 import type { ActivityItem, Batch, BlockCtx, ChainEvent, Fields, HandlerCtx, Json, MsgHookCtx } from '../../core/types'
-import { addParticipationTu } from '../_stats/walk'
 import { addParticipationCount } from '../ac/derived/u2_counters'
 import { roleName } from '../ac/roles'
 import { ended } from '../de/values'
+import { addParticipationTu } from '../stats/walk'
 import { scaledOf } from './decimal'
 import {
   emptyDepositFields,

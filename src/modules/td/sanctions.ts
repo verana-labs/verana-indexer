@@ -2,8 +2,9 @@ import type { ActivityItem, Handler, HandlerCtx, SeedRecord } from '../../core/t
 import type { ModuleUnit } from '../_unit'
 import { text } from '../_values'
 import { listIn } from '../co/seed'
+import { addNetworkSlash } from '../stats/m7_metrics'
 import { barKey, ECOSYSTEM_BAR_TYPE, entriesOf } from './bars'
-import { addDecimal, subDecimal } from './decimal'
+import { addDecimal, scaledOf, subDecimal } from './decimal'
 import { recordSanction } from './sanction_ops'
 import { TRUST_DEPOSIT_TYPE } from './trust_deposit'
 import { applyTrustDepositChange, ensureTrustDeposit, requireTrustDeposit } from './trust_deposit_ops'
@@ -28,6 +29,7 @@ const slashTrustDeposit: Handler = async (ctx) => {
     slash_count: Number(slot.fields.slash_count ?? 0) + 1,
     excluded: slot.fields.excluded === true || exclude === 'true',
   })
+  addNetworkSlash(ctx, corporationId, scaledOf(tu))
   await recordSanction(ctx, item, { corporationId, exclude: exclude === 'true', tuAmount: tu, slashedFiat: fiat })
 }
 

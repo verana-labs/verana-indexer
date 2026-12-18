@@ -3,6 +3,7 @@ import { canonicalJson, eventCoin, fieldOf } from '../../core/encode'
 import type { ActivityItem, Fields, HandlerCtx, Json, Version } from '../../core/types'
 import { messageOf, required, requiredId, requiredTime } from '../_attrs'
 import { timeOf, unsetTime, wholeSecondsNs } from '../_values'
+import { touchAccreditationJoin } from '../stats/touch'
 import { insertEntryClosure } from './closure'
 import { addChildOf } from './derived/u2_counters'
 import { endMarker, isDue } from './end'
@@ -97,6 +98,7 @@ export async function createAccreditation(ctx: HandlerCtx, fields: Fields): Prom
   const id = Number(fields.id)
   await ctx.store.newEntry(ctx.trx, ACCREDITATION, key(id))
   await insertEntryClosure(ctx.trx, id, validatorOf(fields))
+  touchAccreditationJoin(ctx.metrics, id)
   const marker = endInThePast(ctx, fields)
   const all = marker ? { ...fields, ...withoutSweep(marker) } : fields
   await writeEntity(ctx, ACCREDITATION, id, key(id), all)

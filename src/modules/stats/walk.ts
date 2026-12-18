@@ -4,22 +4,18 @@ import { CLOSURE_TABLE } from '../ac/closure'
 import { SHADOW_TABLE } from '../ac/shadow'
 import { type ParticipationRef, participationKey } from '../td/participation'
 import { ecosystemOfSchema, ownerOfEntry } from '../td/sanction_ops'
+import { SCOPE_KINDS, type ScopeKind } from './metrics'
 import { PARTICIPATION_KEY_KIND, participationKeyIds } from './participation_key'
 
-// The statistics scopes of the log: the kinds of `entity_metric_changes.kind` that belong to accreditations and their
-// participations. GLOBAL has id 0. PARTICIPATION_KEY is the one reserved kind (participation_key.ts).
-export const SCOPE_KINDS = [
-  'GLOBAL',
-  'ECOSYSTEM',
-  'CREDENTIAL_SCHEMA',
-  'ACCREDITATION',
-  'CORPORATION',
-  'VERIFIABLE_SERVICE',
-] as const
-export type ScopeKind = (typeof SCOPE_KINDS)[number]
+export { SCOPE_KINDS, type ScopeKind }
 
 // The metrics of a participation event, written under the six scopes
-export const PARTICIPATION_METRICS = { tu: 'tu', slashEvents: 'ecosystem_slash_events' } as const
+export const PARTICIPATION_METRICS = {
+  tu: 'tu',
+  slashEvents: 'ecosystem_slash_events',
+  slashedTu: 'ecosystem_slashed_tu',
+  repaidTu: 'ecosystem_repaid_tu',
+} as const
 export type ParticipationMetric = (typeof PARTICIPATION_METRICS)[keyof typeof PARTICIPATION_METRICS]
 
 export interface ParticipationScope {
@@ -67,8 +63,25 @@ export async function addParticipationMetric(
   if (BigInt(delta) === BigInt(0)) return
   const scope = await participationScopeOf(ctx, ref)
   const keyId = (await participationKeyIds(ctx.trx, [ref])).get(participationKey(ref)) as number
-  for (const metricRef of participationMetricRefs(scope, keyId, metric)) ctx.metrics.add(metricRef, delta)
+  for (const metricRef of participationMetricRefs(scope, keyId, metric)) {
+    ctx.metrics.add(metricRef, delta)
+    ctx.metrics.touch(metricRef)
+  }
 }
+
+// `tu` slashed on a participation, on its six scopes
+export const addEcosystemSlashedTu = (
+  ctx: Pick<BlockCtx, 'trx' | 'store' | 'block' | 'metrics'>,
+  ref: ParticipationRef,
+  scaled: bigint
+): Promise<void> => addParticipationMetric(ctx, ref, PARTICIPATION_METRICS.slashedTu, scaled)
+
+// `tu` repaid on a participation, on its six scopes
+export const addEcosystemRepaidTu = (
+  ctx: Pick<BlockCtx, 'trx' | 'store' | 'block' | 'metrics'>,
+  ref: ParticipationRef,
+  scaled: bigint
+): Promise<void> => addParticipationMetric(ctx, ref, PARTICIPATION_METRICS.repaidTu, scaled)
 
 // `tu` moved by `scaled` (an integer of 10^-18 units)
 export const addParticipationTu = (
@@ -82,9 +95,6 @@ export const addSlashEvent = (
   ctx: Pick<BlockCtx, 'trx' | 'store' | 'block' | 'metrics'>,
   ref: ParticipationRef
 ): Promise<void> => addParticipationMetric(ctx, ref, PARTICIPATION_METRICS.slashEvents, 1)
-
-// Metric names of the accreditation counters: `accreditations` for every role and `accreditations_<role>` for one
-export const accreditationMetric = (role: string): string => `accreditations_${role.toLowerCase()}`
 
 // The deltas of flipped accreditations, as rows (kind, id, metric, delta); `toggled` is (entry_id, sign): +1 counted,
 // -1 left. Each reaches its ancestors, schema, ecosystem, owner, service entry and global, at its role and in total.

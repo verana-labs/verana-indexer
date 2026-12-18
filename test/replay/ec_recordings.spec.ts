@@ -88,11 +88,11 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
     t.db('activity_items').where({ event_module: 'ec', event_type: type }).orderBy('id')
 
   test('the recording has the three events to check', () => {
-    // the m3b, m5a1, m5a2, m5b and m6 recordings create ecosystems and update or archive none, the m4 one creates and archives
+    // the m3b, m5a1, m5a2, m5b and m6 recordings create ecosystems and update or archive none, the m4 and m7 ones create and archive
     const types =
       name === 'm3b' || name === 'm5a1' || name === 'm5a2' || name === 'm5b' || name === 'm6'
         ? (['create_ecosystem'] as const)
-        : name === 'm4'
+        : name === 'm4' || name === 'm7'
           ? (['create_ecosystem', 'archive_ecosystem'] as const)
           : (['create_ecosystem', 'update_ecosystem', 'archive_ecosystem'] as const)
     for (const type of types) expect(of(type).length).toBeGreaterThan(0)
@@ -186,6 +186,9 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
       expect(Object.keys(rows[i].changes).sort()).toEqual(['archived', 'archived_at', 'modified'])
       expect(rows[i].changes.archived).toBe(archive)
       expect(rows[i].previous.archived).toBe(!archive)
+      // a pair in one block leaves the state of its last event
+      const later = of('archive_ecosystem').slice(i + 1)
+      if (later.some((b) => b.height === a.height && b.attrs.ecosystem_id === a.attrs.ecosystem_id)) continue
       const now = await t
         .db('ecosystem_v')
         .where({ entry_id: a.attrs.ecosystem_id, valid_from: String(a.height) })

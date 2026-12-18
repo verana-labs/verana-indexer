@@ -3,13 +3,13 @@ import { EntityMetricWriter } from '../../../src/core/metrics/metric_writer'
 import { buildRegistry } from '../../../src/core/registry'
 import { persistedFields } from '../../../src/core/store/entity_table'
 import { defineModule, type EntityDef, type Fields, type HandlerCtx } from '../../../src/core/types'
+import { participationAcUnit } from '../../../src/modules/ac/participation'
+import { CREDENTIAL_SCHEMA } from '../../../src/modules/cs/entities'
 import {
   knownParticipationKeyIds,
   PARTICIPATION_KEY_KIND,
   participationKeyIds,
-} from '../../../src/modules/_stats/participation_key'
-import { participationAcUnit } from '../../../src/modules/ac/participation'
-import { CREDENTIAL_SCHEMA } from '../../../src/modules/cs/entities'
+} from '../../../src/modules/stats/participation_key'
 import { ECOSYSTEM_BAR } from '../../../src/modules/td/bars'
 import { applyEntryEvent } from '../../../src/modules/td/entries'
 import { ledgerUnit } from '../../../src/modules/td/ledger'

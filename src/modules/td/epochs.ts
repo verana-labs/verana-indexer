@@ -4,6 +4,7 @@ import type { ModuleUnit } from '../_unit'
 import { type Json, NS_PER_SECOND, text, wholeSecondsNs } from '../_values'
 import { listIn } from '../co/seed'
 import { closesOfBatch } from '../ds/pairing'
+import { repriceFiat } from '../stats/m7_metrics'
 import { assetTypeOf, timeOfSeconds } from '../xr/values'
 import { closedEpoch, epochFields, stateAfterClose } from './closes'
 import { decimalOf, scaledOf } from './decimal'
@@ -24,6 +25,7 @@ const closeEpoch: Handler = async (ctx) => {
   const entry = await ctx.store.newEntry(ctx.trx, EPOCH, key)
   await writeEntity(ctx, EPOCH, entry, key, epochFields(ctx.event, height, timeNs))
   await setEpochState(ctx.trx, after)
+  repriceFiat(ctx)
   await tdCloseEpochParams(ctx)
 }
 

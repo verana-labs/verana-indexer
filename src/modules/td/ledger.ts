@@ -1,12 +1,14 @@
 import { shortMsgName } from '../../core/activity/msg_type'
 import type { ActivityItem, Fields, Handler, HandlerCtx, SeedRecord } from '../../core/types'
-import { seedParticipationMetrics } from '../_stats/participation_seed'
 import type { ModuleUnit } from '../_unit'
 import { text } from '../_values'
 import { roleName } from '../ac/roles'
 import { listIn } from '../co/seed'
+import { addNetworkRepay } from '../stats/m7_metrics'
+import { seedParticipationMetrics } from '../stats/participation_seed'
+import { addEcosystemRepaidTu } from '../stats/walk'
 import { applyBarEvent } from './bar_ops'
-import { addDecimal } from './decimal'
+import { addDecimal, scaledOf } from './decimal'
 import { applyDepositChange, ensureLiveDeposit, liveDeposit, participationOfEvent } from './deposit'
 import { insertMint, mintLinksOfBatch } from './mints'
 import { PARTICIPATION_TRUST_DEPOSIT_TYPE, participationKey } from './participation'
@@ -72,6 +74,7 @@ const repaySlash: Handler = async (ctx) => {
   if (ref === null) {
     const { item } = await applyTrustDepositChange(ctx, td, { ...sums, unrepaid_slash: ZERO, unrepaid_fiat: ZERO })
     await recordSanction(ctx, item, repayment)
+    addNetworkRepay(ctx, corporationId, scaledOf(a.debt_tu))
     return
   }
   const slot = await liveDeposit(ctx, ref)
@@ -83,6 +86,7 @@ const repaySlash: Handler = async (ctx) => {
     unrepaid_fiat: ZERO,
   })
   await applyTrustDepositChange(ctx, td, sums)
+  await addEcosystemRepaidTu(ctx, ref, scaledOf(a.debt_tu))
   await applyBarEvent(ctx, ref)
   await recordSanction(ctx, change.item as ActivityItem, { ...repayment, ptdEntryId: slot.entryId, participation: ref })
 }

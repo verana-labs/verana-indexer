@@ -3,6 +3,7 @@ import { parseTimeNs } from '../../core/decode/time'
 import { persistedFields } from '../../core/store/entity_table'
 import type { Fields, Handler, HandlerCtx } from '../../core/types'
 import { messageOf, required, requiredId } from '../_attrs'
+import { addSchemaCreated, moveSchema } from '../stats/m7_metrics'
 import { CREDENTIAL_SCHEMA } from './entities'
 import { putJsonSchema } from './json_store'
 import { computedOnce, fieldsOfMessage, PERIOD_FIELDS } from './values'
@@ -34,6 +35,7 @@ export const createCredentialSchema: Handler = async (ctx) => {
     ...computedOnce(jsonSchema),
   })
   await putJsonSchema(ctx.trx, { schemaId: id, jsonSchema, height: ctx.block.height })
+  addSchemaCreated(ctx, id, Number(message.ecosystem_id))
 }
 
 const encoded = (name: string, value: unknown): string => {
@@ -63,8 +65,11 @@ export const archiveCredentialSchema: Handler = async (ctx) => {
   const { event } = ctx
   const id = requiredId(event, 'schema_id')
   const archive = (messageOf(ctx.batch.msg, event).value as { archive?: unknown }).archive === true
+  const current = await ctx.store.get(ctx.trx, CREDENTIAL_SCHEMA, id, ctx.block.height)
+  if (!current) throw new Error(`cs/archive_credential_schema: schema ${id} is not indexed`)
   await writeEntity(ctx, CREDENTIAL_SCHEMA, id, String(id), {
     archived: archive,
     archived_at: archive ? ctx.block.timeNs : null,
   })
+  moveSchema(ctx, id, Number(current.fields.ecosystem_id), archive)
 }

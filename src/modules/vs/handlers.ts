@@ -2,6 +2,7 @@ import { writeEntity } from '../../core/activity/write_entity'
 import { parseTimeNs } from '../../core/decode/time'
 import { canonicalJson } from '../../core/encode'
 import { type ChainEvent, type Fields, type Handler, type HandlerCtx } from '../../core/types'
+import { addVerifiableServiceRegistered } from '../stats/m7_metrics'
 import { VERIFIABLE_SERVICE } from './entities'
 import { configFields, configOfMessage, EMPTY_CONFIG } from './values'
 import { closeVidRow, openRowOf, openVidRow } from './vid_history'
@@ -37,6 +38,12 @@ export async function createVerifiableService(ctx: HandlerCtx): Promise<void> {
     ...configFields(configOfMessage(ctx.batch.msg)),
     created: now,
   })
+}
+
+// register_verifiable_service: the entry, counted
+export const registerVerifiableService: Handler = async (ctx) => {
+  await createVerifiableService(ctx)
+  addVerifiableServiceRegistered(ctx)
 }
 
 // The account is the attribute (absent: cleared); an empty account or an empty message configuration clears the
