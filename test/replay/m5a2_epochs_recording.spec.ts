@@ -171,7 +171,9 @@ describe.each(chains)('the epochs of $tag', ({ tag, files }) => {
   })
 
   test('P1 each close is one END_BLOCK item of the network with no message, signer or corporation, and an empty previous', async () => {
-    const list = (await db('activity_items').where('entity_type', 'EPOCH').orderBy('id')) as Record<string, unknown>[]
+    const list = (await db('activity_items')
+      .where({ entity_type: 'EPOCH', event_module: 'td' })
+      .orderBy('id')) as Record<string, unknown>[]
     expect(list).toHaveLength(closes.length)
     closes.forEach((c, i) => {
       const item = list[i]

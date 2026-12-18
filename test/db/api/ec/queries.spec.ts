@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import type { ApiFixture } from '../harness'
 import { openVsFixture } from '../vs/fixture'
@@ -23,7 +24,7 @@ describe('ES-QRY-1 get', () => {
   test('E17 the ecosystem has the registry shape and the stored values', async () => {
     const reply = await fx.get('/v5/ecosystem/get/2')
     expect(reply.status).toBe(200)
-    expectRegistryShape('Ecosystem', reply.json.ecosystem, { milestone: 'M5a2', closed: true })
+    expectRegistryShape('Ecosystem', withoutM6('Ecosystem', reply.json.ecosystem), { milestone: 'M5a2', closed: true })
     const row = await fx.t.db('ecosystem_v').where({ entry_id: '2' }).whereNull('valid_to').first()
     expect(reply.json.ecosystem).toMatchObject({
       id: '2',
@@ -238,7 +239,7 @@ describe('ES-QRY-2 list', () => {
   })
 
   test('A11 a parameter or a sort of a later module answers 400', async () => {
-    for (const q of ['q=a', 'trusted=true', 'min_tu=1', 'max_issued=3', 'sort=tu']) {
+    for (const q of ['q=a', 'trusted=true', 'min_tu=1', 'max_tu=3', 'sort=tu']) {
       const reply = await fx.get(`${LIST}?${q}`)
       expect(reply.status).toBe(400)
       expect(reply.text).toContain('is not available in this version')

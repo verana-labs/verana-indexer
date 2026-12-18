@@ -618,10 +618,10 @@ describe('the ac and td modules', () => {
     expect(td?.seedAfter).toEqual(['vs'])
   })
 
-  test('every ac and td event the later units handle is skipped until they do', async () => {
+  test('the exchange events are handled and no longer skipped', async () => {
     const registry = await loadRegistry()
     for (const key of ['ac/credential_issuance', 'ac/credential_presentation'])
-      expect(registry.skips.has(key)).toBe(true)
+      expect(registry.skips.has(key)).toBe(false)
   })
 
   test('A8 the escrow movements of the bank are skipped on purpose', async () => {

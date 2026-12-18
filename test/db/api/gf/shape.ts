@@ -1,3 +1,4 @@
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { expectRegistryShape, type FieldRegistry, loadFieldRegistry } from '../../../helper/registry_shape'
 
 // The registry as the methods answer it: the nested document rows are checked by hand because `documents` is an array
@@ -18,7 +19,7 @@ export function gfRegistry(): FieldRegistry {
 const SPONSOR = ['sponsor_corporation_id', 'sponsorship_active']
 
 export const shape = (object: string, body: unknown, optional: string[] = []): void =>
-  expectRegistryShape(object, body, {
+  expectRegistryShape(object, withoutM6(object, body), {
     milestone: 'M5a2',
     closed: true,
     registry: gfRegistry(),

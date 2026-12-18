@@ -3,6 +3,7 @@ import { columnOf, tableNames } from '../../core/store/entity_table'
 import { type Db, toRowNumber } from '../../core/types'
 import { readParams } from '../../modules/_params/params_route'
 import { durationSeconds } from '../../modules/_values'
+import { epochsWithStatus } from '../../modules/ds/payout_read'
 import { EPOCH, epochExtras } from '../../modules/td/epoch'
 import { type EpochState, epochStateAt, firstEpochState, nextEpochOf } from '../../modules/td/epoch_state'
 import { TD_PARAMS_ENTITY } from '../../modules/td/params'
@@ -76,11 +77,10 @@ export async function listEpochs(ctx: RouteCtx): Promise<Body> {
   if (!params) throw notFound('no parameters at this block')
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
   const table = tableNames(EPOCH).versions
-  const rows = (await applyIdPage(
-    atHeight(ctx.db(`${table} as e`), ctx.view, { alias: 'e', current: true }),
-    ctx.page,
-    'e.entry_id'
-  ).select('e.*')) as Row[]
+  const query = atHeight(ctx.db(`${table} as e`), ctx.view, { alias: 'e', current: true })
+  const status = ctx.params.payout_status as string | undefined
+  if (status !== undefined) query.whereIn('e.entry_id', epochsWithStatus(ctx.db, status, ctx.height))
+  const rows = (await applyIdPage(query, ctx.page, 'e.entry_id').select('e.*')) as Row[]
   const body: Body = {
     epoch_origin: seconds(state.epochOrigin),
     epoch_length: params.epoch_length,

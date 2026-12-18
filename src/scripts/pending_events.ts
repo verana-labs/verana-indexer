@@ -1,7 +1,7 @@
 // Milestones in delivery order; the events of every milestone after the last delivered one are skipped until handled
 const MILESTONES = ['M1a', 'M1b', 'M2', 'M3a', 'M3b', 'M4', 'M5a1', 'M5a2', 'M6', 'M7', 'M8a', 'M8b', 'M9']
 
-const DELIVERED = 'M3b'
+const DELIVERED = 'M6'
 
 export interface EventRow {
   module: string

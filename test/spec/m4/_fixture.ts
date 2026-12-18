@@ -2,7 +2,7 @@
 // Shared set-up and checks of the delegation specs.
 import '../m1b/_env'
 import { it } from '@jest/globals'
-import { M5A1_SERVED } from '../../helper/m5a1_fields'
+import { M5A1_SERVED, withoutM6 } from '../../helper/m5a1_fields'
 import { expectRegistryShape } from '../../helper/registry_shape'
 import { at, expectOk, expectProblem, get, type Res } from '../m1b/_http'
 import { DeFakeNode } from './_fake_node'
@@ -62,7 +62,11 @@ export const itFake = LIVE_API ? it.skip : it
 
 // A response object holds its registry fields and no later one; the objects M5a1 completes are held to M5a1
 export function shape(object: string, body: unknown, optional: string[] = []): void {
-  expectRegistryShape(object, body, { milestone: object in M5A1_SERVED ? 'M5a2' : 'M4', closed: true, optional })
+  expectRegistryShape(object, withoutM6(object, body), {
+    milestone: object in M5A1_SERVED ? 'M5a2' : 'M4',
+    closed: true,
+    optional,
+  })
 }
 
 // Heights around the given ones inside [first, last]

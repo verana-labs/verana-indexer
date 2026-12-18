@@ -4,6 +4,7 @@ import { fromDb } from '../../core/store/values'
 import type { Fields, Json } from '../../core/types'
 import { ECOSYSTEM } from '../../modules/ec/entities'
 import { vsRowsOf } from '../../modules/ec/vs_history'
+import { countersAt } from '../exchange/counters'
 import { atHeight, type Body, modifiedOf, type RouteCtx } from '../framework'
 import { type GfData, versionsByOwner } from '../governance-framework/view'
 import { partyCounts } from '../participants/parties'
@@ -92,6 +93,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
   const accepted = await acceptanceCounts(ctx, ids)
   const parties = await partyCounts(ctx, ids)
   const bars = await liveBarCountsOfEcosystems(ctx, ids)
+  const exchanged = await countersAt(ctx.db, 'ECOSYSTEM', ids, ctx.height)
   const mode: GfData = ctx.params.gf_data ?? 'NONE'
   const frameworks = await versionsByOwner(
     ctx,
@@ -127,6 +129,8 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       archived_at: encoded(fields, 'archived_at'),
       deposit: encoded(fields, 'deposit'),
       ecosystem_vs_history: history.get(String(r.entry_id)) ?? [],
+      issued: exchanged.get(String(r.entry_id))?.issued ?? 0,
+      verified: exchanged.get(String(r.entry_id))?.verified ?? 0,
       active_schemas: active,
       archived_schemas: archived,
       ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),

@@ -60,6 +60,8 @@ export async function epochJson(fx: Fx, e: EpochRow): Promise<Record<string, any
       a.network_gas_price_native_target === undefined ? null : decOut(dec(a.network_gas_price_native_target)),
     network_gas_price_error: a.network_gas_price_error ?? null,
     payout_error: a.payout_error ?? null,
+    // only present: the payout model of the distribution tests checks it
+    payout_status: undefined,
   }
 }
 

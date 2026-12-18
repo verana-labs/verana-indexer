@@ -219,8 +219,6 @@ describe('CS-QRY-2 parameters of later milestones answer 400 (Q19, A11)', () => 
     'max_participations_holder=1',
     'min_tu=1',
     'max_tu=1',
-    'min_issued=1',
-    'max_verified=1',
     'min_ecosystem_slash_events=1',
   ])('%s', async (q) => {
     expectOk(await list())

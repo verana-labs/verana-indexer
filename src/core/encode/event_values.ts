@@ -28,6 +28,9 @@ export function feeAllowanceTotal(text: string): Coin[] {
   return text === '0' ? [] : eventCoins(text)
 }
 
+// An attribute the node omits or leaves empty is null
+export const emptyToNull = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
 // An id the node renders as 0 when the VPR leaves it null
 export function nullableId(text: string | number | bigint | null | undefined): string | null {
   if (text === null || text === undefined || text === '') return null

@@ -193,7 +193,11 @@ describe('the Epoch row and its item', () => {
       [3, { payout_status: 'FAILED' }],
       [4, { payout_status: 'PAID' }],
     ])
-    expect((await epochExtras(t.db, [3, 4], 10)).size).toBe(0)
+    // the ds side of the app has no payout for them
+    expect([...(await epochExtras(t.db, [3, 4], 10))]).toEqual([
+      [3, { payout_status: 'FAILED' }],
+      [4, { payout_status: 'FAILED' }],
+    ])
     expect((await epochExtras(t.db, [], 10, payout)).size).toBe(0)
   })
 })
@@ -366,6 +370,19 @@ describe('mints', () => {
       expect(await resolveMintLinks(trx, { height: 5, txHash: 'AB12', msgIndex: 0 }, links, { exchange: true })).toBe(1)
     })
     expect((await t.db(MINT_TABLE).first())?.exchange_id).toBe('AbC-1')
+  })
+
+  test('only the newest mints of a message take the exchange id when it is bounded', async () => {
+    await t.db.transaction(async (trx) => {
+      await insertMint(trx, input())
+      await insertMint(trx, input())
+      await insertMint(trx, input())
+      const links = { accreditationId: null, exchangeId: 'E2' }
+      const at = { height: 5, txHash: 'AB12', msgIndex: 0 }
+      expect(await resolveMintLinks(trx, at, links, { exchange: true, last: 2 })).toBe(2)
+    })
+    const rows = await t.db(MINT_TABLE).orderBy('id')
+    expect(rows.map((r) => r.exchange_id)).toEqual([null, 'E2', 'E2'])
   })
 
   test('a mint of units that round to zero is a row like any other', async () => {

@@ -47,7 +47,7 @@ function tdWithoutLedger(mod: ModuleDef): ModuleDef {
   return { ...mod, handlers, skips: [...mod.skips, ...dropped] }
 }
 
-const ENTITY_MODULES = new Set(['co', 'vs', 'group', 'poa', 'ec', 'cs', 'xr', 'gf', 'ac'])
+const ENTITY_MODULES = new Set(['co', 'vs', 'group', 'poa', 'ec', 'cs', 'xr', 'gf', 'ac', 'di', 'ex', 'ds'])
 
 // A module that keeps its handlers but seeds only its params, as the first milestones did
 const SEED_PARAMS_ONLY = new Set(['ac', 'td'])

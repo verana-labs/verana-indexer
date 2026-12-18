@@ -6,7 +6,15 @@ import { encodeTimeNs, type TimePrecision } from './time'
 export { encodeBase64, encodeHashHex } from './bytes'
 export { canonicalJson } from './canonical'
 export { asJson, encodeBool, enumEncoder } from './enum'
-export { eventCoin, eventCoins, feeAllowanceTotal, NATIVE_DENOM, nativeCoin, nullableId } from './event_values'
+export {
+  emptyToNull,
+  eventCoin,
+  eventCoins,
+  feeAllowanceTotal,
+  NATIVE_DENOM,
+  nativeCoin,
+  nullableId,
+} from './event_values'
 export { camel, fieldOf } from './fields'
 export { renderNodeJson } from './node_json'
 export { DEC18_SCALE, encodeCoins, encodeDec18, encodeDuration, encodeInt64 } from './numbers'

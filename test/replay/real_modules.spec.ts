@@ -174,6 +174,9 @@ describe('real modules over the recordings', () => {
           'ECOSYSTEM',
           'GOVERNANCE_FRAMEWORK_VERSION',
           'GOVERNANCE_FRAMEWORK_DOCUMENT',
+          'DIGEST',
+          // jail by liveness has no event; the export carries it
+          'VALIDATOR',
         ]
         for (const i of genesis.filter((g) => g.height !== first)) {
           expect([CO_ENTITIES.includes(i.entity_type), i.height]).toEqual([true, restart])

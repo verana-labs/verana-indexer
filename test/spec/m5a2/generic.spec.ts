@@ -348,7 +348,7 @@ describe.each(
       for (const e of w.epochs) {
         const body = expectOk(await get(fx.api, q('EPOCH', e.epoch)))
         expectItemsLike(
-          body.activity,
+          body.activity.filter((i: any) => i.event?.module !== 'ds'),
           model().filter((m) => m.entity_type === 'EPOCH' && m.entity_key === e.epoch),
           `epoch ${e.epoch}`
         )

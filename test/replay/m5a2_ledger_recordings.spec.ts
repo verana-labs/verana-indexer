@@ -359,7 +359,7 @@ describe.each(SETS)('the trust deposit ledger over %s', (tag, dir) => {
         scaledOf(a.minted_fiat),
         scaledOf(a.tu_peg_value),
         closedBy && isEv(closedBy, 'ac', 'validate_onboarding') ? closedBy.attrs.accreditation_id : null,
-        null,
+        closedBy && !isEv(closedBy, 'ac', 'validate_onboarding') ? closedBy.attrs.exchange_id : null,
       ])
       expect(String(row.msg)).toMatch(/^Msg(ValidateOnboarding|RecordCredentialIssuance|RecordCredentialPresentation)$/)
     })

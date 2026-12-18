@@ -209,8 +209,6 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
       'unavailable_actions',
       'children',
       'resolved_names',
-      'issued',
-      'verified',
       'ecosystem_slash_events',
       'tu',
       'trust_data',

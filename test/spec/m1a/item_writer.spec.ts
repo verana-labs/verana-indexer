@@ -465,4 +465,19 @@ describe('routing', () => {
 
     expect(item.routing).toEqual(routing)
   })
+
+  test('(ruling) every item of an exchange batch carries the exchange id of its closing event', async () => {
+    const closing = vpr('ac', 'credential_issuance', { exchange_id: 'Ex-1' }, 0)
+    const batch = signedBatch({ events: [slashEvent(), closing] })
+    const item = await session((trx, items) => emit(trx, items, { batch, event: slashEvent() }))
+
+    expect(item.routing.exchangeId).toBe('Ex-1')
+  })
+
+  test('(ruling) a batch with no exchange event leaves the exchange id empty', async () => {
+    const batch = signedBatch({ events: [slashEvent()] })
+    const item = await session((trx, items) => emit(trx, items, { batch, event: slashEvent() }))
+
+    expect(item.routing.exchangeId).toBeNull()
+  })
 })

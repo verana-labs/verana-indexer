@@ -6,6 +6,7 @@ import { type ChainEvent, defineModule, type EntityDef } from '../../../src/core
 import { derived } from '../../../src/modules/_fields'
 import { mergeModuleUnits } from '../../../src/modules/_unit'
 import { EPOCH_EXTENSION } from '../../../src/modules/ds/epoch_extension'
+import { EPOCH_PAYOUT } from '../../../src/modules/ds/epoch_payout'
 import { BARRED_SQL } from '../../../src/modules/td/barred'
 import {
   applyBarChange,
@@ -252,7 +253,7 @@ describe('the Epoch entity and its ds extension point', () => {
     expect(entityTableSql(EPOCH)).toHaveLength(3)
   })
 
-  test('P1 it stores what the event carries, derives the schedule, and holds no payout field', () => {
+  test('P1 it stores what the event carries and derives the schedule and the payout status', () => {
     expect(stored(EPOCH)).toEqual([
       'epoch',
       'closed_height',
@@ -267,7 +268,7 @@ describe('the Epoch entity and its ds extension point', () => {
     ])
     expect(field(EPOCH, 'starts')?.kind).toBe('derived')
     expect(field(EPOCH, 'ends')?.kind).toBe('derived')
-    expect(field(EPOCH, 'payout_status')).toBeUndefined()
+    expect(field(EPOCH, 'payout_status')?.kind).toBe('derived')
     for (const n of [
       'applied_tu_decay_rate',
       'network_gas_price_native_target',
@@ -284,22 +285,15 @@ describe('the Epoch entity and its ds extension point', () => {
     expect(field(EPOCH, 'applied_tu_decay_rate')?.encode(null)).toBeNull()
   })
 
-  test('the fields are those of the field registry, the payout status being M6', () => {
+  test('the fields are those of the field registry', () => {
     for (const row of loadFieldRegistry().get('Epoch') ?? []) {
       const declared = field(EPOCH, row.field)
-      if (row.owner === 'M5a2')
-        expect({ field: row.field, kind: declared?.kind }).toEqual({ field: row.field, kind: row.kind })
-      else
-        expect({ field: row.field, owner: row.owner, declared }).toEqual({
-          field: row.field,
-          owner: 'M6',
-          declared: undefined,
-        })
+      expect({ field: row.field, kind: declared?.kind }).toEqual({ field: row.field, kind: row.kind })
     }
   })
 
   const payout: EpochExtension = {
-    fields: [derived('payout_status', 'ds close_epoch'), derived('validators', 'pay_validator rows')],
+    fields: [derived('validators', 'pay_validator rows'), derived('total', 'validator_payout rows')],
     statuses: ['PAID', 'SKIPPED', 'FAILED'],
     join: async (_db, epochs) => new Map(epochs.map((e) => [e, { payout_status: 'PAID' }])),
   }
@@ -308,13 +302,13 @@ describe('the Epoch entity and its ds extension point', () => {
     const extended = buildEpochDef(payout)
     expect(extended.type).toBe('EPOCH')
     expect(extended.fields.map((f) => f.name)).toEqual([
-      ...EPOCH.fields.map((f) => f.name),
-      'payout_status',
+      ...EPOCH.fields.map((f) => f.name).filter((n) => n !== 'payout_status'),
       'validators',
+      'total',
     ])
     expect(entityTableSql(extended)).toEqual(entityTableSql(EPOCH))
     expect(persistedFields(extended).map((f) => f.name)).toEqual(persistedFields(EPOCH).map((f) => f.name))
-    expect(itemFields(extended).get('payout_status')?.kind).toBe('derived')
+    expect(itemFields(extended).get('validators')?.kind).toBe('derived')
   })
 
   test('the registry holds one EPOCH, with the stand-in or without, and refuses a second', () => {
@@ -330,7 +324,7 @@ describe('the Epoch entity and its ds extension point', () => {
     expect(
       buildRegistry([td, ds])
         .entity('EPOCH')
-        ?.fields.some((f) => f.name === 'payout_status')
+        ?.fields.some((f) => f.name === 'validators')
     ).toBe(true)
     const twice = defineModule({ name: 'ds', entities: [EPOCH], handlers: {}, skips: [], seedAfter: [], ticks: [] })
     expect(() => buildRegistry([td, twice])).toThrow(/EPOCH defined in ds and td/)
@@ -345,10 +339,11 @@ describe('the Epoch entity and its ds extension point', () => {
     expect(() => buildEpochDef({ ...payout, part: { ...EPOCH, type: 'EPOCH_X', table: 'x' } })).toThrow(/own/)
   })
 
-  test('the ds side is empty until the payout is built', () => {
-    expect(EPOCH_EXTENSION.fields).toEqual([])
-    expect(EPOCH_EXTENSION.statuses).toEqual([])
-    expect(EPOCH_EXTENSION.part).toBeUndefined()
+  test('the ds side gives the payout status and the payout part', () => {
+    expect(EPOCH_EXTENSION.fields.map((f) => f.name)).toEqual(['payout_status'])
+    expect(EPOCH_EXTENSION.statuses).toEqual(['PAID', 'SKIPPED', 'FAILED'])
+    expect(EPOCH_EXTENSION.part).toBe(EPOCH_PAYOUT)
+    expect(EPOCH_EXTENSION.epochsWithStatus).toBeDefined()
   })
 })
 

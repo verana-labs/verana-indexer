@@ -306,6 +306,8 @@ export function withoutGf(e: any): any {
     versions: _v,
     participant_corporations: _p,
     barred_corporations: _b,
+    issued: _i,
+    verified: _vf,
     ...kept
   } = e
   return kept
@@ -363,7 +365,7 @@ export const wantOf = (w: World, keys: [string, string][], upTo = Number.MAX_SAF
 // A CredentialSchema as served against the model. `modified` of a schema whose export carries root accreditations may be
 // newer than the M3a items give (the interim restart item, ROOTED)
 export function csEqual(got: any, want: any): void {
-  const { modified: gm, root_accreditation_ids: _roots, ...g } = got
+  const { modified: gm, root_accreditation_ids: _roots, issued: _i, verified: _vf, ...g } = got
   const { modified: wm, ...w } = want
   expect(g).toEqual(w)
   if (ROOTED.includes(got.id))

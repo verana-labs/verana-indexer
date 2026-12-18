@@ -1,5 +1,6 @@
 import { describe, expect, test } from '@jest/globals'
 import {
+  emptyToNull,
   eventCoin,
   eventCoins,
   feeAllowanceTotal,
@@ -78,5 +79,14 @@ describe('event attribute forms (R64, L838-848)', () => {
 
   test('a negative id is refused', () => {
     expect(() => nullableId(-3)).toThrow()
+  })
+})
+
+describe('emptyToNull', () => {
+  test('an omitted or empty attribute is null, any text is kept', () => {
+    expect(emptyToNull(undefined)).toBeNull()
+    expect(emptyToNull('')).toBeNull()
+    expect(emptyToNull(null)).toBeNull()
+    expect(emptyToNull('B488E30F-b009')).toBe('B488E30F-b009')
   })
 })

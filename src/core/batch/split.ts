@@ -272,7 +272,7 @@ function isTrailer(closer: ChainEvent, ev: ChainEvent): boolean {
   if (closing === 'ac/credential_issuance' && key === 'di/expire_digest') {
     const issued = attrOf(closer, 'credential_digest')
     const expired = attrOf(ev, 'digest')
-    return issued === null || expired === null || issued === expired
+    return issued !== null && issued === expired
   }
   return false
 }

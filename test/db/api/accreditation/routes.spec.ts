@@ -2,6 +2,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { loadRoutes } from '../../../../src/api/framework/registry'
 import { loadRegistry } from '../../../../src/core/registry'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { M0_DIR } from '../../../helper/recordings'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
@@ -34,7 +35,7 @@ describe('AC-QRY-1 get', () => {
     const r = await one(created.entity_key)
     expect(r.status).toBe(200)
     expect(Object.keys(r.json).sort()).toEqual(['accreditation', 'block_height'])
-    expectRegistryShape('Accreditation', r.json.accreditation, SHAPE)
+    expectRegistryShape('Accreditation', withoutM6('Accreditation', r.json.accreditation), SHAPE)
     expect(r.json.accreditation.id).toBe(created.entity_key)
     expect(r.json.accreditation).not.toHaveProperty('trust')
     expect(r.json.accreditation.participation).toBeDefined()

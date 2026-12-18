@@ -210,7 +210,7 @@ describe('known events of the recording are items of their block', () => {
     expect(item.message).toEqual(JSON.parse(ev?.event.attrs.msg ?? '{}'))
   })
 
-  it.failing('EPOCH items pending (M6): L1286, L1328 each close_epoch of td and ds at an epoch boundary is an END_BLOCK EPOCH item with the emitted attributes', () => {
+  it('L1286, L1328 each close_epoch of td and ds at an epoch boundary is an END_BLOCK EPOCH item with the emitted attributes', () => {
     const heights = rec1.blocks.filter((b) => b.finalize.some((e) => e.type === 'close_epoch')).map((b) => b.height)
     expect(heights.length).toBe(15)
     for (const h of heights) {

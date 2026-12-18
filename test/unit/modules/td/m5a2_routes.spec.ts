@@ -83,11 +83,11 @@ describe('TD-QRY-9 to -11', () => {
     for (const q of ['x=1', 'at=2026-01-01T00:00:00Z', 'limit=1']) expect(failure(gas, q)?.status).toBe(400)
   })
 
-  test('X8 payout_status is a held seam of the epoch list, whatever its value', () => {
+  test('X8 payout_status takes a payout status and nothing else', () => {
     const epochs = td('epochs')
     expect(failure(epochs, 'limit=5&min_id=0')).toBeNull()
-    for (const v of ['PAID', 'nope', ''])
-      expect(failure(epochs, `payout_status=${v}`)).toEqual(notAvailable('payout_status'))
+    for (const v of ['PAID', 'SKIPPED', 'FAILED']) expect(failure(epochs, `payout_status=${v}`)).toBeNull()
+    for (const v of ['paid', 'nope', '']) expect(failure(epochs, `payout_status=${v}`)?.status).toBe(400)
     expect(failure(epochs, 'sort=epoch')?.status).toBe(400)
     expect(failure(epochs, 'sort=id')).toBeNull()
   })
@@ -110,7 +110,7 @@ describe('TD-QRY-9 to -11', () => {
 })
 
 describe('TD-QRY-12 and -13', () => {
-  test('X10 mints: typed filters, exchange_id held, tx_hash 64 hex', () => {
+  test('X10 mints: typed filters, exchange_id is any text, tx_hash 64 hex', () => {
     const mints = td('mints')
     expect(
       failure(
@@ -118,8 +118,16 @@ describe('TD-QRY-12 and -13', () => {
         `corporation_id=1&vs_id=2&schema_id=3&ecosystem_id=4&role=ISSUER&tx_hash=${'ab'.repeat(32)}&min_time=2026-01-01T00:00:00Z&max_time=2026-01-02T00:00:00Z`
       )
     ).toBeNull()
-    expect(failure(mints, 'exchange_id=5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb')).toEqual(notAvailable('exchange_id'))
-    for (const bad of ['role=issuer', 'tx_hash=', 'tx_hash=AB', 'min_time=2026-12-15', 'corporation_id=-1', 'nope=1'])
+    expect(failure(mints, 'exchange_id=5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb')).toBeNull()
+    for (const bad of [
+      'role=issuer',
+      'tx_hash=',
+      'tx_hash=AB',
+      'min_time=2026-12-15',
+      'corporation_id=-1',
+      'exchange_id=',
+      'nope=1',
+    ])
       expect([bad, failure(mints, bad)?.status]).toEqual([bad, 400])
   })
 

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { loadRoutes } from '../../../../src/api/framework/registry'
 import { encodeTimeNs } from '../../../../src/core/encode'
 import { loadRegistry } from '../../../../src/core/registry'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { M0_DIR } from '../../../helper/recordings'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
@@ -34,7 +35,7 @@ describe('CS-QRY-1 get', () => {
     const r = await one(1)
     expect(r.status).toBe(200)
     expect(Object.keys(r.json).sort()).toEqual(['block_height', 'schema'])
-    expectRegistryShape('CredentialSchema', r.json.schema, SHAPE)
+    expectRegistryShape('CredentialSchema', withoutM6('CredentialSchema', r.json.schema), SHAPE)
     expect(r.json.schema.root_accreditation_ids).toEqual([])
     expect(r.json.schema.json_schema_id).toBe(JSON.parse(r.json.schema.json_schema).$id)
     expect(r.json.schema.json_schema_digest_sri).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/)
@@ -74,7 +75,8 @@ describe('CS-QRY-2 list', () => {
     expect(r.json.schemas).toHaveLength(64)
     const numbers = ids(r.json.schemas).map(Number)
     expect(numbers).toEqual([...numbers].sort((a, b) => b - a))
-    for (const s of r.json.schemas.slice(0, 3)) expectRegistryShape('CredentialSchema', s, SHAPE)
+    for (const s of r.json.schemas.slice(0, 3))
+      expectRegistryShape('CredentialSchema', withoutM6('CredentialSchema', s), SHAPE)
   })
 
   test('sort, min_id and max_id, limit', async () => {
@@ -156,7 +158,7 @@ describe('CS-QRY-2 list', () => {
   })
 
   test('parameters of later milestones are 400 "not available in this version"', async () => {
-    for (const q of ['min_accreditations=1', 'max_participations_holder=1', 'min_tu=1', 'max_issued=1']) {
+    for (const q of ['min_accreditations=1', 'max_participations_holder=1', 'min_tu=1', 'max_tu=1']) {
       const r = await list(q)
       expect(r.status).toBe(400)
       expect(r.json.detail).toMatch(/not available in this version/)

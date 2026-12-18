@@ -121,7 +121,7 @@ describe('B45 L5424 timeline of MODULE_PARAMS: the GENESIS item and one item per
 })
 
 describe('B44 EPOCH history: one timeline per epoch', () => {
-  it.failing('EPOCH items pending (M6): epoch 0 closes at block 59: 404 before, the close_epoch items of ds and td from then on (key "0" is a valid epoch)', async () => {
+  it('epoch 0 closes at block 59: 404 before, the close_epoch items of ds and td from then on (key "0" is a valid epoch)', async () => {
     expectProblem(await get(api, q('EPOCH', '0'), at(58)), 404)
     const body = expectOk(await get(api, q('EPOCH', '0'), at(59)))
     expect(body.activity.every((i: any) => i.height === '59' && i.origin === 'END_BLOCK')).toBe(true)

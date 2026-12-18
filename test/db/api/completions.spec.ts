@@ -8,6 +8,7 @@ import {
   PARTICIPATION_TRUST_DEPOSIT,
   participationKey,
 } from '../../../src/modules/td/participation'
+import { withoutM6 } from '../../helper/m5a1_fields'
 import { expectRegistryShape } from '../../helper/registry_shape'
 import type { ApiFixture } from './harness'
 import { openVsFixture } from './vs/fixture'
@@ -208,7 +209,10 @@ describe('VS roles (X2)', () => {
     const list = await fx.get(`/v5/verifiable-service/list?corporation_id=${w.cP}&limit=1024`, at(LIVE))
     const got = list.json.verifiable_services.find((v: Row) => v.id === w.vsP)
     expect(got.roles).toEqual(await roles(w.vsP, LIVE))
-    expectRegistryShape('VerifiableService', got, { milestone: 'M5a1', optional: ['fee_allowance'] })
+    expectRegistryShape('VerifiableService', withoutM6('VerifiableService', got), {
+      milestone: 'M5a1',
+      optional: ['fee_allowance'],
+    })
   })
 })
 
@@ -294,7 +298,7 @@ describe('ES participant_corporations and participant_corporation_id (X6)', () =
     expect((await eco(w.ecoA.id, AFTER)).participant_corporations).toBe(2)
     expect((await eco(w.ecoA.id, BEFORE)).participant_corporations).toBe(0)
     expect((await eco(w.ecoB.id, LIVE)).participant_corporations).toBe(1)
-    expectRegistryShape('Ecosystem', a, { milestone: 'M5a2', optional: ['versions'] })
+    expectRegistryShape('Ecosystem', withoutM6('Ecosystem', a), { milestone: 'M5a2', optional: ['versions'] })
   })
 
   test('the list carries the same count', async () => {
@@ -424,7 +428,7 @@ describe('CS root_accreditation_ids (X1)', () => {
     expect(reply.status).toBe(200)
     for (const s of reply.json.schemas) {
       expect(Array.isArray(s.root_accreditation_ids)).toBe(true)
-      expectRegistryShape('CredentialSchema', s, { milestone: 'M5a1' })
+      expectRegistryShape('CredentialSchema', withoutM6('CredentialSchema', s), { milestone: 'M5a1' })
     }
     const stored = (await fx.t.db('credential_schema_v').whereNull('valid_to')) as Row[]
     const byId = new Map(reply.json.schemas.map((s: Row) => [s.id, s.root_accreditation_ids]))

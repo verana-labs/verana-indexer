@@ -196,5 +196,11 @@ export function expectLike(actual: any, want: Ex, where = '', skip: string[] = [
     got[k] = actual[k]
   }
   expect({ where, ...got }).toEqual({ where, ...exp })
-  expect(Object.keys(actual).sort()).toEqual(Object.keys(want).sort())
+  // fields M6 serves on the objects of this model
+  const served = ['issued', 'verified', 'exchange_id']
+  expect(
+    Object.keys(actual)
+      .filter((k) => !served.includes(k) || k in want)
+      .sort()
+  ).toEqual(Object.keys(want).sort())
 }

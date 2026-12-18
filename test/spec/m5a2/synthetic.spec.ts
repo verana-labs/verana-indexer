@@ -357,11 +357,11 @@ scenario('close_errors', 'blocks whose epoch close reports errors and applies a 
     }
   })
 
-  it('a close with a payout error is a row with payout_error and no payout_status', async () => {
+  it('a close with a payout error is a row with payout_error and the status FAILED', async () => {
     for (const e of payout()) {
       const row = expectOk(await getAt(fx(), `${EPOCHS}?limit=1024`)).epochs.find((r: any) => r.epoch === e.epoch)
       expect(typeof row.payout_error).toBe('string')
-      expect(Object.hasOwn(row, 'payout_status')).toBe(false)
+      expect(row.payout_status).toBe('FAILED')
     }
   })
 

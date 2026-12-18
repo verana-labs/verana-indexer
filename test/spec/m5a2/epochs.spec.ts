@@ -13,7 +13,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   shape,
@@ -198,7 +197,7 @@ describe.each(WITH_EPOCH())('TD-QRY-10 $name', (ds) => {
       expect(Object.keys(body)).toEqual(['block_height', 'epoch_origin', 'epoch_length', 'epochs'])
       shape('ListEpochsResponse', body)
       expect(body.block_height).toBe(String(last))
-      for (const e of body.epochs) shape('Epoch', e)
+      for (const e of body.epochs) shape('Epoch', e, [], 'M6')
     })
 
     it('epoch_origin is the origin in force in whole seconds, epoch_length the "<seconds>s" parameter', async () => {
@@ -219,9 +218,9 @@ describe.each(WITH_EPOCH())('TD-QRY-10 $name', (ds) => {
       for (const [i, r] of got.entries()) expectLike(r, want[i], `epoch ${r.epoch}@${h}`)
     })
 
-    it('rows carry no payout_status and no ds field in this version', async () => {
+    it('rows carry a payout_status and no other ds field', async () => {
       for (const r of (await list()).epochs) {
-        expect(Object.hasOwn(r, 'payout_status')).toBe(false)
+        expect(['PAID', 'SKIPPED', 'FAILED']).toContain(r.payout_status)
         expect(Object.keys(r).sort()).toEqual(Object.keys(await rowJson(w.epochs[0])).sort())
       }
     })
@@ -300,11 +299,12 @@ describe.each(WITH_EPOCH())('TD-QRY-10 $name', (ds) => {
   })
 
   describe('filters and errors', () => {
-    it('payout_status is not available in this version, a known value included', async () => {
+    it('payout_status keeps the epochs with that status, in the order of the unfiltered list', async () => {
+      const all: any[] = (await list()).epochs
       for (const v of ['PAID', 'SKIPPED', 'FAILED']) {
-        const res = await getAt(fx, `${EPOCHS}?payout_status=${v}`)
-        expectProblem(res, 400)
-        expect(res.json.detail).toBe(notAvailable('payout_status'))
+        const got: any[] = (await list(undefined, `payout_status=${v}`)).epochs
+        expect(got.map((r) => r.epoch)).toEqual(all.filter((r) => r.payout_status === v).map((r) => r.epoch))
+        for (const r of got) expect(r.payout_status).toBe(v)
       }
     })
 

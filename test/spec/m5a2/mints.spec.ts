@@ -11,7 +11,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   shape,
@@ -91,8 +90,12 @@ describe.each(WITH_MINTS())('TD-QRY-12 $name', (ds) => {
       }
     })
 
-    it('exchange_id is not served in this version', async () => {
-      for (const r of await list()) expect(Object.hasOwn(r, 'exchange_id')).toBe(false)
+    it('exchange_id is served: null for an onboarding mint, the id of the exchange for an exchange mint', async () => {
+      for (const r of await list()) {
+        expect(Object.hasOwn(r, 'exchange_id')).toBe(true)
+        if (r.msg === 'MsgValidateOnboarding') expect(r.exchange_id).toBeNull()
+        else expect(typeof r.exchange_id).toBe('string')
+      }
     })
 
     it('vid is the identifier of vs_id at the block of the mint, ecosystem_id the ecosystem of the schema', async () => {
@@ -244,10 +247,10 @@ describe.each(WITH_MINTS())('TD-QRY-12 $name', (ds) => {
       )
     })
 
-    it('exchange_id is not available in this version', async () => {
+    it('exchange_id filters: an id no exchange has keeps nothing', async () => {
       const res = await getAt(fx, `${L}?exchange_id=5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable('exchange_id'))
+      expect(res.status).toBe(200)
+      expect(res.json.mints).toEqual([])
     })
 
     it.each([

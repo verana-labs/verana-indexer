@@ -93,8 +93,8 @@ const GF_FIELDS = [
   'ngf_in_grace',
   'versions',
 ]
-// The delegate count, which M4 serves
-const M4_FIELDS = ['delegate_count']
+// The delegate count, which M4 serves, and the exchange counters, which M6 serves
+const M4_FIELDS = ['delegate_count', 'issued', 'verified']
 export const withoutGf = (o: any): any =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !GF_FIELDS.includes(k) && !M4_FIELDS.includes(k)))
 

@@ -31,8 +31,6 @@ const COUNTERS = [
   'accreditations_holder',
   'participations',
   'tu',
-  'issued',
-  'verified',
   'ecosystem_slash_events',
 ].flatMap((name) => [`min_${name}`, `max_${name}`])
 
@@ -62,6 +60,10 @@ export default [
       param('modified_after', parseTimestamp),
       param('min_active_schemas', parseUint64OrZero),
       param('max_active_schemas', parseUint64OrZero),
+      ...['issued', 'verified'].flatMap((n) => [
+        param(`min_${n}`, parseUint64OrZero),
+        param(`max_${n}`, parseUint64OrZero),
+      ]),
     ],
     requires: { include_former: ['vid'] },
     handler: listEcosystems,

@@ -14,9 +14,10 @@ jest.setTimeout(300_000)
 const sockets: WsClient[] = []
 const apis: Api[] = []
 
-afterAll(async () => {
-  for (const s of sockets) s.close()
-  for (const a of apis) await a.close()
+// Each test releases its API and sockets: a file keeps no connection open between tests
+afterEach(async () => {
+  for (const s of sockets.splice(0)) s.close()
+  for (const a of apis.splice(0)) await a.close()
 })
 
 describe.each(

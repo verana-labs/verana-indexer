@@ -407,7 +407,7 @@ Sanction	bar_change	stored	M5a2	pending	3395
 EpochPayout	epoch	stored	M6	pending	3435	
 EpochPayout	closed_height	stored	M6	pending	3436	
 EpochPayout	closed_at	stored	M6	pending	3436	
-EpochPayout	payout_status	stored	M6	pending	3437	
+EpochPayout	payout_status	derived	M6	pending	3437	
 EpochPayout	payout_error	stored	M6	pending	3438	
 EpochPayout	epoch_blocks	stored	M6	pending	3439	
 EpochPayout	council_payout	stored	M6	pending	3440	

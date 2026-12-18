@@ -1,6 +1,7 @@
 import { persistedFields } from '../../core/store/entity_table'
 import { type Db, type Json, type Version } from '../../core/types'
 import { ACCREDITATION } from '../../modules/ac/entities'
+import { countersAt } from '../exchange/counters'
 import { type Body, modifiedOf } from '../framework'
 import { joinsOf, participationAt, store } from './participation'
 
@@ -28,6 +29,9 @@ export async function renderAccreditation(db: Db, version: Version, height: numb
   out.validator_vs_id = validator ? String(validator.fields.vs_id) : null
   out.validator_corporation_id = validatorOwner ? validatorOwner.corporationId : null
   out.modified = modifiedOf(f)
+  const counted = (await countersAt(db, 'ACCREDITATION', [version.entryId], height)).get(String(version.entryId))
+  out.issued = counted?.issued ?? 0
+  out.verified = counted?.verified ?? 0
   out.adjusted = (adjustedField?.encode(f.adjusted) ?? null) as Json
   out.participation = await participationAt(
     db,

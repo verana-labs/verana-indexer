@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { expectRegistryShape, type ShapeOptions } from '../../../helper/registry_shape'
 import { holdersAt, nsOf, type OracleRow, readVsOracle, type VsOracle } from '../../../helper/vs_oracle'
 import type { ApiFixture } from '../harness'
@@ -60,7 +61,7 @@ describe('VS-QRY-1 get by id', () => {
         vid: currentVid(id),
         vs_account: e.vsAccount,
       })
-      expectRegistryShape('VerifiableService', s, SHAPE)
+      expectRegistryShape('VerifiableService', withoutM6('VerifiableService', s), SHAPE)
     }
   })
 
@@ -299,7 +300,7 @@ describe('VS-QRY-2 list', () => {
     const got = page.verifiable_services.map((s: { id: string }) => Number(s.id)).sort((a: number, b: number) => a - b)
     const want = [...oracle.entries.values()].filter((e) => e.createdHeight <= 114).map((e) => e.id)
     expect(got).toEqual(want.sort((a, b) => a - b))
-    expectRegistryShape('VerifiableService', page.verifiable_services[0], SHAPE)
+    expectRegistryShape('VerifiableService', withoutM6('VerifiableService', page.verifiable_services[0]), SHAPE)
   })
 })
 

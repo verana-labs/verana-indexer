@@ -116,7 +116,7 @@ describeIf('M2 recording of unit U6', () => {
     )
     for (const v of vs.verifiable_services) {
       const { modified: _a, budget: _b, ...want } = vsJson(fx.m, v.id, h)
-      const { modified: _c, budget: _d, fee_allowance: _e, ...got } = withoutEcosystems(v)
+      const { modified: _c, budget: _d, fee_allowance: _e, issued: _i, verified: _vf, ...got } = withoutEcosystems(v)
       expect(got).toEqual(want)
     }
     const co = expectOk(await get(api, '/v5/corporation/list?limit=1024', h1))

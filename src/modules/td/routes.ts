@@ -1,3 +1,4 @@
+import { parseExchangeId } from '../../api/exchange/records'
 import {
   defineRoute,
   enumParser,
@@ -20,6 +21,7 @@ import { listSanctions } from '../../api/trust-deposit/sanctions'
 import { getTrustDeposit, trustDepositHistory } from '../../api/trust-deposit/td_get'
 import { paramsRoute } from '../_params/params_route'
 import { ACCREDITATION_ROLES } from '../ac/roles'
+import { PAYOUT_STATUSES } from '../ds/epoch_payout'
 import { TD_PARAMS, TD_PARAMS_ENTITY } from './params'
 import { SANCTION_KINDS } from './sanction_rows'
 
@@ -114,7 +116,7 @@ export default [
     path: '/v5/trust-deposit/epochs',
     response: 'ListEpochsResponse',
     pagination: 'id',
-    later: ['payout_status'],
+    params: [param('payout_status', enumParser(PAYOUT_STATUSES))],
     handler: listEpochs,
   }),
   defineRoute({
@@ -134,10 +136,10 @@ export default [
       param('ecosystem_id', parseUint64),
       param('role', enumParser(ACCREDITATION_ROLES)),
       param('tx_hash', parseTxHash),
+      param('exchange_id', parseExchangeId),
       time('min_time'),
       time('max_time'),
     ],
-    later: ['exchange_id'],
     handler: listMints,
   }),
   defineRoute({

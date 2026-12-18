@@ -3,6 +3,7 @@ import type { Handler, SeedCtx } from '../../core/types'
 import type { ModuleUnit } from '../_unit'
 import { type Json, NS_PER_SECOND, text, wholeSecondsNs } from '../_values'
 import { listIn } from '../co/seed'
+import { closesOfBatch } from '../ds/pairing'
 import { assetTypeOf, timeOfSeconds } from '../xr/values'
 import { closedEpoch, epochFields, stateAfterClose } from './closes'
 import { decimalOf, scaledOf } from './decimal'
@@ -15,6 +16,7 @@ import { gasPriceNative } from './rounding'
 // closes before it in the same block, so a catch-up block folds in event order.
 const closeEpoch: Handler = async (ctx) => {
   const { height, timeNs } = ctx.block
+  closesOfBatch(ctx.batch.events, ctx.log)
   const before = await epochStateAt(ctx.trx, height)
   if (before === null) throw new Error('td close_epoch: the epoch state of the segment is not seeded')
   const after = stateAfterClose(before, ctx.event, height, timeNs)

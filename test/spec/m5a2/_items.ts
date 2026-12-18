@@ -5,7 +5,8 @@ import type { Item } from './_model'
 export const M5_TYPES = ['TRUST_DEPOSIT', 'PARTICIPATION_TRUST_DEPOSIT', 'ECOSYSTEM_BAR', 'EPOCH']
 
 // The items this milestone writes: its four entity types
-export const isM5Api = (i: any): boolean => M5_TYPES.includes(i.entity_type)
+// The EPOCH items of the ds events are the payout items of the distribution tests
+export const isM5Api = (i: any): boolean => M5_TYPES.includes(i.entity_type) && i.event?.module !== 'ds'
 export const isM5Model = (i: Item): boolean => M5_TYPES.includes(i.entity_type)
 
 export const apiKey = (i: any): string =>

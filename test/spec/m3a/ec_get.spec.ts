@@ -46,8 +46,6 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
     'accreditations',
     'participations',
     'tu',
-    'issued',
-    'verified',
     'ecosystem_slash_events',
     'fiat_value',
     'resolved_names',

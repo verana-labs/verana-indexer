@@ -13,6 +13,7 @@ export async function listMints(ctx: RouteCtx): Promise<Body> {
   for (const name of ['corporation_id', 'vs_id', 'schema_id', 'ecosystem_id'])
     if (p[name] !== undefined) q.where(`m.${name}`, p[name].toString())
   if (p.role !== undefined) q.where('m.role', p.role)
+  if (p.exchange_id !== undefined) q.whereRaw('lower(m.exchange_id) = ?', [String(p.exchange_id).toLowerCase()])
   if (p.tx_hash !== undefined) q.where('m.tx_hash', String(p.tx_hash).toUpperCase())
   if (p.min_time !== undefined) whereTimeFrom(q, 'm.time_ns', p.min_time as bigint)
   if (p.max_time !== undefined) whereTimeBefore(q, 'm.time_ns', p.max_time as bigint)
@@ -41,6 +42,7 @@ export async function listMints(ctx: RouteCtx): Promise<Body> {
       minted_fiat: dec(r.minted_fiat),
       tu_peg_value: dec(r.tu_peg_value),
       accreditation_id: idOrNull(r.accreditation_id),
+      exchange_id: r.exchange_id ?? null,
     })),
   }
 }

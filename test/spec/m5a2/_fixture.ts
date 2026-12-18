@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // Shared set-up and checks of the specs.
 import '../m1b/_env'
+import { withoutM6 } from '../../helper/m5a1_fields'
 import { expectRegistryShape } from '../../helper/registry_shape'
 import { at, expectOk, expectProblem, get, type Res } from '../m1b/_http'
 import { M2FakeNode } from '../m2/_fake_node'
@@ -58,8 +59,12 @@ export const notAvailable = (name: string): string => `parameter ${name} is not 
 export const unknownParameter = (name: string): string => `unknown parameter "${name}"`
 
 // A response object holds its registry fields and no later one
-export function shape(object: string, body: unknown, optional: string[] = []): void {
-  expectRegistryShape(object, body, { milestone: 'M5a2', closed: true, optional })
+export function shape(object: string, body: unknown, optional: string[] = [], milestone: 'M5a2' | 'M6' = 'M5a2'): void {
+  expectRegistryShape(object, milestone === 'M6' ? body : withoutM6(object, body), {
+    milestone,
+    closed: true,
+    optional,
+  })
 }
 
 // Heights around the given ones inside [first, last]

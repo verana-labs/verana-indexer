@@ -1,5 +1,6 @@
 import { fromBech32 } from '@cosmjs/encoding'
 import { msgField, signerOf, signersOf } from '../batch/msg_fields'
+import { emptyToNull } from '../encode/event_values'
 import { renderNodeJson } from '../encode/node_json'
 import { cleanRow, jsonText } from '../encode/sanitize'
 import { itemFields } from '../store/entity_table'
@@ -125,6 +126,14 @@ function proposalMessage(
   }
 }
 
+const EXCHANGE_EVENTS = new Set(['credential_issuance', 'credential_presentation'])
+
+// The `exchange_id` of the closing event of an exchange batch; every item of the batch routes by it
+function exchangeIdOf(batch: Batch | null | undefined): string | null {
+  const closing = batch?.events.find((e) => e.module === 'ac' && EXCHANGE_EVENTS.has(e.type))
+  return emptyToNull(closing?.attrs.exchange_id)
+}
+
 export class ActivityItemWriter implements ItemWriter {
   private nextId: number | null = null
   private buffer: ActivityItem[] = []
@@ -222,6 +231,7 @@ export class ActivityItemWriter implements ItemWriter {
       previous,
       routing: {
         ...routing,
+        exchangeId: routing.exchangeId ?? exchangeIdOf(batch),
         accounts: [
           ...new Set([...routing.accounts, ...messageAccounts(signer, msg)].map((a) => a.toLowerCase())),
         ].sort(),

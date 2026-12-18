@@ -7,6 +7,7 @@ import { type Db, type Fields, type Json, toRowNumber, type Version } from '../.
 import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { formerRowsOf, type VidHistoryRow } from '../../modules/vs/vid_history'
 import { renderFeeGrants } from '../delegation/fee_grant_view'
+import { countersAt } from '../exchange/counters'
 import { atHeight, type Body, modifiedOf, type RouteCtx, responseTimeNs } from '../framework'
 import { rolesOf } from '../participants/roles'
 
@@ -135,6 +136,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
   const ecosystems = await ecosystemIdsOf(ctx, ids)
   const allowances = await feeAllowancesOf(ctx, versions)
   const roles = await rolesOf(ctx, ids)
+  const counted = await countersAt(ctx.db, 'VERIFIABLE_SERVICE', ids, ctx.height)
   const budgets = new Map<number, Json>()
   await Promise.all(
     versions
@@ -161,6 +163,8 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     ecosystem_ids: ecosystems.get(v.entryId) ?? [],
     roles: roles.get(v.entryId) ?? [],
     budget: budgets.get(v.entryId) ?? null,
+    issued: counted.get(String(v.entryId))?.issued ?? 0,
+    verified: counted.get(String(v.entryId))?.verified ?? 0,
     fee_allowance:
       v.fields.vs_account === ''
         ? null

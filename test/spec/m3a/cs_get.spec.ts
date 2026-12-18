@@ -38,8 +38,6 @@ describe('CS-QRY-1 response shape (L2358-2393, Q17)', () => {
     'participations',
     'participations_holder',
     'tu',
-    'issued',
-    'verified',
     'ecosystem_slash_events',
   ])('M2 A15: %s is stored or computed later and not served in this version', async (field) => {
     expect(Object.hasOwn(expectOk(await byId(1)).schema, field)).toBe(false)

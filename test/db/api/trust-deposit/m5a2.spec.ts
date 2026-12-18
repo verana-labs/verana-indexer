@@ -9,6 +9,7 @@ import { type EpochState, setEpochState } from '../../../../src/modules/td/epoch
 import { insertMint } from '../../../../src/modules/td/mints'
 import { insertSanction } from '../../../../src/modules/td/sanction_rows'
 import { TRUST_DEPOSIT } from '../../../../src/modules/td/trust_deposit'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { M0_DIR } from '../../../helper/recordings'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture } from '../harness'
@@ -459,7 +460,7 @@ describe('TD-QRY-10 epochs', () => {
     expectRegistryShape('ListEpochsResponse', body, { milestone: 'M5a2' })
     expect(body.epoch_length).toBe('60s')
     expect(body.epochs.map((e: Any) => e.epoch)).toEqual(['3', '2', '1', '0'])
-    for (const e of body.epochs) expectRegistryShape('Epoch', e, SHAPE)
+    for (const e of body.epochs) expectRegistryShape('Epoch', e, { ...SHAPE, milestone: 'M6' })
     const origin = BigInt((await fx.t.db('segments').orderBy('seq').first()).genesis_time_ns) / NS
     const two = body.epochs[1]
     expect(two).toMatchObject({
@@ -471,7 +472,8 @@ describe('TD-QRY-10 epochs', () => {
       ends: iso((origin + 180n) * NS),
     })
     expect(body.epochs[2]).toMatchObject({ network_gas_price_native_target: null, network_gas_price_error: 'no rate' })
-    expect(Object.hasOwn(two, 'payout_status')).toBe(false)
+    // the ds closes of the recording are the payouts of the epochs
+    expect(body.epochs.map((e: Any) => e.payout_status)).toEqual(['PAID', 'PAID', 'PAID', 'PAID'])
   })
 
   test('X8 the height bounds the rows and min_id and max_id bound the epoch number', async () => {
@@ -484,10 +486,15 @@ describe('TD-QRY-10 epochs', () => {
     expect((await ok('/v5/trust-deposit/epochs?limit=2')).epochs.map((e: Any) => e.epoch)).toEqual(['3', '2'])
   })
 
-  test('X8 payout_status is not available in this version', async () => {
-    const r = await fx.get('/v5/trust-deposit/epochs?payout_status=PAID')
-    expect(r.status).toBe(400)
-    expect(r.text).toContain('parameter payout_status is not available in this version')
+  test('X8 payout_status keeps the epochs with that status and refuses an unknown one', async () => {
+    expect((await ok('/v5/trust-deposit/epochs?payout_status=PAID')).epochs.map((e: Any) => e.epoch)).toEqual([
+      '3',
+      '2',
+      '1',
+      '0',
+    ])
+    expect((await ok('/v5/trust-deposit/epochs?payout_status=FAILED')).epochs).toEqual([])
+    expect(await status('/v5/trust-deposit/epochs?payout_status=paid')).toBe(400)
   })
 })
 
@@ -545,7 +552,7 @@ describe('TD-QRY-12 mints', () => {
     const body = await ok('/v5/trust-deposit/mints')
     expect(Object.keys(body)).toEqual(['block_height', 'mints'])
     expect(body.mints).toHaveLength(3)
-    for (const m of body.mints) expectRegistryShape('Mint', m, SHAPE)
+    for (const m of body.mints) expectRegistryShape('Mint', withoutM6('Mint', m), SHAPE)
     const first = body.mints[2]
     expect(first).toMatchObject({
       height: '370',
@@ -560,7 +567,7 @@ describe('TD-QRY-12 mints', () => {
       (await fx.t.db('verifiable_service_v').where({ entry_id: '103' }).whereNull('valid_to').first()).vid
     )
     expect(body.mints[1].accreditation_id).toBeNull()
-    expect(Object.hasOwn(first, 'exchange_id')).toBe(false)
+    expect(first.exchange_id).toBeNull()
   })
 
   test('X10 the filters and the half-open time range', async () => {
@@ -593,11 +600,11 @@ describe('TD-QRY-12 mints', () => {
     }
   })
 
-  test('X10 exchange_id is held and a bad filter is 400', async () => {
+  test('X10 exchange_id filters, an unknown id keeps nothing, and a bad filter is 400', async () => {
     const r = await fx.get('/v5/trust-deposit/mints?exchange_id=5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb')
-    expect(r.status).toBe(400)
-    expect(r.text).toContain('exchange_id is not available')
-    for (const q of ['role=nope', 'min_time=2026-01-01', 'corporation_id=x', 'tx_hash='])
+    expect(r.status).toBe(200)
+    expect(JSON.parse(r.text).mints).toEqual([])
+    for (const q of ['role=nope', 'min_time=2026-01-01', 'corporation_id=x', 'tx_hash=', 'exchange_id='])
       expect({ q, s: await status(`/v5/trust-deposit/mints?${q}`) }).toEqual({ q, s: 400 })
   })
 })

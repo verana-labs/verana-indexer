@@ -202,8 +202,6 @@ describe.each(DATASETS)('completions $name', (ds) => {
       'accreditations_issuer',
       'participations',
       'tu',
-      'issued',
-      'verified',
       'ecosystem_slash_events',
     ])('%s is not served in this version', async (f) => {
       const s = (await pages(fx, '/v5/credential-schema/list', 'schemas'))[0]

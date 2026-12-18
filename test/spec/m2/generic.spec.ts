@@ -522,8 +522,16 @@ describe('QRY-7 entity history of GROUP, GROUP_PROPOSAL and VALIDATOR', () => {
     const body = await whole('VALIDATOR', seat.account)
     expect(body.entity_type).toBe('VALIDATOR')
     expect(body.entity_key).toBe(seat.account)
-    expect(body.activity).toHaveLength(1)
-    const [g] = body.activity
+    // the later items of the account are its payouts
+    const genesis = body.activity.filter((i: { origin: string }) => i.origin === 'GENESIS')
+    expect(genesis).toHaveLength(1)
+    expect(
+      body.activity.every(
+        (i: { origin: string; event: { type: string } | null }) =>
+          i.origin === 'GENESIS' || i.event?.type === 'pay_validator'
+      )
+    ).toBe(true)
+    const [g] = genesis
     expect(g.origin).toBe('GENESIS')
     expect(g.height).toBe('1')
     expect(g.changes).toMatchObject({ status: 'SEATED', jailed: false })

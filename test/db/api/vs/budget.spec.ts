@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals
 import { loadRoutes } from '../../../../src/api/framework/registry'
 import { createApiServer } from '../../../../src/api/server'
 import { ProxyClient } from '../../../../src/core/proxy'
+import { withoutM6 } from '../../../helper/m5a1_fields'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, testConfig } from '../harness'
 import { openVsFixture } from './fixture'
@@ -58,7 +59,7 @@ describe('budget is the node answer for the entry at the response block', () => 
     expect(reply.json.verifiable_service.msg_types.length).toBeGreaterThan(0)
     expect(reply.json.verifiable_service.budget).toEqual(budget)
     expect(vsCalls()).toEqual([{ route: '/vs/v1/get?id=7', height: Number(reply.json.block_height) }])
-    expectRegistryShape('VerifiableService', reply.json.verifiable_service, {
+    expectRegistryShape('VerifiableService', withoutM6('VerifiableService', reply.json.verifiable_service), {
       milestone: 'M5a1',
       optional: ['fee_allowance'],
     })

@@ -1,3 +1,4 @@
+import { whereCounters } from '../exchange/counters'
 import { applyIdPage, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
 import { ecosystemsOfCorporation } from '../participants/live'
 import { ecosystemsOfFormerVid } from './vid'
@@ -51,6 +52,7 @@ export async function listEcosystems(ctx: RouteCtx): Promise<Body> {
   if (p.vs_id !== undefined) q.where('v.vs_id', p.vs_id.toString())
   if (p.vid !== undefined) await whereVid(ctx, q)
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)
+  whereCounters(q, 'ECOSYSTEM', 'v.entry_id', ctx.height, p)
   if (p.min_active_schemas !== undefined) q.whereRaw('(?) >= ?', [activeSchemas(ctx), p.min_active_schemas.toString()])
   if (p.max_active_schemas !== undefined) q.whereRaw('(?) < ?', [activeSchemas(ctx), p.max_active_schemas.toString()])
   const rows = await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')

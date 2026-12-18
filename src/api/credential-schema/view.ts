@@ -4,6 +4,7 @@ import { fromDb } from '../../core/store/values'
 import { type Db, type Fields, toRowNumber, type Version } from '../../core/types'
 import { CREDENTIAL_SCHEMA } from '../../modules/cs/entities'
 import { jsonSchemasOf } from '../../modules/cs/json_store'
+import { countersAt } from '../exchange/counters'
 import { type Body, modifiedOf } from '../framework'
 
 export const store = new VersionStore()
@@ -20,7 +21,6 @@ export function versionOfRow(row: Record<string, unknown>): Version {
   }
 }
 
-// The counters are not served yet
 const SERVED = CREDENTIAL_SCHEMA.fields.filter((f) => f.kind !== 'item' && f.name !== 'json_schema')
 
 // CredentialSchema objects, in the order of `versions`, as of the response block
@@ -30,11 +30,19 @@ export async function renderSchemas(db: Db, versions: Version[], height: number)
     versions.map((v) => v.entryId),
     height
   )
+  const counted = await countersAt(
+    db,
+    'CREDENTIAL_SCHEMA',
+    versions.map((v) => v.entryId),
+    height
+  )
   return versions.map((v) => {
     const out: Body = {}
     for (const f of SERVED) out[f.name] = f.encode(v.fields[f.name])
     out.json_schema = json.get(v.entryId) ?? null
     out.modified = modifiedOf(v.fields)
+    out.issued = counted.get(String(v.entryId))?.issued ?? 0
+    out.verified = counted.get(String(v.entryId))?.verified ?? 0
     return out
   })
 }

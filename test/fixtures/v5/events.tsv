@@ -86,7 +86,7 @@ sdk	tx		TX				M4	pending	1365
 sdk	transfer		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
 sdk	coin_spent		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
 sdk	coin_received		TX,PROPOSAL,END_BLOCK				M5a1	skip	1366
-sdk	burn		TX,END_BLOCK				M6	pending	1366
+sdk	burn		TX,END_BLOCK				M6	skip	1366
 sdk	create_validator		TX,PROPOSAL			VALIDATOR	M2	pending	1367
 sdk	complete_unbonding		END_BLOCK			VALIDATOR	M2	pending	1367
 sdk	slash		END_BLOCK			VALIDATOR	M2	pending	1368

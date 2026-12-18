@@ -13,7 +13,7 @@ const encode = (name: string, value: unknown): Json => {
   return value === null || value === undefined ? null : field.encode(value)
 }
 
-const render = (r: Row): Json => ({
+export const renderSponsorFailure = (r: Row): Json => ({
   id: encodeInt64(String(r.entry_id)),
   sponsor_corporation_id: encode('sponsor_corporation_id', r.sponsor_corporation_id),
   sponsored_corporation_id: encode('sponsored_corporation_id', r.sponsored_corporation_id),
@@ -48,5 +48,5 @@ export async function listSponsorFailures(ctx: RouteCtx): Promise<Body> {
   if (p.min_time !== undefined) whereTimeFrom(q, 'v.time_ns', p.min_time as bigint)
   if (p.max_time !== undefined) whereTimeBefore(q, 'v.time_ns', p.max_time as bigint)
   const rows = (await applyIdPage(q.select('v.*'), ctx.page, 'v.entry_id')) as Row[]
-  return { sponsor_failures: rows.map(render) }
+  return { sponsor_failures: rows.map(renderSponsorFailure) }
 }

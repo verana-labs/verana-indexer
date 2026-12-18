@@ -77,13 +77,16 @@ export function mintLinksOfBatch(events: ChainEvent[]): MintLinks {
   return links
 }
 
+export const isMintEvent = (e: ChainEvent): boolean => e.module === 'td' && e.type === 'mint_trust_units'
+
 // Writes the links on the mints of one message batch, those inserted at `height` for the message. Only the columns the
 // links give are set; a row that has a value keeps it.
 export async function resolveMintLinks(
   trx: Trx,
   at: { height: number; txHash: string | null; msgIndex: number | null },
   links: MintLinks,
-  options: { exchange?: boolean } = {}
+  // `last`: only the newest mints of the message, as inner messages of one execution share its index
+  options: { exchange?: boolean; last?: number } = {}
 ): Promise<number> {
   const patch: Record<string, unknown> = {}
   if (links.accreditationId !== null) patch.accreditation_id = String(links.accreditationId)
@@ -94,5 +97,8 @@ export async function resolveMintLinks(
   else query.where('tx_hash', at.txHash)
   if (at.msgIndex === null) query.whereNull('msg_index')
   else query.where('msg_index', at.msgIndex)
+  if (options.last !== undefined) {
+    query.whereIn('id', trx.select('id').from(query.clone().as('m')).orderBy('id', 'desc').limit(options.last))
+  }
   return query.update(patch)
 }

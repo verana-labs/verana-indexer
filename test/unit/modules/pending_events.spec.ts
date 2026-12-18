@@ -71,10 +71,21 @@ describe('pending events (closed world)', () => {
     expect(() => buildRegistry([both])).toThrow(/skipped by vs and handled by vs/)
   })
 
-  test('a handled key leaves the pending list of its module', () => {
-    expect(PENDING_EVENTS.td).toContain('td/close_epoch')
-    expect(pendingSkips('td', { 'td/close_epoch': () => undefined })).not.toContain('td/close_epoch')
-    expect(pendingSkips('td')).toContain('td/close_epoch')
+  test('every event of the table is delivered, so nothing is pending and every one has a handler', async () => {
+    expect(PENDING_EVENTS).toEqual({})
+    expect(pendingSkips('td')).toEqual([])
+    const registry = await loadRegistry()
+    for (const key of [
+      'ac/credential_issuance',
+      'ac/credential_presentation',
+      'di/store_digest',
+      'di/revoke_digest',
+      'di/expire_digest',
+      'di/expire_digest_skipped',
+      'ds/close_epoch',
+      'ds/pay_validator',
+    ])
+      expect({ key, handled: registry.handlers.has(key) }).toEqual({ key, handled: true })
   })
 
   test('the generated list equals the one derived from events.tsv', () => {
@@ -86,12 +97,11 @@ describe('pending events (closed world)', () => {
     expect(Object.values(PENDING_EVENTS).flat()).not.toContain('xr/(none)')
   })
 
-  test('the events of M2 are not pending, the later ones of its modules are', () => {
+  test('the events of M2 are not pending', () => {
     const pending = Object.values(PENDING_EVENTS).flat()
     const m2 = rows.filter((r) => r.owner === 'M2' && r.module !== 'sdk').map((r) => `${r.module}/${r.type}`)
     expect(m2.length).toBeGreaterThan(0)
     for (const key of m2) expect(pending).not.toContain(key)
-    expect(PENDING_EVENTS.co).toEqual(['co/set_sponsor'])
   })
 
   test('every M2 event of the table is skipped by its module until a unit handles it', async () => {
@@ -113,7 +123,7 @@ describe('pending events (closed world)', () => {
     expect(Object.values(M2_TODO).flat()).toEqual([])
   })
 
-  test('the events of M3a are not pending, the later ones are', () => {
+  test('the events of M3a are not pending', () => {
     const pending = Object.values(PENDING_EVENTS).flat()
     const m3a = rows
       .filter((r) => r.owner === 'M3a' && r.module !== 'sdk' && r.type !== '(none)')
@@ -121,10 +131,9 @@ describe('pending events (closed world)', () => {
     expect(m3a).toHaveLength(11)
     for (const key of m3a) expect(pending).not.toContain(key)
     for (const module of ['ec', 'cs', 'xr']) expect(PENDING_EVENTS[module]).toBeUndefined()
-    expect(PENDING_EVENTS.td).toContain('td/close_epoch')
   })
 
-  test('the events of M3b are not pending, the later one of gf is', () => {
+  test('the events of M3b are not pending', () => {
     const pending = Object.values(PENDING_EVENTS).flat()
     const m3b = rows
       .filter((r) => r.owner === 'M3b' && r.module !== 'sdk' && r.type !== '(none)')
@@ -135,7 +144,6 @@ describe('pending events (closed world)', () => {
       'gf/increase_active_governance_framework_version',
     ])
     for (const key of m3b) expect(pending).not.toContain(key)
-    expect(PENDING_EVENTS.gf).toEqual(['gf/accept_corporation_governance_framework'])
   })
 
   test('every M3b event of the table is handled or skipped by its module', async () => {
