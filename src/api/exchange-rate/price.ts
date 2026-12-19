@@ -13,7 +13,10 @@ export async function getPrice(ctx: RouteCtx): Promise<Body> {
   const amount = p.amount as bigint
   if (amount === BigInt(0)) return none('0')
 
-  const types = [p.base_asset_type, p.quote_asset_type] as ('COIN' | 'FIAT')[]
+  const isType = (v: unknown): v is 'COIN' | 'FIAT' => v === 'COIN' || v === 'FIAT'
+  if (!isType(p.base_asset_type)) throw badRequest('base_asset_type is not a known value')
+  if (!isType(p.quote_asset_type)) throw badRequest('quote_asset_type is not a known value')
+  const types = [p.base_asset_type, p.quote_asset_type]
   const assets = [p.base_asset, p.quote_asset] as string[]
   if (!isValidAsset(types[0], assets[0])) throw badRequest(`base_asset is not a valid ${types[0]} asset`)
   if (!isValidAsset(types[1], assets[1])) throw badRequest(`quote_asset is not a valid ${types[1]} asset`)

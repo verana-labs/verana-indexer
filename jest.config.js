@@ -22,24 +22,26 @@ const project = {
   },
 }
 
+const heavy = { ...project, setupFilesAfterEnv: ['<rootDir>/test/config/heavy_timeout.ts'] }
+
 export default {
   maxWorkers: 1,
   projects: [
     { ...project, displayName: 'unit', testMatch: ['<rootDir>/test/unit/**/*.spec.ts'] },
     {
-      ...project,
+      ...heavy,
       displayName: 'db',
       testMatch: ['<rootDir>/test/db/**/*.spec.ts'],
       globalSetup: '<rootDir>/test/config/global_setup.ts',
       globalTeardown: '<rootDir>/test/config/global_teardown.ts',
     },
     {
-      ...project,
+      ...heavy,
       displayName: 'spec',
       testMatch: ['<rootDir>/test/spec/**/*.spec.ts'],
       globalSetup: '<rootDir>/test/config/global_setup.ts',
       globalTeardown: '<rootDir>/test/config/global_teardown.ts',
     },
-    { ...project, displayName: 'replay', testMatch: ['<rootDir>/test/replay/**/*.spec.ts'] },
+    { ...heavy, displayName: 'replay', testMatch: ['<rootDir>/test/replay/**/*.spec.ts'] },
   ],
 }

@@ -14,6 +14,7 @@ describe('api config', () => {
     expect([c.requestTimeoutMs, c.maxQueryBytes, c.maxBodyBytes, c.stateCacheMs]).toEqual([
       10_000, 16_384, 65_536, 1000,
     ])
+    expect(c.readPoolMax).toBe(32)
     expect(apiConfig({ API_REQUEST_TIMEOUT_MS: '250', API_READ_POOL_MAX: '3' })).toMatchObject({
       requestTimeoutMs: 250,
       readPoolMax: 3,

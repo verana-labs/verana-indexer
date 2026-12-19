@@ -1,13 +1,5 @@
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import type { Knex } from 'knex'
-import { listMigrationFiles, MIGRATION_NAME } from '../../../src/common/utils/migrations'
-import { openEmptyDb } from '../core/harness'
-
-const dir = path.join(process.cwd(), 'src', 'migrations')
-const all = listMigrationFiles(dir, '.ts').map((f) => f.slice(0, -3))
-const files = all.filter((f) => f.startsWith('m3b_'))
-const before = all.filter((f) => f < 'm3b_')
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 let t: Awaited<ReturnType<typeof openEmptyDb>>
 
@@ -18,60 +10,9 @@ afterEach(async () => {
   await t.close()
 })
 
-const load = (name: string): Promise<{ up(k: Knex): Promise<void>; down(k: Knex): Promise<void> }> =>
-  import(path.join(dir, name))
-
-const upTo = async (names: string[]): Promise<void> => {
-  for (const name of names) await (await load(name)).up(t.db)
-}
-
-const tables = async (): Promise<string[]> => {
-  const { rows } = await t.db.raw(
-    'SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename'
-  )
-  return (rows as { tablename: string }[]).map((r) => r.tablename)
-}
-
-// Columns, nullability and generation of every table, and every index definition
-const shape = async (): Promise<{ columns: unknown[]; indexes: unknown[] }> => {
-  const columns = await t.db.raw(
-    `SELECT table_name, column_name, data_type, is_nullable, is_generated FROM information_schema.columns
-     WHERE table_schema = current_schema() ORDER BY 1, 2`
-  )
-  const indexes = await t.db.raw(
-    'SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY 1, 2'
-  )
-  return { columns: columns.rows, indexes: indexes.rows }
-}
-
 describe('M3b migrations', () => {
-  test('there is one gf migration and its name is valid', () => {
-    expect(files).toEqual(['m3b_gf_001_governance_frameworks'])
-    for (const name of files) expect(MIGRATION_NAME.test(name)).toBe(true)
-  })
-
-  test('up adds the two entities and the language key, down removes exactly them, and up again restores the shape', async () => {
-    await upTo(before)
-    const base = await tables()
-    const baseShape = await shape()
-    await upTo(files)
-    const created = await tables()
-    expect(created.filter((n) => !base.includes(n))).toEqual([
-      'ecosystem_acceptance_keys',
-      'ecosystem_acceptance_v',
-      'network_governance_keys',
-      'network_governance_v',
-    ])
-    const upShape = await shape()
-    for (const name of [...files].reverse()) await (await load(name)).down(t.db)
-    expect(await tables()).toEqual(base)
-    expect(await shape()).toEqual(baseShape)
-    await upTo(files)
-    expect(await shape()).toEqual(upShape)
-  })
-
   test('the document table has the generated folded language key and the nullable modified column', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const { rows } = await t.db.raw(
       `SELECT column_name, is_nullable, is_generated FROM information_schema.columns
        WHERE table_schema = current_schema() AND table_name = 'governance_framework_document_v'
@@ -95,54 +36,8 @@ describe('M3b migrations', () => {
     ])
   })
 
-  test('A3 rows M2 stored without times take the first segment genesis time in whole seconds', async () => {
-    await upTo(before)
-    // the columns as an earlier build of m2_co_001 made them
-    await t.db.raw('ALTER TABLE governance_framework_version_v ALTER COLUMN created DROP NOT NULL')
-    await t.db.raw('ALTER TABLE governance_framework_document_v ALTER COLUMN created DROP NOT NULL')
-    await t.db.raw('ALTER TABLE governance_framework_document_v DROP COLUMN modified')
-    const g = 1764597200123456789n
-    await t.db('segments').insert({
-      seq: 1,
-      chain_id: 'c-1',
-      kind: 'FIRST',
-      initial_height: 1,
-      genesis_time_ns: g.toString(),
-    })
-    const version = (id: number, corporation: number | null, v: number) => ({
-      entry_id: id,
-      valid_from: 1,
-      id,
-      ecosystem_id: null,
-      corporation_id: corporation,
-      created: null,
-      version: v,
-      active_since: null,
-    })
-    await t.db('governance_framework_version_v').insert([version(1, 1, 1), version(2, 1, 2), version(3, null, 1)])
-    await t.db('governance_framework_document_v').insert({
-      entry_id: 1,
-      valid_from: 1,
-      id: 1,
-      gfv_id: 1,
-      created: null,
-      language: 'en',
-      url: 'u',
-      digest_sri: 'd',
-    })
-    await upTo(files)
-    const second = (1764597200n * 1000000000n).toString()
-    const rows = await t.db('governance_framework_version_v').select('id', 'created', 'active_since').orderBy('id')
-    expect(rows).toEqual([
-      { id: '1', created: second, active_since: second },
-      { id: '2', created: second, active_since: null },
-      { id: '3', created: second, active_since: null },
-    ])
-    expect(await t.db('governance_framework_document_v').first('created')).toEqual({ created: second })
-  })
-
   test('the indexes of the methods are there', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const { rows } = await t.db.raw('SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()')
     const names = new Set((rows as { indexname: string }[]).map((r) => r.indexname))
     for (const index of [
@@ -162,7 +57,7 @@ describe('M3b migrations', () => {
   })
 
   test('the indexes the owner and language indexes cover are not created', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const { rows } = await t.db.raw('SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()')
     const names = new Set((rows as { indexname: string }[]).map((r) => r.indexname))
     for (const index of ['governance_framework_version_v_corporation_idx', 'governance_framework_document_v_gfv_idx'])
@@ -170,7 +65,7 @@ describe('M3b migrations', () => {
   })
 
   test('the history queries of GF-QRY-4 read the acceptance items through their indexes', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     await t.db.raw(`
       INSERT INTO activity_items (id, height, time_ns, origin, entity_type, entity_key, changes)
       SELECT n, n, n, 'TX',

@@ -1,21 +1,49 @@
 # Verana Indexer
 
-The **Verana Indexer** indexes a Verana (VPR) chain and serves its state over HTTP and WebSocket APIs for wallets, applications and the Verifiable Trust resolver.
+The **Verana Indexer** indexes a Verana (VPR) chain from its genesis and serves its state, with its history, over HTTP and WebSocket APIs for wallets, applications and other services. It implements the Indexer v5 specification ([verana-labs/verana-spec](https://github.com/verana-labs/verana-spec), `v5/verana-indexer`).
 
-The branch is being ported to the Indexer v5 specification. The v4 domain layer was removed and is rebuilt milestone by milestone; what remains is the service skeleton, configuration, test infrastructure and a few reusable helpers.
+The trust resolver part of the specification (trust evaluation, Resolve and the filters that read derived trust) is not in this version; the routes that will carry it refuse those parameters with a 400.
+
+## What it indexes
+
+For every block from the genesis height the indexer reads the block and its results from a CometBFT node, decodes the messages and events and applies them, in block order, to PostgreSQL:
+
+- the state of every VPR module at every height: corporations, groups and the council, governance frameworks, ecosystems, credential schemas, verifiable services, accreditations, participants and delegations, digests, trust deposits, exchange rates and records, distribution, and the module parameters;
+- an activity item for every change of an entity, with its history, and the events the specification names;
+- statistics, and a snapshot of the indexer state.
+
+State is versioned by block height, so every Get and List method answers for a past height. A genesis is seeded before the first block, for a first genesis and an exported one alike; an exported genesis starts a new segment of the same index.
 
 ## Overview
 
-Small Node applications written in TypeScript on the [Moleculer](https://moleculer.services/) framework, backed by PostgreSQL and Redis.
+Two Moleculer services on Node.js, written in TypeScript, backed by PostgreSQL and Redis:
 
-- `src/moleculer.config.ts`, `src/base` – broker configuration and service base class
-- `src/services/api` – HTTP gateway (health route only for now), CORS settings, WebSocket server base
-- `src/knexfile.ts`, `src/common` – database configuration, environment loading, generic helpers
-- `src/scripts` – migration runner, build helper, log capture
+- `applier` (`src/services/core`) – reads blocks from the node (`src/core/fetch`), splits and applies them through the module handlers (`src/core`, `src/modules`) and follows the chain tip
+- `api` (`src/services/api`, `src/api`) – the read API: `/v5/<module>/...` routes, `/v5/indexer/*` (status, version, block height, params, events, changes, history, snapshot) and the WebSocket `/v5/indexer/subscribe`. A few fields are read from the node's REST at the height asked (see Node requirements)
+- `src/migrations` – the schema, one baseline migration; `src/scripts/migrate-if-needed.ts` runs it
+- `src/gen` – message codecs generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves
+
+## Node requirements
+
+The indexer reads, for every block from the genesis `initial_height`, the block and its block results. The node it reads MUST hold both: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`. A node started from a state-sync snapshot holds no earlier block and cannot serve a sync from genesis. Queries of current state cannot replace the blocks: an entry the chain deleted, and the attributes of past events, exist only there.
+
+The fields the indexer proxies from the node for past blocks need the state of those blocks too, so the node behind `NODE_REST_URL` must be an archive node (`pruning = "nothing"`).
+
+Endpoints used:
+
+| Endpoint | Use |
+| -------- | --- |
+| CometBFT RPC `status` | chain id, latest and earliest height |
+| CometBFT RPC `genesis`, `genesis_chunked` | the genesis document, unless `GENESIS_FILE` is set |
+| CometBFT RPC `block`, `block_results` | every block and its results, in HTTP batches |
+| Node REST `/cosmos/base/tendermint/v1beta1/node_info`, `/blocks/latest` | node version and height for the status routes |
+| Node REST `/ac/v1/beneficiaries`, `/de/v1/authz/get`, `/de/v1/sponsorship/get`, `/vs/v1/get`, `/poa/v1/council`, `/td/v1/params`, `/cosmos/feegrant/v1beta1/allowance/{granter}/{grantee}` | chain-proxied fields, queried at the height of the request (`x-cosmos-block-height`) |
+
+The REST endpoints are optional: without `NODE_REST_URL` the proxied fields are left out.
 
 ## Setup
 
-Requires Node 22 or newer and pnpm 10.
+Requires Node 22 or newer, pnpm 10 and Docker (for PostgreSQL and Redis in development).
 
 ```bash
 pnpm i
@@ -23,42 +51,102 @@ cp .env.example .env
 pnpm run docker:dev
 ```
 
-`pnpm run docker:dev` starts PostgreSQL and Redis with Docker, runs the migrations and starts the services with hot reload. Make sure the ports are free. `pnpm run up`, `stop` and `down` manage only the `psql` and `redis` services of `docker/docker-compose.yml`.
+`pnpm run docker:dev` starts PostgreSQL and Redis with Docker, runs the migrations and starts both services with hot reload. Make sure the ports are free. `pnpm run up`, `stop` and `down` manage only the `psql` and `redis` services of `docker/docker-compose.yml`.
 
-The Verana message codecs in `src/gen` are generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves.
+Set `CHAIN_RPC` in `.env` to the RPC of the node to index; without it the `api` service runs and the `applier` does not start.
+
+Production:
+
+```bash
+pnpm run build && pnpm run migrate && pnpm start
+```
+
+Docker image and stack:
+
+```bash
+docker build -f docker/Dockerfile -t verana-indexer:dev .
+docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
+```
+
+`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC`, `NODE_REST_URL`, `PREVIOUS_CHAIN_RPC` and `VPR_ID` can be set in the environment of the compose command. The Helm chart is in `charts/` (see `charts/README.md`).
+
+To replay recordings of a chain into an empty database: `pnpm exec tsx src/scripts/replay_cli.ts <recording.jsonl.gz>...`.
 
 ## Configuration
 
-The application is configured through environment variables; `.env.example` lists them all. A `.env` file in the working directory is read first, then `.env.example` fills any gap.
+Everything is set through environment variables. `.env.example` lists them all with their defaults. A `.env` file in the working directory is read first, then `.env.example` fills any gap, so a value set in `.env.example` is the default of every run.
 
-**Network:** `CHAIN_ID`, `RPC_ENDPOINT`, `LCD_ENDPOINT`.
+**Chain**
 
-**Database:** `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and the pool and timeout knobs `POSTGRES_POOL_MAX`, `POSTGRES_STATEMENT_TIMEOUT`, `POSTGRES_QUERY_TIMEOUT`, `DB_QUERY_TIMEOUT_MS`, `POSTGRES_CONNECTION_TIMEOUT`, `POSTGRES_POOL_ACQUIRE_TIMEOUT`, `POSTGRES_POOL_CREATE_TIMEOUT`, `POSTGRES_POOL_DESTROY_TIMEOUT`.
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `CHAIN_RPC` | CometBFT RPC of the node; `RPC_ENDPOINT` is used when it is not set | none |
+| `PREVIOUS_CHAIN_RPC` | RPC of the node of the chain before an exported genesis, read once up to its last block | none |
+| `GENESIS_FILE` | genesis file read instead of the node's genesis | none |
+| `VPR_ID` | `vpr_id` when the genesis carries none | the chain id of the first segment |
+| `NODE_REST_URL` | REST of the node for the chain-proxied fields | none |
+| `NODE_REST_URLS` | JSON object of earlier chain ids to their REST URLs | none |
+| `BLOCK_INTERVAL_MS` | block interval of the chain; the follow poll and the status route use it | `1000` |
+| `APPLY_COMMIT_BLOCKS`, `APPLY_COMMIT_MS` | a commit closes after this many blocks or milliseconds | `500`, `2000` |
+| `PREFETCH_BYTES` | bytes of fetched blocks held ahead of the applier | `67108864` |
+| `PARTITION_STEP` | block height range of one partition of the block tables; fixed once the tables exist | `1000000` |
 
-**Redis:** `TRANSPORTER` (service bus) and `CACHER`, for example `redis://127.0.0.1:6379`.
+**API**
 
-**Runtime:**
-- `SERVICEDIR` / `SERVICES` – which service files Moleculer loads (`dist/src/services` and `**/*.service.js` in production, `src/services/` and `**/*.service.ts` in development)
-- `PORT` – API gateway port (default `3001`)
-- `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` – CORS answered by the gateway
-- `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` – a subscriber whose send buffer stays over the byte limit (default 8 MiB) for the window (default 10000) is closed with 1011
-- `WS_MAX_CONNECTIONS` – subscription connections; new peers over the limit are closed with 1013 (default 10000)
-- `MOLECULER_NAMESPACE`, `NAMESPACE`, `NODEID`, `REDIS_DB_NUMBER` – isolation between indexers sharing a Redis
-- `LOGLEVEL`, `LOGGERTYPE`, `LOG_TO_CONSOLE`, `LOG_TO_FILE`, `LOG_FILE_PATH` and the other `LOGGER*` keys – logging
-- `MIGRATION_MODE=lightweight` – minimal pool sizes for migrations; `src/scripts/migrate-if-needed.ts` sets it
-- Moleculer knobs (`REQUEST_TIMEOUT`, `RETRYPOLICY`, `BREAKER_ENABLED`, `BULKHEAD_ENABLED`, `METRICS_*`, `TRACING_*`, ...) – see the [Moleculer configuration reference](https://moleculer.services/docs/0.14/configuration.html)
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `PORT` | HTTP and WebSocket port | `3001` |
+| `API_REQUEST_TIMEOUT_MS` | per-request deadline; past it the answer is 503 | `10000` |
+| `API_RETRY_AFTER_SECONDS` | `Retry-After` of a 503 | `5` |
+| `API_MAX_BODY_BYTES` | request bodies larger than this are 413 | `65536` |
+| `API_READ_POOL_MAX` | connections of the read pool of the API, one per request in flight | `32` |
+| `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` | a subscriber whose send buffer stays over the byte limit for the window is closed with 1011 | `8388608`, `10000` |
+| `WS_MAX_CONNECTIONS` | subscription connections; new peers over the limit are closed with 1013 | `10000` |
+| `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` | CORS answered by the gateway; set `CORS_ENABLED=false` when a proxy in front adds the headers | `true`, `*`, `GET,POST,OPTIONS` |
+
+**Database and Redis**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | the database | `localhost`, none, none, none, `verana_testnet1` |
+| `POSTGRES_POOL_MAX` | pool of the services | `100` |
+| `POSTGRES_STATEMENT_TIMEOUT`, `POSTGRES_QUERY_TIMEOUT` | milliseconds | `600000` |
+| `POSTGRES_CONNECTION_TIMEOUT`, `POSTGRES_POOL_ACQUIRE_TIMEOUT`, `POSTGRES_POOL_CREATE_TIMEOUT`, `POSTGRES_POOL_DESTROY_TIMEOUT` | pool timeouts, milliseconds | `60000`, `60000`, `30000`, `5000` |
+| `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS` | idle-in-transaction timeout of a connection | `30000` |
+| `DB_QUERY_TIMEOUT_MS`, `HEAVY_BROKER_CALL_TIMEOUT_MS` | timeouts of heavy queries and calls | `120000`, `600000` |
+| `MIGRATION_MODE=lightweight` | minimal pool sizes; `src/scripts/migrate-if-needed.ts` sets it | unset |
+| `TRANSPORTER`, `CACHER` | Redis URLs of the service bus and the cache, e.g. `redis://127.0.0.1:6379` | none |
+
+**Runtime and logging**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `NODE_ENV` | `production`, `development` or `test` | none |
+| `SERVICEDIR`, `SERVICES` | service files Moleculer loads (`dist/src/services` and `**/*.service.js` in production, `src/services/` and `**/*.service.ts` in development) | none |
+| `NAMESPACE`, `NODEID` | Moleculer namespace and node id prefix; give each indexer on a shared Redis its own namespace | none |
+| `LOGLEVEL`, `LOGGERTYPE`, `LOGGERCOLORS`, `LOGGERMODULECOLORS`, `LOGGERFORMATTER`, `LOGGERAUTOPADDING` | console logging | `info`, `Console`, `true`, `false`, `full`, `false` |
+| `LOG_TO_CONSOLE`, `LOG_TO_FILE`, `LOG_FILE_PATH`, `LOG_DIR`, `ERROR_LOG_FILE` | log capture of `src/scripts/global-log-capture.mjs` | `true`, `false`, `logs/errors.log` |
+| `METRICS_ENABLED`, `METRICS_TYPE`, `METRICS_PORT`, `METRICS_PATH` | Moleculer metrics (`.env.example` turns them off) | `1`, `Prometheus`, `3030`, `/metrics` |
+| `TRACING_ENABLED`, `TRACING_TYPE`, `TRACING_ZIPKIN_URL`, `TRACING_COLORS`, `TRACING_WIDTH`, `TRACING_GUAGEWIDTH` | Moleculer tracing | `false`, `Console`, `http://zipkin:9411`, `true`, `100`, `40` |
+| `GITHUB_RUN_NUMBER`, `BUILD_NUMBER`, `CI_PIPELINE_IID` | the first one set is the build number of the version string | none |
+| `SERIALIZER`, `REQUEST_TIMEOUT`, `RETRYPOLICY`, `RETRIES`, `RETRYDELAY`, `RETRYMAXDELAY`, `RETRYFACTOR`, `MAXCALLLEVEL`, `HEARTBEATINTERVAL`, `HEARTBEATTIMEOUT`, `CTXPARAMSCLONING`, `TRACKING_ENABLED`, `TRACKINGSHUTDOWNTIME`, `BALANCER_ENABLED`, `STRATEGY`, `PREFERLOCAL`, `BREAKER_ENABLED`, `BREAKERTHRESHOLD`, `BREAKERMINREQCOUNT`, `WINDOWTIME`, `HALFOPENTIME`, `BULKHEAD_ENABLED`, `CONCURRENCY`, `MAXQUEUESIZE` | Moleculer broker settings, see the [configuration reference](https://moleculer.services/docs/0.14/configuration.html) | see `.env.example` |
+
+The test suites read `POSTGRES_DB_TEST`, `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD`, `TEST_DB_NAME` and `TEST_REDIS_URL`.
 
 ## Tests
 
-Jest runs three projects with one worker:
+Jest runs four projects with one worker:
 
 ```bash
 pnpm run test:unit     # no database
 pnpm run test:db       # needs PostgreSQL
-pnpm run test:replay   # recorded-chain replays (none yet)
+pnpm run test:spec     # the specification, over recorded chains and the API, needs PostgreSQL
+pnpm run test:replay   # replays of recordings of a real chain
 ```
 
-The `db` project connects through `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`; unset values fall back to `localhost` and the `POSTGRES_*` settings, with `POSTGRES_DB_TEST` as the database. The database is created when it is missing. When any of `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME` or `TEST_DB_USER` is set, the database counts as externally configured: no Docker service is started and the suite fails fast if PostgreSQL is unreachable. When none is set and PostgreSQL is unreachable, the suite starts `psql` (and `redis`, unless `TEST_REDIS_URL` is set) from `docker/docker-compose.yml`, and refuses if a container with the same fixed name belongs to another compose project.
+The `db` and `spec` projects connect through `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`; unset values fall back to `localhost` and the `POSTGRES_*` settings, with `POSTGRES_DB_TEST` as the database. The database is created when it is missing. When any of `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME` or `TEST_DB_USER` is set, the database counts as externally configured: no Docker service is started and the suite fails fast if PostgreSQL is unreachable. When none is set and PostgreSQL is unreachable, the suite starts `psql` (and `redis`, unless `TEST_REDIS_URL` is set) from `docker/docker-compose.yml`, and refuses if a container with the same fixed name belongs to another compose project.
+
+CI (`.github/workflows/test.yml`) runs the projects in parallel jobs, each with its own PostgreSQL and Redis: `unit`, `db` in 3 shards, `spec` in 10 and `replay` in 4 (`jest --selectProjects <project> --shard=<i>/<n>`). A job checks that every `*.spec.ts` file belongs to a project, and the `test` job passes only when every shard does. When a project grows, raise its shard count in the matrix.
 
 ## Checks
 
@@ -70,4 +158,4 @@ pnpm run build
 
 ## Deployment
 
-The Docker image is built from `docker/Dockerfile`; the Helm chart is in `charts/` (see `charts/README.md`). For a different network adjust `CHAIN_ID`, `RPC_ENDPOINT`, `LCD_ENDPOINT` and the database credentials.
+The Docker image is built from `docker/Dockerfile`; the Helm chart is in `charts/` (see `charts/README.md`). For a different network set `CHAIN_RPC`, `NODE_REST_URL` and the database credentials.

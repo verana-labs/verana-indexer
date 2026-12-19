@@ -89,6 +89,38 @@ export function renderStatsText(raw: Record<string, string>): Record<string, unk
   return out
 }
 
+const JSON_COLUMNS = COLUMNS.map((c) => ({
+  decimal: c.decimal,
+  cumulative: c.cumulative,
+  delta: c.delta,
+  cumulativeKey: `,${JSON.stringify(c.cumulativeField)}:`,
+  deltaKey: `,${JSON.stringify(c.deltaField)}:`,
+  cumulativeField: c.cumulativeField,
+  deltaField: c.deltaField,
+}))
+
+function counterJson(field: string, text: string): string {
+  const n = Number(text)
+  if (!Number.isSafeInteger(n)) throw new TypeError(`number at "${field}" is not a safe value`)
+  return String(n)
+}
+
+// The JSON text of renderStatsText(raw), built without the intermediate object
+export function renderStatsJson(raw: Record<string, string>): string {
+  let out = `{"id":${JSON.stringify(raw.id)},"granularity":${JSON.stringify(raw.granularity)},"timestamp":${JSON.stringify(
+    encodeTimeNs(BigInt(raw.bucket_ns), 'seconds')
+  )},"entity_type":${JSON.stringify(raw.entity_type)},"entity_id":${
+    raw.entity_type === 'GLOBAL' ? 'null' : JSON.stringify(raw.entity_id)
+  }`
+  for (const c of JSON_COLUMNS) {
+    out += c.cumulativeKey
+    out += c.decimal ? `"${decimalOfText(raw[c.cumulative])}"` : counterJson(c.cumulativeField, raw[c.cumulative])
+    out += c.deltaKey
+    out += c.decimal ? `"${decimalOfText(raw[c.delta])}"` : counterJson(c.deltaField, raw[c.delta])
+  }
+  return `${out}}`
+}
+
 export function renderStatsEntry(row: StatsRow): Record<string, unknown> {
   const raw: Record<string, string> = {
     id: String(row.id),

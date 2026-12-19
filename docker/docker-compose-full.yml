@@ -1,4 +1,5 @@
-version: "2.4"
+# Indexer, PostgreSQL and Redis. Build the image first (docker build -f docker/Dockerfile -t verana-indexer:dev .), then:
+#   docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
 services:
   indexer:
     image: verana-indexer:dev
@@ -10,12 +11,23 @@ services:
       CACHER: redis://redis:6379
       NODE_ENV: production
       NAMESPACE: verana
+      # CometBFT RPC of a node that holds every block and its results from the genesis height
+      CHAIN_RPC: ${CHAIN_RPC:-https://rpc.testnet.verana.network/}
+      # REST of the node (chain-proxied fields); empty leaves the proxy off
+      NODE_REST_URL: ${NODE_REST_URL:-}
+      PREVIOUS_CHAIN_RPC: ${PREVIOUS_CHAIN_RPC:-}
+      VPR_ID: ${VPR_ID:-}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_HOST: psql
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "3001:3001"
+    depends_on:
+      psql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - dev_network
 

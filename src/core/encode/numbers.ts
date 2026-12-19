@@ -2,8 +2,12 @@ import type { Coin } from '../types'
 
 const ZERO = BigInt(0)
 
+const CANONICAL_INT = /^(?:0|-?[1-9]\d*)$/
+const CANONICAL_DEC18 = /^(?:0|[1-9]\d*)\.\d{18}$/
+
 // Decimal string of an int64 or uint64 value
 export function encodeInt64(v: bigint | number | string): string {
+  if (typeof v === 'string' && CANONICAL_INT.test(v)) return v
   if (typeof v === 'number' && !Number.isSafeInteger(v)) throw new RangeError(`not a safe integer: ${v}`)
   if (typeof v === 'string' && !/^-?\d+$/.test(v)) throw new RangeError(`not an integer: ${v}`)
   return BigInt(v).toString()
@@ -21,6 +25,7 @@ export const DEC18_SCALE = BigInt('1000000000000000000')
 
 // Exactly 18 fractional digits; a longer fraction must end in zeros, nothing is rounded
 export function encodeDec18(v: string | bigint | number): string {
+  if (typeof v === 'string' && CANONICAL_DEC18.test(v)) return v
   let text = String(v)
   if (typeof v === 'number' && !/^-?\d+(\.\d+)?$/.test(text)) throw new RangeError(`not a plain decimal: ${text}`)
   const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(text)

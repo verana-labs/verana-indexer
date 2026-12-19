@@ -172,7 +172,9 @@ export class ActivityItemWriter implements ItemWriter {
       encoded[name] = value === null ? null : field.encode(value)
     }
 
-    const current = src.origin === 'GENESIS' ? null : await ctx.store.get(ctx.trx, def, entryId, src.height)
+    const live = await ctx.store.get(ctx.trx, def, entryId, src.height)
+    // a restart item has no previous values; its routes still see the state it removes or replaces
+    const current = src.origin === 'GENESIS' ? null : live
     const previous: Record<string, Json> = {}
     if (current) {
       for (const name of Object.keys(encoded)) {
@@ -186,7 +188,7 @@ export class ActivityItemWriter implements ItemWriter {
       key,
       validFrom: src.height,
       validTo: null,
-      fields: { ...(current?.fields ?? {}), ...changes },
+      fields: { ...(live?.fields ?? {}), ...changes },
     }
     const routing = await def.route(ctx, entry, src)
 

@@ -1,11 +1,11 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, jest, test } from '@jest/globals'
 import { genesisKind } from '../../../../src/core/genesis/kind'
 import { loadGenesis, parseGenesis } from '../../../../src/core/genesis/loader'
 import { continuityFailures } from '../../../../src/core/genesis/restart'
-import { genesisMsg, sameState } from '../../../../src/core/genesis/seed'
+import { collectRecords, genesisMsg, sameState, unseededKeys } from '../../../../src/core/genesis/seed'
 import { resolveVprId, vprIdOfAppState } from '../../../../src/core/genesis/vpr_id'
 import { NUMERIC_ENTITY } from '../../../fixtures/entities'
 
@@ -99,5 +99,39 @@ describe('seed helpers', () => {
     })
     expect(m.typeUrl).toBe('/cosmos.group.v1.MsgSubmitProposal')
     expect(m.inner).toEqual([{ typeUrl: '/verana.vs.v1.MsgUpdateParams', value: { authority: 'a' }, inner: null }])
+  })
+})
+
+describe('unseeded genesis keys', () => {
+  const registry = { seedOrder: [{ name: 'co' }, { name: 'gf' }] } as never
+  const appState = { co: {}, gf: {}, vpr_id: 'v', staking: {}, bank: {} }
+
+  test('lists the keys no module seeds, sorted, without the ones the core reads', () => {
+    expect(unseededKeys(appState, registry)).toEqual(['bank', 'staking'])
+    expect(unseededKeys(undefined, registry)).toEqual([])
+    expect(unseededKeys({ co: {} }, registry)).toEqual([])
+  })
+
+  test('one warning per seeding with the keys, none when all are seeded', async () => {
+    const warn = jest.fn()
+    const env = (state: unknown) =>
+      ({
+        registry: {
+          seedOrder: [
+            { name: 'co', seed: async () => [] },
+            { name: 'gf', seed: async () => [] },
+          ],
+        },
+        ctx: { log: { warn } },
+        genesis: {},
+        appState: state,
+      }) as never
+    await collectRecords(env(appState))
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toContain('bank, staking')
+    expect(warn.mock.calls[0][1]).toEqual({ keys: ['bank', 'staking'] })
+    warn.mockClear()
+    await collectRecords(env({ vpr_id: 'v' }))
+    expect(warn).not.toHaveBeenCalled()
   })
 })

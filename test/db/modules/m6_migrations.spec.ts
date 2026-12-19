@@ -1,13 +1,5 @@
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import type { Knex } from 'knex'
-import { listMigrationFiles, MIGRATION_NAME } from '../../../src/common/utils/migrations'
-import { openEmptyDb } from '../core/harness'
-
-const dir = path.join(process.cwd(), 'src', 'migrations')
-const all = listMigrationFiles(dir, '.ts').map((f) => f.slice(0, -3))
-const files = all.filter((f) => f.startsWith('m6_'))
-const before = all.filter((f) => f < 'm6_')
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 let t: Awaited<ReturnType<typeof openEmptyDb>>
 
@@ -18,33 +10,11 @@ afterEach(async () => {
   await t.close()
 })
 
-const load = (name: string): Promise<{ up(k: Knex): Promise<void>; down(k: Knex): Promise<void> }> =>
-  import(path.join(dir, name))
-
-const upTo = async (names: string[]): Promise<void> => {
-  for (const name of names) await (await load(name)).up(t.db)
-}
-
-const tables = async (): Promise<string[]> => {
+const _tables = async (): Promise<string[]> => {
   const { rows } = await t.db.raw(
     'SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename'
   )
   return (rows as { tablename: string }[]).map((r) => r.tablename)
-}
-
-const shape = async (): Promise<{ columns: unknown[]; indexes: unknown[]; constraints: unknown[] }> => {
-  const columns = await t.db.raw(
-    `SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
-     WHERE table_schema = current_schema() ORDER BY 1, 2`
-  )
-  const indexes = await t.db.raw(
-    'SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY 1, 2'
-  )
-  const constraints = await t.db.raw(
-    `SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
-     WHERE connamespace = current_schema()::regnamespace ORDER BY 1, 2`
-  )
-  return { columns: columns.rows, indexes: indexes.rows, constraints: constraints.rows }
 }
 
 const indexDefs = async (table: string): Promise<Record<string, string>> => {
@@ -56,34 +26,8 @@ const indexDefs = async (table: string): Promise<Record<string, string>> => {
 }
 
 describe('M6 migrations', () => {
-  test('one di, one ex and one ds migration, with valid names', () => {
-    expect(files).toEqual(['m6_di_001_digests', 'm6_ds_001_payouts', 'm6_ex_001_exchange_records'])
-    for (const name of files) expect(MIGRATION_NAME.test(name)).toBe(true)
-  })
-
-  test('up adds the digest, exchange record and payout tables, down removes exactly them, and up again restores the shape', async () => {
-    await upTo(before)
-    const base = await tables()
-    const baseShape = await shape()
-    await upTo(files)
-    const created = await tables()
-    expect(created.filter((n) => !base.includes(n))).toEqual([
-      'digest_keys',
-      'digest_v',
-      'epoch_payout_v',
-      'exchange_record_v',
-      'validator_payout',
-    ])
-    const upShape = await shape()
-    for (const name of [...files].reverse()) await (await load(name)).down(t.db)
-    expect(await tables()).toEqual(base)
-    expect(await shape()).toEqual(baseShape)
-    await upTo(files)
-    expect(await shape()).toEqual(upShape)
-  })
-
   test('the digest lists have their indexes, the live and due ones partial', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const defs = await indexDefs('digest_v')
     for (const name of [
       'vs',
@@ -109,7 +53,7 @@ describe('M6 migrations', () => {
   })
 
   test('the exchange record lists have their indexes, the exchange id lower-cased', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const defs = await indexDefs('exchange_record_v')
     for (const name of [
       'exchange',
@@ -142,7 +86,7 @@ describe('M6 migrations', () => {
   })
 
   test('the payout tables have the indexes of their filters', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     expect(Object.keys(await indexDefs('validator_payout')).sort()).toEqual([
       'validator_payout_epoch_idx',
       'validator_payout_height_idx',
@@ -168,7 +112,7 @@ describe('M6 migrations', () => {
   })
 
   test('an ended digest names EXPIRED or GENESIS_REMOVED and a source is one of the three', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     for (const [i, reason] of ['EXPIRED', 'GENESIS_REMOVED'].entries())
       await t.db('digest_v').insert(digest({ entry_id: i + 1, deleted: true, deleted_at: 9, end_reason: reason }))
     await expect(
@@ -178,7 +122,7 @@ describe('M6 migrations', () => {
   })
 
   test('an exchange record is an issuance or a presentation, and several may share an exchange id', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const row = (over: Record<string, unknown>) => ({
       entry_id: 1,
       valid_from: 5,

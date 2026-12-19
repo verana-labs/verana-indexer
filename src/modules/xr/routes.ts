@@ -29,12 +29,15 @@ const amount: Parser<bigint> = (raw) => {
   return value
 }
 
-const pair = (required: boolean) => [
-  param('base_asset_type', assetType, { required }),
+const pair = (required: boolean, type: Parser<string> = assetType) => [
+  param('base_asset_type', type, { required }),
   param('base_asset', asset, { required }),
-  param('quote_asset_type', assetType, { required }),
+  param('quote_asset_type', type, { required }),
   param('quote_asset', asset, { required }),
 ]
+
+// Get Price checks the types after its zero-amount step
+const looseType: Parser<string> = (raw) => raw
 
 export default [
   paramsRoute({
@@ -67,7 +70,7 @@ export default [
   defineRoute({
     path: '/v5/exchange-rate/price',
     response: 'GetPriceResponse',
-    params: [...pair(true), param('amount', amount, { required: true })],
+    params: [...pair(true, looseType), param('amount', amount, { required: true })],
     handler: getPrice,
   }),
   defineRoute({

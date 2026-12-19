@@ -62,6 +62,9 @@ importers:
       semver:
         specifier: ^7.7.3
         version: 7.7.3
+      undici:
+        specifier: 7.30.5
+        version: 7.30.5
       ws:
         specifier: ^8.18.3
         version: 8.18.3
@@ -3017,6 +3020,10 @@ packages:
 
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
+  undici@7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
+    engines: {node: '>=20.18.1'}
 
   universalify@2.0.1:
     resolution: {integrity: sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==}
@@ -6341,6 +6348,8 @@ snapshots:
     optional: true
 
   undici-types@6.21.0: {}
+
+  undici@7.30.5: {}
 
   universalify@2.0.1: {}
 

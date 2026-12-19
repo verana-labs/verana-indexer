@@ -150,13 +150,11 @@ describe('core tables', () => {
     )
   })
 
-  test('the core migrations roll back cleanly', async () => {
+  test('the baseline rolls back cleanly', async () => {
     const path = await import('node:path')
     const { listMigrationFiles } = await import('../../../src/common/utils/migrations')
     const dir = path.join(process.cwd(), 'src', 'migrations')
-    const files = listMigrationFiles(dir, '.ts')
-      .filter((f) => f.startsWith('m1a_core_'))
-      .reverse()
+    const files = listMigrationFiles(dir, '.ts').reverse()
     for (const file of files) await (await import(path.join(dir, file))).down(t.db)
     for (const table of ['segments', 'blocks', 'txs', 'activity_items', 'indexer_state']) {
       expect(await t.db.schema.hasTable(table)).toBe(false)

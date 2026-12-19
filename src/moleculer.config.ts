@@ -4,10 +4,6 @@ import * as os from 'os'
 // import 'reflect-metadata';
 import { inspect } from 'util'
 import { Config } from './common'
-import InterNamespaceMiddleware from './middlewares/internamespace'
-// import pick from 'lodash/pick';
-// import HotReloadMiddleware from './middlewares/HotReloadCHokidar';
-import { Network } from './network'
 
 import MoleculerRetryableError = Errors.MoleculerRetryableError
 // TODO: Set default value for common config (TRACING_TYPE ...)
@@ -269,8 +265,6 @@ const brokerConfig: BrokerOptions = {
     },
   },
 
-  // Register custom middlewares
-  middlewares: [InterNamespaceMiddleware([Network?.moleculerNamespace])],
   // Register custom REPL commands.
   // replCommands: undefined,
 

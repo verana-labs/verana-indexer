@@ -48,15 +48,19 @@ export async function openEmptyDb(): Promise<{ db: Knex; schema: string; close()
   }
 }
 
+export async function applyMigrations(db: Knex): Promise<void> {
+  for (const file of listMigrationFiles(migrationsDir, '.ts')) {
+    await (await import(path.join(migrationsDir, file))).up(db)
+  }
+}
+
 // A fresh schema with every migration applied and the entities of `defs`
 export async function openTestDb(
   options: ItemWriterOptions = {},
   defs: EntityDef[] = ALL_FIXTURE_ENTITIES
 ): Promise<TestDb> {
   const { db, schema, close } = await openEmptyDb()
-  for (const file of listMigrationFiles(migrationsDir, '.ts')) {
-    await (await import(path.join(migrationsDir, file))).up(db)
-  }
+  await applyMigrations(db)
   // the module migrations have created the tables of their entities
   for (const def of defs) if (!(await db.schema.hasTable(tableNames(def).versions))) await createEntityTables(db, def)
   return {

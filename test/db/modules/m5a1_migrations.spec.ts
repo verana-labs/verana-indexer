@@ -1,13 +1,5 @@
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import type { Knex } from 'knex'
-import { listMigrationFiles, MIGRATION_NAME } from '../../../src/common/utils/migrations'
-import { openEmptyDb } from '../core/harness'
-
-const dir = path.join(process.cwd(), 'src', 'migrations')
-const all = listMigrationFiles(dir, '.ts').map((f) => f.slice(0, -3))
-const files = all.filter((f) => f.startsWith('m5a1_'))
-const before = all.filter((f) => f < 'm5a1_')
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 let t: Awaited<ReturnType<typeof openEmptyDb>>
 
@@ -18,35 +10,6 @@ afterEach(async () => {
   await t.close()
 })
 
-const load = (name: string): Promise<{ up(k: Knex): Promise<void>; down(k: Knex): Promise<void> }> =>
-  import(path.join(dir, name))
-
-const upTo = async (names: string[]): Promise<void> => {
-  for (const name of names) await (await load(name)).up(t.db)
-}
-
-const tables = async (): Promise<string[]> => {
-  const { rows } = await t.db.raw(
-    'SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename'
-  )
-  return (rows as { tablename: string }[]).map((r) => r.tablename)
-}
-
-const shape = async (): Promise<{ columns: unknown[]; indexes: unknown[]; constraints: unknown[] }> => {
-  const columns = await t.db.raw(
-    `SELECT table_name, column_name, data_type, is_nullable, is_generated FROM information_schema.columns
-     WHERE table_schema = current_schema() ORDER BY 1, 2`
-  )
-  const indexes = await t.db.raw(
-    'SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY 1, 2'
-  )
-  const constraints = await t.db.raw(
-    `SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
-     WHERE connamespace = current_schema()::regnamespace ORDER BY 1, 2`
-  )
-  return { columns: columns.rows, indexes: indexes.rows, constraints: constraints.rows }
-}
-
 const indexDefs = async (table: string): Promise<Record<string, string>> => {
   const { rows } = await t.db.raw(
     'SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?',
@@ -56,32 +19,8 @@ const indexDefs = async (table: string): Promise<Record<string, string>> => {
 }
 
 describe('M5a1 migrations', () => {
-  test('one ac and one td migration, both with valid names', () => {
-    expect(files).toEqual(['m5a1_ac_001_accreditations', 'm5a1_td_001_participation_deposits'])
-    for (const name of files) expect(MIGRATION_NAME.test(name)).toBe(true)
-  })
-
-  test('up adds the two entities (a deposit has a key map, an accreditation has none), down removes exactly them, and up again restores the shape', async () => {
-    await upTo(before)
-    const base = await tables()
-    const baseShape = await shape()
-    await upTo(files)
-    const created = await tables()
-    expect(created.filter((n) => !base.includes(n))).toEqual([
-      'accreditation_v',
-      'participation_trust_deposit_keys',
-      'participation_trust_deposit_v',
-    ])
-    const upShape = await shape()
-    for (const name of [...files].reverse()) await (await load(name)).down(t.db)
-    expect(await tables()).toEqual(base)
-    expect(await shape()).toEqual(baseShape)
-    await upTo(files)
-    expect(await shape()).toEqual(upShape)
-  })
-
   test('the accreditation lists have their indexes, the live and due ones partial', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const defs = await indexDefs('accreditation_v')
     for (const name of [
       'accreditation_v_vs_idx',
@@ -105,7 +44,7 @@ describe('M5a1 migrations', () => {
   })
 
   test('the deposit lists have their indexes, the live ones partial', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const defs = await indexDefs('participation_trust_deposit_v')
     for (const name of [
       'participation_trust_deposit_v_vs_idx',
@@ -147,7 +86,7 @@ describe('M5a1 migrations', () => {
   })
 
   test('an ended accreditation names one of the five reasons and the state is one of the four', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     for (const [i, reason] of ['REVOKED', 'SLASHED', 'EXPIRED', 'WITHDRAWN', 'GENESIS_REMOVED'].entries()) {
       await t
         .db('accreditation_v')
@@ -162,7 +101,7 @@ describe('M5a1 migrations', () => {
   })
 
   test('a deposit is ended by EMPTIED or GENESIS_REMOVED only and has a known role', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const row = (over: Record<string, unknown>) => ({
       entry_id: 1,
       valid_from: 5,

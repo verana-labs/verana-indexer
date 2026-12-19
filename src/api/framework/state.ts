@@ -31,8 +31,8 @@ export interface ApiState {
 
 type Row = Record<string, unknown>
 
-const STATE_SQL = `
-SELECT i.chain_applied_height, i.processed_height, i.processed_time_ns, i.processed_at_ns, i.heartbeat_at_ns, i.history_complete,
+const stateSql = (timeout: boolean): string => `
+SELECT ${timeout ? "set_config('statement_timeout', ?, true), " : ''}i.chain_applied_height, i.processed_height, i.processed_time_ns, i.processed_at_ns, i.heartbeat_at_ns, i.history_complete,
   i.vpr_id, i.is_running, i.is_crawling, i.stopped_at, i.stopped_reason, i.last_error, i.material_from_height,
   COALESCE((
     SELECT json_agg(json_build_object(
@@ -56,8 +56,11 @@ const toSegment = (row: Row): Segment => ({
   vprId: (row.vpr_id as string | null) ?? null,
 })
 
-export async function readApiState(db: Db): Promise<ApiState> {
-  const { rows } = (await db.raw(STATE_SQL)) as { rows: Row[] }
+// `timeoutMs` sets the statement timeout of the rest of the transaction in the same statement
+export async function readApiState(db: Db, timeoutMs?: number): Promise<ApiState> {
+  const { rows } = (await (timeoutMs === undefined
+    ? db.raw(stateSql(false))
+    : db.raw(stateSql(true), [String(timeoutMs)]))) as { rows: Row[] }
   const row = rows[0]
   if (!row) throw new Error('indexer_state has no row')
   return {
@@ -100,10 +103,11 @@ export function withHeartbeat(state: ApiState, check: HeartbeatCheck): ApiState 
 export async function readApiStateGuarded(
   db: Db,
   retryAfterSeconds: number,
-  check?: () => HeartbeatCheck
+  check?: () => HeartbeatCheck,
+  timeoutMs?: number
 ): Promise<ApiState> {
   try {
-    const state = await readApiState(db)
+    const state = await readApiState(db, timeoutMs)
     return check ? withHeartbeat(state, check()) : state
   } catch (error) {
     if (error instanceof ApiError) throw error

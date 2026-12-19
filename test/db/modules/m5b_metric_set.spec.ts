@@ -1,25 +1,20 @@
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import type { Knex } from 'knex'
 import { type MetricDelta, writeMetricDeltas, writeMetricRows } from '../../../src/core/metrics/metric_set'
 import { EntityMetricWriter } from '../../../src/core/metrics/metric_writer'
 import type { Trx } from '../../../src/core/types'
-import { openEmptyDb } from '../core/harness'
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 type Empty = Awaited<ReturnType<typeof openEmptyDb>>
 
 let a: Empty
 let b: Empty
 
-const migrate = async (db: Knex): Promise<void> => {
-  await (await import(path.join(process.cwd(), 'src', 'migrations', 'm1a_core_004_entity_metrics'))).up(db)
-}
-
 beforeEach(async () => {
   a = await openEmptyDb()
   b = await openEmptyDb()
-  await migrate(a.db)
-  await migrate(b.db)
+  await applyMigrations(a.db)
+  await applyMigrations(b.db)
 })
 afterEach(async () => {
   await a.close()

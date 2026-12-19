@@ -1,6 +1,6 @@
-import { columnOf, persistedFields } from '../../core/store/entity_table'
+import { columnOf, persistedFields, tableNames } from '../../core/store/entity_table'
 import { fromDb } from '../../core/store/values'
-import { type Db, type Json, toRowNumber, type Version } from '../../core/types'
+import { type Db, type EntityDef, type Json, toRowNumber, type Version } from '../../core/types'
 import { StateReads } from '../../modules/ac/derived'
 import { readEntryCounters } from '../../modules/ac/derived/u2_counters'
 import { ACCREDITATION } from '../../modules/ac/entities'
@@ -32,6 +32,27 @@ export function versionOfRow(row: Record<string, unknown>): Version {
   }
 }
 
+type Row = Record<string, unknown>
+
+// The named columns of the rows of an entity in force at the block, by entry id
+async function pick(
+  db: Db,
+  def: EntityDef,
+  ids: number[],
+  height: number,
+  columns: string[]
+): Promise<Map<number, Row>> {
+  const out = new Map<number, Row>()
+  if (ids.length === 0) return out
+  const rows = (await db(`${tableNames(def).versions} as v`)
+    .select(['v.entry_id', ...columns.map((c) => `v.${c}`)])
+    .where('v.valid_from', '<=', height)
+    .where((b) => b.whereNull('v.valid_to').orWhere('v.valid_to', '>', height))
+    .whereIn('v.entry_id', ids)) as Row[]
+  for (const row of rows) out.set(Number(row.entry_id), row)
+  return out
+}
+
 interface Join {
   vid: string | null
   corporationId: string | null
@@ -56,23 +77,23 @@ export async function renderAccreditations(
       )
     ),
   ]
-  const validators = await store.getMany(db, ACCREDITATION, validatorIds, height)
+  const validators = await pick(db, ACCREDITATION, validatorIds, height, ['vs_id'])
   const vsIds = [
     ...new Set([
       ...versions.map((v) => Number(v.fields.vs_id)),
-      ...[...validators.values()].map((v) => Number(v.fields.vs_id)),
+      ...[...validators.values()].map((v) => Number(v.vs_id)),
     ]),
   ]
   const schemaIds = [...new Set(versions.map((v) => Number(v.fields.schema_id)))]
-  const services = await store.getMany(db, VERIFIABLE_SERVICE, vsIds, height)
-  const schemas = await store.getMany(db, CREDENTIAL_SCHEMA, schemaIds, height)
+  const services = await pick(db, VERIFIABLE_SERVICE, vsIds, height, ['vid', 'corporation_id'])
+  const schemas = await pick(db, CREDENTIAL_SCHEMA, schemaIds, height, ['ecosystem_id'])
   const joinOf = (vsId: number, schemaId: number): Join => {
     const vs = services.get(vsId)
     const schema = schemas.get(schemaId)
     return {
-      vid: vs ? String(vs.fields.vid) : null,
-      corporationId: vs ? String(vs.fields.corporation_id) : null,
-      ecosystemId: schema ? String(schema.fields.ecosystem_id) : null,
+      vid: vs ? String(vs.vid) : null,
+      corporationId: vs ? String(vs.corporation_id) : null,
+      ecosystemId: schema ? String(schema.ecosystem_id) : null,
     }
   }
   const refs = versions.map((v) => ({
@@ -105,11 +126,11 @@ export async function renderAccreditations(
     const own = joins.get(`${refs[i].vsId}/${refs[i].schemaId}`) as Join
     const validator =
       f.validator_accreditation_id === null ? undefined : validators.get(Number(f.validator_accreditation_id))
-    const validatorOwner = validator ? joinOf(Number(validator.fields.vs_id), refs[i].schemaId) : null
+    const validatorOwner = validator ? joinOf(Number(validator.vs_id), refs[i].schemaId) : null
     out.vid = own.vid
     out.corporation_id = own.corporationId
     out.ecosystem_id = own.ecosystemId
-    out.validator_vs_id = validator ? String(validator.fields.vs_id) : null
+    out.validator_vs_id = validator ? String(validator.vs_id) : null
     out.validator_corporation_id = validatorOwner ? validatorOwner.corporationId : null
     out.modified = modifiedOf(f)
     out.issued = counted.get(String(version.entryId))?.issued ?? 0

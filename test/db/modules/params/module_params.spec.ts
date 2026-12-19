@@ -15,7 +15,16 @@ import { TD_PARAMS } from '../../../../src/modules/td/params'
 import { VS_PARAMS } from '../../../../src/modules/vs/params'
 import { XR_PARAMS } from '../../../../src/modules/xr/params'
 import { loadM1Registry } from '../../../helper/m1_registry'
-import { blockCtx, chainEvent, handlerCtx, openEmptyDb, openTestDb, type TestDb, txBatch } from '../../core/harness'
+import {
+  applyMigrations,
+  blockCtx,
+  chainEvent,
+  handlerCtx,
+  openEmptyDb,
+  openTestDb,
+  type TestDb,
+  txBatch,
+} from '../../core/harness'
 
 // the xr rates read the store at the block before the genesis
 const seedCtx = {
@@ -449,18 +458,15 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
   })
 })
 
-describe('migrations create the tables of the defs', () => {
-  test.each(Object.keys(PARAMS))('m1a_%s_001_params up and down', async (mod) => {
+describe('the baseline creates the tables of the defs', () => {
+  test.each(Object.keys(PARAMS))('module_params_%s', async (mod) => {
     const bare = await openEmptyDb()
     try {
-      const migration = await import(path.join(process.cwd(), 'src', 'migrations', `m1a_${mod}_001_params`))
-      await migration.up(bare.db)
+      await applyMigrations(bare.db)
       expect(await bare.db.schema.hasTable(`module_params_${mod}_v`)).toBe(true)
       expect(await bare.db.schema.hasTable(`module_params_${mod}_keys`)).toBe(true)
       const columns = Object.keys(await bare.db(`module_params_${mod}_v`).columnInfo()).sort()
       expect(columns).toEqual(['entry_id', 'valid_from', 'valid_to', ...defOf(mod).fields.map(columnOf)].sort())
-      await migration.down(bare.db)
-      expect(await bare.db.schema.hasTable(`module_params_${mod}_v`)).toBe(false)
     } finally {
       await bare.close()
     }

@@ -79,9 +79,13 @@ describe('XR-QRY-3 amount (Q28)', () => {
       expect(() => parse(`${PAIR}&amount=${bad}`)).toThrow(/amount/)
   })
 
-  test('the four asset fields and the amount are required, other types are refused', () => {
+  test('the four asset fields and the amount are required', () => {
     expect(() => parse(`${PAIR}`)).toThrow(/amount/)
-    expect(() => parse('base_asset_type=FIAT&base_asset=USD&quote_asset_type=OTHER&quote_asset=x&amount=1')).toThrow()
+    expect(() => parse('base_asset=USD&quote_asset_type=COIN&quote_asset=x&amount=1')).toThrow(/base_asset_type/)
+  })
+
+  test('the asset types are left to the handler, which checks them after the zero amount', () => {
+    expect(parse('base_asset_type=OTHER&base_asset=USD&quote_asset_type=COIN&quote_asset=x&amount=1').amount).toBe(1n)
   })
 })
 

@@ -1,13 +1,5 @@
-import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import type { Knex } from 'knex'
-import { listMigrationFiles, MIGRATION_NAME } from '../../../src/common/utils/migrations'
-import { openEmptyDb } from '../core/harness'
-
-const dir = path.join(process.cwd(), 'src', 'migrations')
-const all = listMigrationFiles(dir, '.ts').map((f) => f.slice(0, -3))
-const files = all.filter((f) => f.startsWith('m4_'))
-const before = all.filter((f) => f < 'm4_')
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 let t: Awaited<ReturnType<typeof openEmptyDb>>
 
@@ -18,31 +10,6 @@ afterEach(async () => {
   await t.close()
 })
 
-const load = (name: string): Promise<{ up(k: Knex): Promise<void>; down(k: Knex): Promise<void> }> =>
-  import(path.join(dir, name))
-
-const upTo = async (names: string[]): Promise<void> => {
-  for (const name of names) await (await load(name)).up(t.db)
-}
-
-const tables = async (): Promise<string[]> => {
-  const { rows } = await t.db.raw(
-    'SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename'
-  )
-  return (rows as { tablename: string }[]).map((r) => r.tablename)
-}
-
-const shape = async (): Promise<{ columns: unknown[]; indexes: unknown[] }> => {
-  const columns = await t.db.raw(
-    `SELECT table_name, column_name, data_type, is_nullable, is_generated FROM information_schema.columns
-     WHERE table_schema = current_schema() ORDER BY 1, 2`
-  )
-  const indexes = await t.db.raw(
-    'SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY 1, 2'
-  )
-  return { columns: columns.rows, indexes: indexes.rows }
-}
-
 const indexNames = async (table: string): Promise<string[]> => {
   const { rows } = await t.db.raw(
     'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? ORDER BY 1',
@@ -52,38 +19,8 @@ const indexNames = async (table: string): Promise<string[]> => {
 }
 
 describe('M4 migrations', () => {
-  test('there is one de migration and its name is valid', () => {
-    expect(files).toEqual(['m4_de_001_delegation'])
-    for (const name of files) expect(MIGRATION_NAME.test(name)).toBe(true)
-  })
-
-  test('up adds the four entities, the slot table and the fee payments, down removes exactly them, and up again restores the shape', async () => {
-    await upTo(before)
-    const base = await tables()
-    const baseShape = await shape()
-    await upTo(files)
-    const created = await tables()
-    expect(created.filter((n) => !base.includes(n))).toEqual([
-      'delegate_authorization_keys',
-      'delegate_authorization_v',
-      'fee_grant_keys',
-      'fee_grant_v',
-      'fee_payment',
-      'feegrant_slot',
-      'sponsor_failure_v',
-      'sponsorship_keys',
-      'sponsorship_v',
-    ])
-    const upShape = await shape()
-    for (const name of [...files].reverse()) await (await load(name)).down(t.db)
-    expect(await tables()).toEqual(base)
-    expect(await shape()).toEqual(baseShape)
-    await upTo(files)
-    expect(await shape()).toEqual(upShape)
-  })
-
   test('the list filters have their indexes, the live and expiry ones partial', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     expect(await indexNames('delegate_authorization_v')).toEqual(
       expect.arrayContaining([
         'delegate_authorization_v_corp_idx',
@@ -119,7 +56,7 @@ describe('M4 migrations', () => {
   })
 
   test('the history queries of GF-QRY-4 read the delegate acceptance items through their indexes', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     await t.db.raw(`
       INSERT INTO activity_items (id, height, time_ns, origin, entity_type, entity_key, event_type, changes)
       SELECT n, n, n, 'TX', CASE n % 3 WHEN 0 THEN 'DELEGATE_AUTHORIZATION' ELSE 'CORPORATION' END,
@@ -149,7 +86,7 @@ describe('M4 migrations', () => {
   })
 
   test('a slot span must end after it starts', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     await expect(
       t.db('feegrant_slot').insert({ granter: 'a', grantee: 'b', valid_from: '5', valid_to: '5' })
     ).rejects.toThrow()
@@ -161,7 +98,7 @@ describe('M4 migrations', () => {
   })
 
   test('a transaction has one fee payment row', async () => {
-    await upTo([...before, ...files])
+    await applyMigrations(t.db)
     const row = {
       id: 1,
       height: 5,

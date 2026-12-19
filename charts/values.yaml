@@ -31,6 +31,23 @@ resources:
 #   being promoted to old generation too fast during heavy processing
 nodeOptions: "--max-old-space-size=3072 --max-semi-space-size=64"
 
+# The chain the indexer reads. The node must hold every block and its results from the
+# genesis height (min-retain-blocks = 0, discard_abci_responses = false) and, for the
+# chain-proxied fields of past blocks, the state of those blocks (pruning = "nothing").
+chain:
+  # CometBFT RPC of the node. Without it (and without genesisFile) the indexer does not sync.
+  rpc: ""
+  # RPC of the node of the chain before an exported genesis, read once up to its last block
+  previousRpc: ""
+  # Path of a genesis file in the container, read instead of the node's genesis
+  genesisFile: ""
+  # vpr_id, when the genesis carries none
+  vprId: ""
+  # REST of the node, for the chain-proxied fields
+  restUrl: ""
+  # JSON object of earlier chain ids to their REST URLs, e.g. '{"vna-testnet-1":"https://archive.example.org"}'
+  restUrls: ""
+
 # DB and Redis configuration
 # enabled: true runs the service as a sidecar of the indexer pod (keep host: localhost
 # and the default port). enabled: false uses an external instance at host:port.
@@ -56,8 +73,7 @@ database:
     limits:
       cpu: 500m
       memory: 512Mi
-  # PostgreSQL data PVC. The indexer keeps full chain history (no pruning): ~1.4 GiB/month
-  # at 5-6s block times, plus ~3.1 GiB per million blocks already produced at deploy time.
+  # PostgreSQL data PVC. The indexer keeps the full history (no pruning).
   # PVCs can be expanded but never shrunk. See "Storage sizing" in charts/README.md.
   storage:
     size: 20Gi

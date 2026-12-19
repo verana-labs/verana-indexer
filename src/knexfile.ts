@@ -1,7 +1,10 @@
 import path from 'node:path'
 import { Knex } from 'knex'
 import { Config } from './common'
+import { installFastArrayParsers } from './core/pg_array_parsers'
 import { Network } from './network'
+
+installFastArrayParsers()
 
 const DEFAULT_POOL_MAX = 100
 const DEFAULT_STATEMENT_TIMEOUT = 600000

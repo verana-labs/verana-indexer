@@ -25,21 +25,36 @@ This Helm chart deploys **Verana Indexer** application with a StatefulSet, suppo
 | Parameter                      | Description                                 | Default       |
 | ------------------------------ | ------------------------------------------- | ------------- |
 | `name`                         | Application name                            | `idx`    |
-| `namespace`                    | Kubernetes namespace                        | `default`     |
 | `replicas`                     | Number of indexer pods                      | `1`           |
-| `domain`                       | Domain for ingress hosts                    | `example.com` |
+| `global.domain`                | Domain for ingress hosts                    | `testnet.verana.network` |
 
 ### Ports
 
 | Parameter     | Description                              | Default |
 | ------------- | ---------------------------------------- | ------- |
-| `apiPort`   | Port for public API | `3001`  |
+| `apiPort`   | Port of the API (`PORT`): HTTP and the WebSocket `/v5/indexer/subscribe` | `3001`  |
 
 ### Indexer Configuration
 
 | Parameter                  | Description                                      | Default                          |
 | -------------------------- | ------------------------------------------------ | -------------------------------- |
+| `nodeOptions`              | `NODE_OPTIONS` of the indexer container (heap about 75% of the memory limit) | `--max-old-space-size=3072 --max-semi-space-size=64` |
 | `extraEnv`                 | Additional environment variables for indexer     | `[]`                            |
+
+### Chain
+
+The indexer reads one chain through a node. Without `chain.rpc` (and without `chain.genesisFile`) it serves the API but does not sync.
+
+| Parameter            | Description                                                                 | Default |
+| -------------------- | --------------------------------------------------------------------------- | ------- |
+| `chain.rpc`          | CometBFT RPC of the node (`CHAIN_RPC`)                                      | `""`    |
+| `chain.previousRpc`  | RPC of the node of the chain before an exported genesis (`PREVIOUS_CHAIN_RPC`) | `""` |
+| `chain.genesisFile`  | Genesis file in the container, read instead of the node's genesis (`GENESIS_FILE`) | `""` |
+| `chain.vprId`        | `vpr_id` when the genesis carries none (`VPR_ID`)                           | `""`    |
+| `chain.restUrl`      | REST of the node, for the chain-proxied fields (`NODE_REST_URL`)            | `""`    |
+| `chain.restUrls`     | JSON object of earlier chain ids to their REST URLs (`NODE_REST_URLS`)      | `""`    |
+
+The node must hold every block and its results from the genesis height: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`, and not a state-sync start. The chain-proxied fields of past blocks also need the state of those blocks (`pruning = "nothing"`, an archive node). Any other indexer setting (`API_*`, `WS_*`, `APPLY_*`, ...) goes through `extraEnv`; the root README lists them.
 
 ### Database Configuration (Optional)
 
@@ -165,10 +180,10 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 
 | Parameter                   | Description                    | Default |
 | --------------------------- | ------------------------------ | ------- |
-| `resources.requests.cpu`    | Minimum reserved CPU           | `100m`  |
-| `resources.requests.memory` | Minimum reserved memory        | `256Mi` |
-| `resources.limits.cpu`      | Maximum allowed CPU            | `500m`  |
-| `resources.limits.memory`   | Maximum allowed memory         | `512Mi` |
+| `resources.requests.cpu`    | Minimum reserved CPU           | `250m`  |
+| `resources.requests.memory` | Minimum reserved memory        | `512Mi` |
+| `resources.limits.cpu`      | Maximum allowed CPU            | `2`     |
+| `resources.limits.memory`   | Maximum allowed memory         | `4Gi`   |
 
 #### PostgreSQL (optional)
 
@@ -176,9 +191,9 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 
 | Parameter                                  | Description              | Default |
 | ------------------------------------------ | ------------------------ | ------- |
-| `database.resources.requests.cpu`          | Minimum reserved CPU     | `150m`  |
+| `database.resources.requests.cpu`          | Minimum reserved CPU     | `100m`  |
 | `database.resources.requests.memory`       | Minimum reserved memory  | `256Mi` |
-| `database.resources.limits.cpu`            | Maximum allowed CPU      | `400m`  |
+| `database.resources.limits.cpu`            | Maximum allowed CPU      | `500m`  |
 | `database.resources.limits.memory`         | Maximum allowed memory   | `512Mi` |
 
 #### Redis (optional)
@@ -197,32 +212,15 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 ```bash
 helm upgrade --install idx ./verana-indexer-chart \
   -n your-namespace \
-  --set resources.requests.cpu=100m \
-  --set resources.requests.memory=256Mi \
-  --set resources.limits.cpu=500m \
-  --set resources.limits.memory=512Mi
+  --set resources.requests.cpu=250m \
+  --set resources.requests.memory=512Mi \
+  --set resources.limits.cpu=2 \
+  --set resources.limits.memory=4Gi
 ```
 
 ## Storage sizing
 
-The indexer keeps the full chain history and never prunes. Growth comes almost entirely
-from block production; transactions and business objects are marginal at current volumes.
-
-Measured with this indexer on verana-node v0.10.2 (3 validators, 5-6s block time):
-
-| What | Cost |
-| ---- | ---- |
-| Block, even empty | ~3.1 KiB |
-| Transaction | ~20-25 KiB |
-| Business object (ecosystem, credential schema, participant, corporation, DID) | ~1-3 KiB |
-
-That is **~1.4 GiB/month** of steady growth, plus **~3.1 GiB per million blocks** the
-chain has already produced when the indexer first syncs (it always indexes from block 1;
-testnet at ~4.9M blocks needs ~15 GiB up front).
-
-The `20Gi` default fits roughly the first year of a fresh chain. For longer lifetimes or
-older chains, expand the PVC over time: Kubernetes can grow a PVC in place but never
-shrink it.
+The indexer keeps the full history and never prunes: every block with its transactions, every version of every entity, and an activity item for every change. The database grows with block production and with chain activity, so size `database.storage.size` from the chain you index and watch the volume after the first sync. Kubernetes can grow a PVC in place but never shrink it, so start modest and expand.
 
 ## Usage
 

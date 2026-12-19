@@ -9,11 +9,16 @@ export function scaledOf(value: unknown): bigint {
   return negative ? -scaled : scaled
 }
 
+const ZERO_DECIMAL = '0.000000000000000000'
+
 // Exactly 18 fractional digits, from the integer in decimal digits
 export function decimalOfText(scaled: string): string {
-  const negative = scaled.startsWith('-')
-  const digits = (negative ? scaled.slice(1) : scaled).padStart(19, '0')
-  const text = `${digits.slice(0, -18)}.${digits.slice(-18)}`
+  if (scaled === '0') return ZERO_DECIMAL
+  const negative = scaled.charCodeAt(0) === 45
+  let digits = negative ? scaled.slice(1) : scaled
+  if (digits.length < 19) digits = digits.padStart(19, '0')
+  const cut = digits.length - 18
+  const text = `${digits.slice(0, cut)}.${digits.slice(cut)}`
   return negative ? `-${text}` : text
 }
 

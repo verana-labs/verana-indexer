@@ -104,18 +104,37 @@ export function ecosystemsOfCorporation(view: View, corporationId: bigint): Sql 
   }
 }
 
+// (ecosystem_id, vs_id) of the live accreditations and deposits under the ecosystems; the schema join is inside each
+// branch so a branch carries two columns, and a pair held by both branches is deduplicated by the caller
+function heldInEcosystems(view: View, ecosystemIds: string[]): Sql {
+  const branch = (table: string, alias: string): Sql => {
+    const at = inForce(view, alias)
+    const c = inForce(view, 'c')
+    return {
+      text:
+        `SELECT c.ecosystem_id, ${alias}.vs_id FROM ${table} ${alias}` +
+        ` JOIN credential_schema_v c ON c.entry_id = ${alias}.schema_id AND ${c.text}` +
+        ` AND c.ecosystem_id IN (${ecosystemIds.map(() => '?').join(', ')})` +
+        ` WHERE ${at.text} AND ${alias}.deleted = false`,
+      bindings: [...c.bindings, ...ecosystemIds, ...at.bindings],
+    }
+  }
+  const a = branch('accreditation_v', 'a')
+  const p = branch('participation_trust_deposit_v', 'p')
+  return { text: `${a.text} UNION ALL ${p.text}`, bindings: [...a.bindings, ...p.bindings] }
+}
+
 // (ecosystem_id, corporation_id) of the parties of the ecosystems, the controller left out
 export function partiesOfEcosystems(view: View, ecosystemIds: string[]): Sql {
-  const held = heldPairs(view, schemaIn(view, ecosystemIds))
-  const [c, s, e, k] = ['c', 's', 'e', 'k'].map((alias) => inForce(view, alias))
+  const held = heldInEcosystems(view, ecosystemIds)
+  const [s, e, k] = ['s', 'e', 'k'].map((alias) => inForce(view, alias))
   return {
     text:
-      `SELECT DISTINCT c.ecosystem_id, s.corporation_id FROM (${held.text}) h` +
-      ` JOIN credential_schema_v c ON c.entry_id = h.schema_id AND ${c.text}` +
+      `SELECT DISTINCT h.ecosystem_id, s.corporation_id FROM (${held.text}) h` +
       ` JOIN verifiable_service_v s ON s.entry_id = h.vs_id AND ${s.text}` +
-      ` JOIN ecosystem_v e ON e.entry_id = c.ecosystem_id AND ${e.text}` +
+      ` JOIN ecosystem_v e ON e.entry_id = h.ecosystem_id AND ${e.text}` +
       ` JOIN verifiable_service_v k ON k.entry_id = e.vs_id AND ${k.text}` +
       ' WHERE s.corporation_id <> k.corporation_id',
-    bindings: [...held.bindings, ...c.bindings, ...s.bindings, ...e.bindings, ...k.bindings],
+    bindings: [...held.bindings, ...s.bindings, ...e.bindings, ...k.bindings],
   }
 }

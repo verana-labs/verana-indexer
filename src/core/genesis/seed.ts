@@ -27,11 +27,26 @@ export interface SeedEnv {
 
 const recordId = (r: SeedRecord): string => `${r.entityType}#${r.key}`
 
+// read by the core, not by a module
+const CORE_KEYS = new Set(['vpr_id', 'global_variables'])
+
+// Top-level app_state keys that no module seeds, sorted
+export function unseededKeys(appState: unknown, registry: Pick<Registry, 'seedOrder'>): string[] {
+  if (appState === null || typeof appState !== 'object') return []
+  const seeded = new Set(registry.seedOrder.map((m) => m.name))
+  return Object.keys(appState)
+    .filter((k) => !seeded.has(k) && !CORE_KEYS.has(k))
+    .sort()
+}
+
 // Records of every module seeder, in the registry's topological order
 export async function collectRecords(env: SeedEnv): Promise<SeedRecord[]> {
   const byType = new Map<string, SeedRecord[]>()
   const seen = new Set<string>()
   const all: SeedRecord[] = []
+  const unseeded = unseededKeys(env.appState, env.registry)
+  if (unseeded.length > 0)
+    env.ctx.log.warn(`genesis app_state keys no module seeds: ${unseeded.join(', ')}`, { keys: unseeded })
   const seedCtx: SeedCtx = {
     trx: env.ctx.trx,
     genesis: env.genesis,

@@ -133,9 +133,27 @@ describe('XR-QRY-3 step 1: a zero amount (L4663)', () => {
     expect(expectOk(await price(['FIAT', 'ZZ', 'FIAT', 'toolong'], '0')).price).toBe('0')
   })
 
-  it('is not before the validation of the asset types: an unknown type is 400 even for zero', async () => {
+  it('comes before the validation of the asset types (L4672): an unknown type still gives 0', async () => {
+    for (const p of [
+      ['OTHER', 'USD', 'COIN', 'uvna'],
+      ['XYZ', 'a', 'COIN', 'uvna'],
+      ['COIN', 'uvna', 'coin', 'uvna'],
+      ['', 'USD', 'COIN', 'uvna'],
+    ] as Pair[])
+      expect(expectOk(await price(p, '0')).price).toBe('0')
+  })
+
+  it('keeps the 400 for an unknown type once the amount is not 0, and for a missing or non-integer amount', async () => {
     await ok()
-    expectProblem(await price(['OTHER', 'USD', 'COIN', 'uvna'], '0'), 400)
+    expectProblem(await price(['OTHER', 'USD', 'COIN', 'uvna'], '1'), 400)
+    expectProblem(await price(USD_UVNA, 'abc'), 400)
+    expectProblem(
+      await getAt(
+        fx,
+        '/v5/exchange-rate/price?base_asset_type=XYZ&base_asset=a&quote_asset_type=COIN&quote_asset=uvna'
+      ),
+      400
+    )
   })
 })
 

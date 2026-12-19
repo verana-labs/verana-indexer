@@ -6,7 +6,7 @@ import { STAT_METRIC_NAMES, zeroValues } from '../../modules/stats/metrics'
 import { lit, rowsAtHeightSql, runsCondition } from '../../modules/stats/rows_sql'
 import { type Body, badRequest, RawBody, type RouteCtx, serialize } from '../framework'
 import { DeadlineError } from '../framework/errors'
-import { renderStatsText, renderTotal, requireEntities, safeId } from './shared'
+import { renderStatsJson, renderTotal, requireEntities, safeId } from './shared'
 
 const SLICE = 1000
 
@@ -32,7 +32,12 @@ async function renderBuckets(ctx: RouteCtx, rows: Record<string, string>[]): Pro
   const parts: string[] = []
   for (let at = 0; at < rows.length; at += SLICE) {
     if (ctx.signal.aborted) throw new DeadlineError(ctx.config.retryAfterSeconds)
-    parts.push(serialize(rows.slice(at, at + SLICE).map(renderStatsText)).slice(1, -1))
+    parts.push(
+      rows
+        .slice(at, at + SLICE)
+        .map(renderStatsJson)
+        .join(',')
+    )
     await yieldLoop()
   }
   if (ctx.signal.aborted) throw new DeadlineError(ctx.config.retryAfterSeconds)

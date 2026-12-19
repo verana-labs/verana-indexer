@@ -31,6 +31,9 @@ export interface WsConfig {
   closeGraceMs: number
 }
 
+// A request holds one connection for its whole transaction, so one per request in flight at 32 clients
+export const DEFAULT_READ_POOL_MAX = 32
+
 const int = (value: string | undefined, fallback: number): number => {
   const n = Number(value)
   return value !== undefined && value !== '' && Number.isInteger(n) && n > 0 ? n : fallback
@@ -44,7 +47,7 @@ export function apiConfig(env: NodeJS.ProcessEnv = process.env, over: Partial<Ap
     maxQueryBytes: 16 * 1024,
     maxBodyBytes: int(env.API_MAX_BODY_BYTES, 64 * 1024),
     stateCacheMs: 1000,
-    readPoolMax: int(env.API_READ_POOL_MAX, 10),
+    readPoolMax: int(env.API_READ_POOL_MAX, DEFAULT_READ_POOL_MAX),
     cors: buildCorsSettings(env),
     ws: {
       maxBufferedBytes: int(env.WS_MAX_BUFFERED_BYTES, 8 * 1024 * 1024),

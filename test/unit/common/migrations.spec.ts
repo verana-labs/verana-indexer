@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe('migration names', () => {
   test.each([
-    'm1a_core_001_segments',
+    'v5_core_001_baseline',
     'm5a1_ac_012_accreditations',
     'm0t_sample_001_probe_table',
   ])('%s is valid', (name) => expect(MIGRATION_NAME.test(name)).toBe(true))

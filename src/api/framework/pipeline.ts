@@ -181,8 +181,7 @@ async function execute(
   }
   try {
     live(signal, retry)
-    await trx.raw(`SET LOCAL statement_timeout = ${Math.max(1, Math.floor(deadlineAt - Date.now()))}`)
-    const fresh = await readApiStateGuarded(trx, retry, beating)
+    const fresh = await readApiStateGuarded(trx, retry, beating, Math.max(1, Math.floor(deadlineAt - Date.now())))
     out.state = fresh
     gate(fresh, { whenStopped: route.whenStopped, retryAfterSeconds: retry })
     const view = resolveView(fresh, heightHeader)

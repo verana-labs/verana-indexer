@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 
-// <milestone prefix>_<seq>_<name>, e.g. m1a_core_001_segments.ts
+// <milestone prefix>_<seq>_<name>, e.g. v5_core_001_baseline.ts
 export const MIGRATION_NAME = /^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*_\d{3}_[a-z0-9]+(?:_[a-z0-9]+)*$/
 
 export type MigrationExtension = '.ts' | '.js'
