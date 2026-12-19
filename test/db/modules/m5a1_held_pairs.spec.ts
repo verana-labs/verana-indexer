@@ -15,8 +15,8 @@ const ROLES = "(ARRAY['ISSUER','VERIFIER','ISSUER_GRANTOR','VERIFIER_GRANTOR','E
 beforeAll(async () => {
   t = await openEmptyDb()
   for (const f of listMigrationFiles(dir, '.ts')) await (await import(path.join(dir, f.slice(0, -3)))).up(t.db)
-  await t.db.raw(`INSERT INTO verifiable_service_v (entry_id, valid_from, id, corporation_id, vid, vs_account, msg_types, fee_spend_limit, created, modified)
-    SELECT n, 1, n, 1 + (n * 7 % 500), 'did:web:s' || n, '', '{}', '[]', 1, 1 FROM generate_series(1, 10000) n`)
+  await t.db.raw(`INSERT INTO verifiable_service_v (entry_id, valid_from, id, corporation_id, vid, vs_account, msg_types, spend_limit, fee_spend_limit, created, modified)
+    SELECT n, 1, n, 1 + (n * 7 % 500), 'did:web:s' || n, '', '{}', '[]', '[]', 1, 1 FROM generate_series(1, 10000) n`)
   await t.db.raw(`INSERT INTO ecosystem_v (entry_id, valid_from, id, vs_id, created, archived, language, active_version, modified)
     SELECT n, 1, n, n, 1, false, 'en', 1, 1 FROM generate_series(1, 100) n`)
   await t.db.raw(`INSERT INTO credential_schema_v (entry_id, valid_from, id, ecosystem_id, created, archived,

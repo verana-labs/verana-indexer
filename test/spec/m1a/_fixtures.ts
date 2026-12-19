@@ -106,6 +106,7 @@ export function tx(o: { index?: number; code?: number; messages: DecodedMsg[]; e
     hash: `${index}`.padStart(64, 'A'),
     code: o.code ?? 0,
     codespace: '',
+    log: '',
     gasWanted: '200000',
     gasUsed: '100000',
     fee: [],

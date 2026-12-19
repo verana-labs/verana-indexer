@@ -20,6 +20,7 @@ interface RpcEvent {
 interface TxResult {
   code?: number
   codespace?: string
+  log?: string
   gas_wanted?: string
   gas_used?: string
   events?: RpcEvent[] | null
@@ -102,6 +103,7 @@ function decodeTx(base64: string, index: number, result: TxResult, height: numbe
     hash: txHash(base64),
     code: result.code ?? 0,
     codespace: result.codespace ?? '',
+    log: result.log ?? '',
     gasWanted: result.gas_wanted ?? '0',
     gasUsed: result.gas_used ?? '0',
     fee: parseCoins(paid?.attrs.fee ?? ''),

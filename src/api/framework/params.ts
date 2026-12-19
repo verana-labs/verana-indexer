@@ -15,13 +15,22 @@ const fail = (message: string): never => {
   throw new ParseError(message)
 }
 
-export type Parser<T> = (raw: string) => T
+// A parser reads the text of a query value; `fromJson` reads the value of a POST body, where a list is an array
+export type Parser<T> = ((raw: string) => T) & { fromJson?: (value: unknown) => T }
 
 export interface ParamDef<T = unknown> {
   name: string
   parse: Parser<T>
   required?: boolean
   default?: T
+}
+
+// The value of a body member: a string, number or boolean is read as its text, other shapes only by `fromJson`
+export function parseJsonValue<T>(def: ParamDef<T>, value: unknown): T {
+  if (def.parse.fromJson) return def.parse.fromJson(value)
+  if (typeof value === 'string') return def.parse(value)
+  if (typeof value === 'number' || typeof value === 'boolean') return def.parse(String(value))
+  return fail('must be a string, a number or a boolean')
 }
 
 export const param = <T>(
@@ -93,11 +102,9 @@ export const stringParser =
 export const parseTxHash: Parser<string> = (raw) =>
   /^[0-9a-fA-F]{64}$/.test(raw) ? raw : fail('must be a transaction hash of 64 hex digits')
 
-// Comma separated; empty text is the empty list, which is a filter that matches nothing
+// Comma separated; empty text is the empty list, which is a filter that matches nothing. In a body, an array.
 export function listParser<T>(element: Parser<T>, options: { max?: number } = {}): Parser<T[]> {
-  return (raw) => {
-    if (raw === '') return []
-    const parts = raw.split(',')
+  const items = (parts: string[]): T[] => {
     if (options.max !== undefined && parts.length > options.max) return fail(`must have at most ${options.max} entries`)
     return parts.map((part, i) => {
       try {
@@ -108,6 +115,19 @@ export function listParser<T>(element: Parser<T>, options: { max?: number } = {}
       }
     })
   }
+  const parse: Parser<T[]> = (raw) => (raw === '' ? [] : items(raw.split(',')))
+  parse.fromJson = (value) => {
+    if (typeof value === 'string') return parse(value)
+    if (!Array.isArray(value)) return fail('must be an array')
+    return items(
+      value.map((v, i) => {
+        if (typeof v === 'string') return v
+        if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+        return fail(`entry ${i + 1} must be a string`)
+      })
+    )
+  }
+  return parse
 }
 
 export interface Account {

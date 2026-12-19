@@ -37,6 +37,7 @@ export const tx = (events: ChainEvent[], over: Partial<DecodedTx> = {}, messages
   hash: 'AB'.repeat(32),
   code: 0,
   codespace: '',
+  log: '',
   gasWanted: '1',
   gasUsed: '1',
   fee: [],

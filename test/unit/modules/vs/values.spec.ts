@@ -41,6 +41,10 @@ describe('configuration of a message', () => {
       msg({
         vs_account_msg_types: ['MSG_TYPE_STORE_DIGEST'],
         vs_account_period: '60s',
+        vs_account_spend_limit: [
+          { denom: 'uvna', amount: '9' },
+          { denom: 'ubar', amount: '8' },
+        ],
         vs_account_fee_spend_limit: [
           { denom: 'uvna', amount: '2' },
           { denom: 'ufoo', amount: '1' },
@@ -50,20 +54,28 @@ describe('configuration of a message', () => {
     expect(config).toEqual({
       msg_types: ['MSG_TYPE_STORE_DIGEST'],
       period: BigInt(60),
+      spend_limit: [
+        { denom: 'ubar', amount: '8' },
+        { denom: 'uvna', amount: '9' },
+      ],
       fee_spend_limit: [
         { denom: 'ufoo', amount: '1' },
         { denom: 'uvna', amount: '2' },
       ],
     })
-    expect(Object.keys(configFields(config))).toEqual(['msg_types', 'fee_spend_limit', 'period'])
+    expect(Object.keys(configFields(config))).toEqual(['msg_types', 'spend_limit', 'fee_spend_limit', 'period'])
   })
 
   test('an exported entry carries its configuration as stored', () => {
     expect(configOfExport({ msg_types: ['MSG_TYPE_STORE_DIGEST'], period: '3600s', fee_spend_limit: [] })).toEqual({
       msg_types: ['MSG_TYPE_STORE_DIGEST'],
       period: BigInt(3600),
+      spend_limit: [],
       fee_spend_limit: [],
     })
+    expect(
+      configOfExport({ msg_types: [], period: null, fee_spend_limit: [] }, [{ denom: 'uvna', amount: '5' }])
+    ).toMatchObject({ spend_limit: [{ denom: 'uvna', amount: '5' }] })
     expect(configOfExport({ msg_types: [], period: null, fee_spend_limit: [] })).toEqual(EMPTY_CONFIG)
   })
 })

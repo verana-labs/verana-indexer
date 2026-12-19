@@ -75,6 +75,20 @@ describe('decodeBlock', () => {
     expect(t.messages[0].typeUrl).toBe('/cosmos.bank.v1beta1.MsgSend')
   })
 
+  it('keeps the log of the tx result, empty when there is none', () => {
+    const run = (log?: string) =>
+      decodeBlock(
+        rawBlock(7, {
+          txs: [makeTx([bankSend()])],
+          txResults: [{ code: 5, codespace: 'sdk', ...(log ? { log } : {}) }],
+        }),
+        'test-1',
+        codecs
+      ).txs[0]
+    expect(run('insufficient funds').log).toBe('insufficient funds')
+    expect(run().log).toBe('')
+  })
+
   it('reads several coins and a zero fee from the tx event', () => {
     const run = (fee: string) =>
       decodeBlock(

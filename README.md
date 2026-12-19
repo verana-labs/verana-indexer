@@ -98,9 +98,10 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `PORT` | HTTP and WebSocket port | `3001` |
 | `API_REQUEST_TIMEOUT_MS` | per-request deadline; past it the answer is 503 | `10000` |
 | `API_RETRY_AFTER_SECONDS` | `Retry-After` of a 503 | `5` |
-| `API_MAX_BODY_BYTES` | request bodies larger than this are 413 | `65536` |
+| `API_MAX_BODY_BYTES` | POST bodies larger than this are 413 | `8388608` |
 | `API_READ_POOL_MAX` | connections of the read pool of the API, one per request in flight | `32` |
 | `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` | a subscriber whose send buffer stays over the byte limit for the window is closed with 1011 | `8388608`, `10000` |
+| `WS_MAX_MESSAGE_BYTES` | WebSocket frames larger than this close the connection with 1009 | `8388608` |
 | `WS_MAX_CONNECTIONS` | subscription connections; new peers over the limit are closed with 1013 | `10000` |
 | `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` | CORS answered by the gateway; set `CORS_ENABLED=false` when a proxy in front adds the headers | `true`, `*`, `GET,POST,OPTIONS` |
 

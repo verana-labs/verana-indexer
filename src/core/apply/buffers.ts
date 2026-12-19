@@ -32,6 +32,7 @@ export class BlockRows {
           hash: tx.hash,
           code: tx.code,
           codespace: tx.codespace,
+          log: tx.log,
           gas_wanted: tx.gasWanted,
           gas_used: tx.gasUsed,
           fee: jsonText(tx.fee),

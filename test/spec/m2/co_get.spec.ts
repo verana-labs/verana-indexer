@@ -190,3 +190,54 @@ describe('Q15 and Q41 errors', () => {
     expectProblem(await byId(1, '', 962), 400)
   })
 })
+
+describe('N5 L1945 spendable_balance is proxied from the bank module at the response block', () => {
+  const policy = (id: number) => (fx.m.corpAt(String(id), 961) as CorpState).policy_address
+  const coins = [
+    { denom: 'ubar', amount: '5' },
+    { denom: 'uvna', amount: '1000000' },
+    { denom: 'uzed', amount: '7' },
+  ]
+
+  it('serves every denom of the policy address, every page, and sends the response block', async () => {
+    fx.node.spendable.set(policy(4), coins)
+    fx.node.spendablePage = 2
+    fx.node.spendableRequests.length = 0
+    try {
+      expect(expectOk(await byId(4)).corporation.spendable_balance).toEqual(coins)
+      expect(fx.node.spendableRequests.map((r) => [r.address, r.key === null, r.height])).toEqual([
+        [policy(4), true, '961'],
+        [policy(4), false, '961'],
+      ])
+      fx.node.spendableRequests.length = 0
+      expect(expectOk(await byId(4, '', 930)).corporation.spendable_balance).toEqual(coins)
+      expect(fx.node.spendableRequests[0].height).toBe('930')
+    } finally {
+      fx.node.spendablePage = 1000
+    }
+  })
+
+  it('is [] when the account holds nothing', async () => {
+    expect(expectOk(await byId(3)).corporation.spendable_balance).toEqual([])
+  })
+
+  it('is null with HTTP 200 when the node fails, and at a block of an earlier chain', async () => {
+    fx.node.spendableMode = 'error'
+    try {
+      expect(expectOk(await byId(4)).corporation.spendable_balance).toBeNull()
+    } finally {
+      fx.node.spendableMode = 'ok'
+    }
+    expect(expectOk(await byId(4, '', 500)).corporation.spendable_balance).toBeNull()
+  })
+
+  it('is null when no node is configured', async () => {
+    const { startApi } = await import('./_harness')
+    const bare = await startApi(fx.db)
+    try {
+      expect(expectOk(await get(bare, `${CO}/4`)).corporation.spendable_balance).toBeNull()
+    } finally {
+      await bare.close()
+    }
+  })
+})

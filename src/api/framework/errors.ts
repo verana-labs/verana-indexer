@@ -40,8 +40,7 @@ export const unavailable = (detail: string, retryAfterSeconds: number): ApiError
   new ApiError(503, detail, retryAfterSeconds)
 export const methodNotAllowed = (allow: string): ApiError =>
   new ApiError(405, 'method not allowed', null, { Allow: allow })
-export const payloadTooLarge = (): ApiError =>
-  new ApiError(413, 'request body is too large', null, { Connection: 'close' })
+export const payloadTooLarge = (): ApiError => new ApiError(413, 'request body is too large')
 
 export const problemOf = (status: number, detail: string): Problem => ({
   type: 'about:blank',

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verana.io/schemas/v5/vt/subscribe.schema.json",
   "title": "WebSocketControlMessage",
-  "description": "Client-to-server control messages of IDX-VT-SUB-1 on `/v5/verifiable-trust/subscribe`. The first control message MUST be a `subscribe`; a later `subscribe` replaces the active subscription; `unsubscribe`, or closing the socket, stops notifications. A `subscribe` that does not validate is answered with the `error` message of changes.schema.json. An empty list is a given field that matches no DID: an empty `dids` gives an empty set, also when intersected with `corporationId`, and an empty `schemaIds` adds no DID.",
+  "description": "Client-to-server control messages of IDX-VT-SUB-1 on `/v5/verifiable-trust/subscribe`. The first control message MUST be a `subscribe`; a later `subscribe` replaces the active subscription; `unsubscribe`, or closing the socket, stops notifications. A `subscribe` that does not validate is answered with the `error` message of changes.schema.json. An empty list is a given field that matches no DID: an empty `dids` or `vsAccounts` adds no DID to their union; when each of the two that is given is empty, the union is empty, and so is its intersection with `corporationId`; an empty `schemaIds` adds no DID.",
 
   "oneOf": [
     { "$ref": "#/$defs/Subscribe" },
@@ -12,6 +12,7 @@
   "$defs": {
     "Did": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:", "maxLength": 512, "description": "An entry's identifier: a DID, or another RFC 3986 URI." },
     "Id": { "type": "string", "pattern": "^[0-9]+$" },
+    "Account": { "type": "string", "pattern": "^[A-Za-z0-9]+1[A-Za-z0-9]+$", "description": "A bech32 account, compared on its decoded bytes." },
 
     "Subscribe": {
       "type": "object",
@@ -24,18 +25,30 @@
           "uniqueItems": true,
           "maxItems": 10000,
           "items": { "$ref": "#/$defs/Did" },
-          "description": "DIDs to follow, with the one-hop validator extension of the spec. With `corporationId`, the intersection applies; with neither, every indexed DID, or only the DIDs of `schemaIds` when it is given."
+          "description": "DIDs to follow, with the one-hop validator extension of the spec. With `vsAccounts`, the union applies; with `corporationId`, the intersection with `dids` or with that union; with none of the three, every indexed DID, or only the DIDs of `schemaIds` when it is given."
         },
         "corporationId": {
           "$ref": "#/$defs/Id",
-          "description": "Follow the identifiers of every entry the corporation owns, with the one-hop validator extension."
+          "description": "Follow the identifiers of every entry the corporation owns, with the one-hop validator extension. With `dids` or `vsAccounts`, the intersection with their union applies."
+        },
+        "vsAccounts": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 10000,
+          "items": { "$ref": "#/$defs/Account" },
+          "description": "Follow every identifier (current, or former within its window) of every entry whose `vs_account` is one of these accounts at the block or at the block before, with the one-hop validator extension. With `dids`, the union applies; with `corporationId`, the intersection with `vsAccounts` or with that union."
         },
         "schemaIds": {
           "type": "array",
           "uniqueItems": true,
           "maxItems": 100,
           "items": { "$ref": "#/$defs/Id" },
-          "description": "Add, at each block, every DID that IDX-VT-QRY-4 List Presented Credentials lists for these schemas with `credentialTrusted=false`, at that block or at the block before: the current identifier of an entry whose evaluation holds a credential result of one of these schemas presented by that DID."
+          "description": "Add, at each block, every DID that IDX-VT-QRY-4 List Presented Credentials lists for these schemas with `credentialTrusted=false`, at that block or at the block before: the current identifier of an entry, whose own evaluation in force (IDX-VT-EVAL-12) holds a credential result it presents itself and whose `schemaId`, derived at the block, is one of these schemas."
+        },
+        "includeIssuers": {
+          "type": "boolean",
+          "default": false,
+          "description": "Extend the set, at each block, with the issuers its DIDs depend on at that block or at the block before: the current identifier of the entry matched by the issuer DID of each relied-on credential, transitively (R(d) of IDX-VT-EVAL-13). Ecosystem DIDs and the issuers of other credentials are not added. No envelope marks a DID entering or leaving the set."
         },
         "channels": { "$ref": "#/$defs/Channels" }
       }
@@ -58,29 +71,29 @@
       "properties": {
         "trust": {
           "type": "boolean",
-          "description": "A re-evaluation changed a trust-core field (`trusted`, `expiresAtTime`, `corporationId`, `match`, `transitionUntil`). New values are delivered inline."
+          "description": "A re-evaluation of the pair, or an event that is a source of its `accreditations` or `corporation` channel, changed `trusted`, `expiresAtTime`, `failure`, `corporationId`, `match` or `transitionUntil` as Resolve derives them at the block. New values are delivered inline. The passing of `expiresAtTime` produces no change."
         },
         "identifiers": {
           "type": "boolean",
-          "description": "The DID gained or lost a match (registration, rotation, end of a transition window)."
+          "description": "The DID gained or lost a match: registration, rotation, re-registration of the string by another entry."
         },
         "credentials": {
           "type": "boolean",
-          "description": "A per-credential result changed: added, removed, `trusted`, `failure`, `anchoring`, `issuerAccreditationId`, `holderAccreditationId`, `digestEntry`, `exclusions` or `boundaries`."
+          "description": "At a source of `trust`, a credential result was added or removed, or one changed as Resolve derives it at the block (default fields or `evidence`)."
         },
         "corporation": {
           "oneOf": [
             { "type": "boolean" },
             { "$ref": "#/$defs/DepositOptions" }
           ],
-          "description": "The owner corporation changed: `vs_id`, sponsor, governance framework version or documents, acceptance of the network framework, slash, repayment, exclusion."
+          "description": "The owner corporation changed: `vs_id`, sponsor, governance framework version or documents, acceptance of the network framework or of an ecosystem governance framework version, slash, repayment, exclusion, lifting."
         },
         "accreditations": {
           "oneOf": [
             { "type": "boolean" },
             { "$ref": "#/$defs/DepositOptions" }
           ],
-          "description": "An Accreditation entry of the DID's entry was created, deleted, or changed window, `onboarding_state`, `accreditation_state` or a flag; or its participation was slashed, repaid, excluded or lifted."
+          "description": "An Accreditation entry of the DID's entry was created, deleted, or changed window, `onboarding_state`, `accreditation_state` or a flag; or one of its participations, including a participation that lists no entry, was slashed, repaid, excluded, lifted or emptied. An entry state that changes by its window alone gives no notification."
         },
         "ecosystems": {
           "type": "boolean",
@@ -88,11 +101,19 @@
         },
         "presentations": {
           "type": "boolean",
-          "description": "A LinkedVerifiablePresentation service entry was added or removed, or its credential set changed, at a fetch."
+          "description": "At a fetch, a LinkedVerifiablePresentation service entry was added or removed, or its credential set changed. On an Ecosystem DID, also any fetch at the block, whoever's material it reads, that changed a stored VTJSC record whose `vpr:` reference names a schema of one of its ecosystems before or after the change."
         },
         "services": {
           "type": "boolean",
-          "description": "A non-LinkedVerifiablePresentation service entry of the DID Document changed at a fetch."
+          "description": "At a fetch, a non-LinkedVerifiablePresentation service entry or a verification method of the DID Document changed."
+        },
+        "statistics": {
+          "type": "boolean",
+          "description": "`issued` or `verified` of the entry, of one of its Accreditation entries, of an ecosystem whose `vs_id` it is or of a schema of such an ecosystem, `tu` of one of its participations, or `tu` of the trust deposit of the corporation whose `vs_id` it is, changed. New values inline, on the current identifier's envelope only."
+        },
+        "service": {
+          "type": "boolean",
+          "description": "`vs_account` was set, changed or cleared, or `msg_types`, `period`, `spend_limit` or `fee_spend_limit` was replaced. All five new values inline, on the current identifier's envelope only."
         }
       }
     },

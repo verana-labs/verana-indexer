@@ -142,6 +142,17 @@ describe('the vs resolvers make the vids and corporation_id filters match the en
     expect(corp.json.events.length).toBe(oracleIds(undefined, '13', oracle.tip).length)
     expect(corp.json.events.length).toBeGreaterThan(0)
   })
+
+  test.each([
+    'vs_ids=9223372036854775808',
+    'vs_ids=18446744073709551615',
+    'corporation_id=9223372036854775808',
+    'corporation_ids=18446744073709551615,13',
+  ])('an id above 2^63-1 answers 200 and matches nothing: %s', async (query) => {
+    const reply = await fx.get(`/v5/indexer/events?${query}&limit=1024`)
+    expect(reply.status).toBe(200)
+    expect(reply.json.events.length).toBe(query.endsWith(',13') ? oracleIds(undefined, '13', oracle.tip).length : 0)
+  })
 })
 
 describe('resolver answers', () => {

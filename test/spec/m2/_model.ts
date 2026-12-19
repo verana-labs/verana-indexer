@@ -38,6 +38,7 @@ export interface VsState {
   vs_account: string
   msg_types: string[]
   period: string | null
+  spend_limit: Coin[]
   fee_spend_limit: Coin[]
   created: string
   deposit: Coin | null
@@ -376,6 +377,9 @@ export class Model {
       this.corpOfPolicy.set(cp.policy_address, cp.id)
       this.item(this.corpItems, cp.id, h, genesisNs, gTime)
     }
+    const budgets = new Map<string, Coin[]>(
+      (g.vs.vs_account_budgets ?? []).map((b: any) => [String(b.vs_id), sortCoins(b.spend_limit ?? [])])
+    )
     for (const v of g.vs.verifiable_services) {
       this.put(this.vs, v.id, h, {
         id: v.id,
@@ -384,6 +388,7 @@ export class Model {
         vs_account: v.vs_account,
         msg_types: v.msg_types,
         period: v.period ?? null,
+        spend_limit: budgets.get(String(v.id)) ?? [],
         fee_spend_limit: sortCoins(v.fee_spend_limit),
         created: v.created,
         deposit: null,
@@ -662,7 +667,7 @@ export class Model {
         const account = a.vs_account ?? ''
         const terms =
           account === '' || (msg.vs_account_msg_types ?? []).length === 0
-            ? { msg_types: [], fee_spend_limit: [], period: null }
+            ? { msg_types: [], spend_limit: [], fee_spend_limit: [], period: null }
             : termsOf(msg)
         this.put(this.vs, a.vs_id, h, { ...cur, vs_account: account, ...terms })
         this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
@@ -1230,11 +1235,17 @@ function encodeNs(raw: string): string {
   return renderNs(parseNs(raw))
 }
 
-function termsOf(msg: any): { msg_types: string[]; fee_spend_limit: Coin[]; period: string | null } {
+function termsOf(msg: any): {
+  msg_types: string[]
+  spend_limit: Coin[]
+  fee_spend_limit: Coin[]
+  period: string | null
+} {
   const types: string[] = msg.vs_account_msg_types ?? []
-  if (types.length === 0) return { msg_types: [], fee_spend_limit: [], period: null }
+  if (types.length === 0) return { msg_types: [], spend_limit: [], fee_spend_limit: [], period: null }
   return {
     msg_types: types,
+    spend_limit: sortCoins(msg.vs_account_spend_limit ?? []),
     fee_spend_limit: sortCoins(msg.vs_account_fee_spend_limit ?? []),
     period: periodOf(msg.vs_account_period),
   }

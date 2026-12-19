@@ -2,7 +2,7 @@
 // Area 1: HTTP conventions (B1-B22, A1, A6, A7, A10, A11)
 import { RE } from './_expect'
 import { type Api, dbName, notifyProcessed, setIndexerState, startApi, syncRecording } from './_harness'
-import { AT, at, eventually, expectOk, expectProblem, get, METHODS, PARAMS_PATHS, withQuery } from './_http'
+import { AT, at, eventually, expectOk, expectProblem, get, METHODS, PARAMS_PATHS, post, withQuery } from './_http'
 import { SEG1, SEG2 } from './_recording'
 import { upgradeStatus } from './_ws'
 
@@ -40,9 +40,81 @@ describe('B1 L124 /v5 prefix, kebab-case paths, GET only', () => {
     expectProblem(await get(api, '/v5/indexer/nothing'), 404)
   })
 
-  it.each(METHODS)('$name is GET only', async ({ path }) => {
+  it.each(METHODS.filter((m) => m.name !== 'INDEXER-QRY-6'))('$name is GET only', async ({ path }) => {
     const res = await fetch(`${api.url}${path}`, { method: 'POST', body: '{}' })
-    expect([404, 405]).toContain(res.status)
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toMatch(/^GET\b/)
+  })
+})
+
+describe('SP1 L273 POST on the methods the spec names it for', () => {
+  const EVENTS = '/v5/indexer/events'
+
+  it('POST List Indexer Events takes the GET parameters as a JSON body, lists as arrays', async () => {
+    const viaGet = expectOk(await get(api, `${EVENTS}?limit=5`))
+    const viaPost = expectOk(await post(api, EVENTS, { limit: 5 }))
+    expect(viaPost).toEqual(viaGet)
+    const ids = viaGet.events.flatMap((e: any) => e.vs_ids ?? []).filter(Boolean)
+    const filtered = expectOk(await post(api, EVENTS, { vs_ids: ['1', '2'], corporation_ids: [], limit: 50 }))
+    const same = expectOk(await get(api, `${EVENTS}?vs_ids=1,2&corporation_ids=&limit=50`))
+    expect(filtered).toEqual(same)
+    expect(ids).toBeDefined()
+  })
+
+  it('the At-Block-Height header applies as on GET', async () => {
+    const viaGet = expectOk(await get(api, `${EVENTS}?limit=5`, at(37)))
+    const viaPost = expectOk(await post(api, EVENTS, { limit: 5 }, at(37)))
+    expect(viaPost.block_height).toBe('37')
+    expect(viaPost).toEqual(viaGet)
+  })
+
+  it('the body is JSON whatever the Content-Type header says', async () => {
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'application/json']) {
+      expectOk(await post(api, EVENTS, { limit: 1 }, { 'Content-Type': type }))
+    }
+    expectOk(await post(api, EVENTS, JSON.stringify({ limit: 1 })))
+  })
+
+  it('a body that is not JSON, not an object or empty is 400, never 415', async () => {
+    for (const body of ['{', 'limit=1', '[]', '"x"', '1', 'null', '']) {
+      expectProblem(await post(api, EVENTS, body, { 'Content-Type': 'text/plain' }), 400)
+    }
+  })
+
+  it('an unknown, repeated or mistyped member is 400', async () => {
+    expectProblem(await post(api, EVENTS, { bogus: 1 }), 400)
+    expectProblem(await post(api, `${EVENTS}?limit=1`, { limit: 1 }), 400)
+    expectProblem(await post(api, EVENTS, { vs_ids: '1,2' }), 400)
+    expectProblem(await post(api, EVENTS, { vs_ids: [1, 2] }), 400)
+    expectProblem(await post(api, EVENTS, { vs_ids: ['x'] }), 400)
+    expectProblem(await post(api, EVENTS, { network: 'true' }), 400)
+    expectProblem(await post(api, EVENTS, { limit: null }), 400)
+  })
+
+  it('a list is not capped at the length of a query string', async () => {
+    const ids = Array.from({ length: 5000 }, (_, i) => String(i + 1))
+    expect(JSON.stringify({ vs_ids: ids }).length).toBeGreaterThan(8192)
+    expectOk(await post(api, EVENTS, { vs_ids: ids, limit: 1 }))
+  })
+
+  it('a body over the limit is 413', async () => {
+    const res = await post(api, EVENTS, `{"vids":["${'a'.repeat(9 * 1024 * 1024)}"]}`)
+    expectProblem(res, 413)
+  })
+
+  it('the preflight lists the methods of the route', async () => {
+    const res = await fetch(`${api.url}${EVENTS}`, { method: 'OPTIONS', headers: { Origin: 'https://example.org' } })
+    expect(res.status).toBe(204)
+    expect(res.headers.get('access-control-allow-methods')).toMatch(/GET/)
+    expect(res.headers.get('access-control-allow-methods')).toMatch(/POST/)
+    const getOnly = await fetch(`${api.url}/v5/indexer/status`, { method: 'OPTIONS' })
+    expect(getOnly.headers.get('access-control-allow-methods')).not.toMatch(/POST/)
+  })
+
+  it('a method the route does not list is 405 with Allow', async () => {
+    const res = await fetch(`${api.url}${EVENTS}`, { method: 'PUT', body: '{}' })
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toMatch(/GET, POST/)
   })
 })
 

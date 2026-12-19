@@ -146,6 +146,14 @@ describe('proposals and votes', () => {
     expect(list[1].changes).not.toHaveProperty('executed_height')
   })
 
+  test('L5672 every EventExec of a transaction is kept with its proposal and result, in event order', async () => {
+    const rows = (await db()('tx_exec').orderBy(['height', 'tx_idx', 'seq'])) as Row[]
+    const at6 = rows.filter((r) => String(r.height) === '6')
+    expect(at6).toHaveLength(1)
+    expect(at6[0]).toMatchObject({ proposal_id: '1', executor_result: 'PROPOSAL_EXECUTOR_RESULT_SUCCESS' })
+    expect(rows.every((r) => typeof r.seq === 'number' && typeof r.tx_idx === 'number')).toBe(true)
+  })
+
   test('A24 the weights of the closing tally are fixed on the votes', async () => {
     const rows = (await db()('group_votes').where('proposal_id', '1').orderBy('id')) as Row[]
     expect(rows.map((r) => [r.weight, r.weight_height])).toEqual([

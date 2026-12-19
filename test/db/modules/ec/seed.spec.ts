@@ -32,6 +32,7 @@ const service = (id: number, owner: number) => ({
   vs_account: '',
   msg_types: [],
   period: null,
+  spend_limit: [],
   fee_spend_limit: [],
   created: '2026-01-01T00:00:00Z',
 })

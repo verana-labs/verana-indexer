@@ -201,3 +201,48 @@ describe('route registry', () => {
     for (const r of routes) expect(registry.has(r.response)).toBe(true)
   })
 })
+
+describe('POST parameters', () => {
+  const route = defineRoute({
+    ...base,
+    path: '/v5/x/y',
+    methods: ['GET', 'POST'],
+    params: [
+      param('ids', listParser(parseUint64)),
+      param(
+        'names',
+        listParser((raw: string) => raw, { max: 2 })
+      ),
+      param('flag', parseBoolean),
+      param('n', parseUint64),
+    ],
+  })
+  const parse = (q: string, body: Record<string, unknown> | null) =>
+    parseRequest(route, query(q), null, route.segments, body)
+
+  test('a route is GET only unless it names POST', () => {
+    expect(defineRoute({ ...base, path: '/v5/x/z' }).methods).toEqual(['GET'])
+    expect(route.methods).toEqual(['GET', 'POST'])
+    expect(() => defineRoute({ ...base, path: '/v5/x/w', methods: [] })).toThrow(/no method/)
+  })
+
+  test('lists are arrays, scalars their text, and a member holding a comma is one entry', () => {
+    const { params } = parse('', { ids: ['1', 2], names: ['a,b', 'c'], flag: true, n: '7' })
+    expect(params.ids).toEqual([BigInt(1), BigInt(2)])
+    expect(params.names).toEqual(['a,b', 'c'])
+    expect(params.flag).toBe(true)
+    expect(params.n).toBe(BigInt(7))
+    expect(parse('', { ids: [] }).params.ids).toEqual([])
+  })
+
+  test('the query and the body together; a name in both, an unknown or a mistyped member is 400', () => {
+    expect(parse('flag=true', { n: 3 }).params).toMatchObject({ flag: true, n: BigInt(3) })
+    expect(status(() => parse('n=1', { n: 3 }))).toBe(400)
+    expect(status(() => parse('', { bogus: 1 }))).toBe(400)
+    expect(status(() => parse('', { ids: 'x' }))).toBe(400)
+    expect(status(() => parse('', { ids: [{}] }))).toBe(400)
+    expect(status(() => parse('', { names: ['a', 'b', 'c'] }))).toBe(400)
+    expect(status(() => parse('', { n: null }))).toBe(400)
+    expect(status(() => parse('', { flag: [true] }))).toBe(400)
+  })
+})

@@ -112,6 +112,7 @@ describe('create_corporation', () => {
       vid: 'did:example:a',
       vs_account: '',
       msg_types: [],
+      spend_limit: [],
       fee_spend_limit: [],
       period: null,
     })
@@ -216,6 +217,7 @@ describe('create_corporation', () => {
       event: createEvent({ vs_account: VS_ACC }),
       msg: createMsg({
         vsAccountMsgTypes: ['MSG_TYPE_REGISTER_VERIFIABLE_SERVICE', 'MSG_TYPE_UPDATE_VERIFIABLE_SERVICE'],
+        vsAccountSpendLimit: [{ denom: 'uvna', amount: '300' }],
         vsAccountFeeSpendLimit: [
           { denom: 'uvna', amount: '30' },
           { denom: 'uatom', amount: '5' },
@@ -227,6 +229,7 @@ describe('create_corporation', () => {
     expect(await t.db('verifiable_service_v').where('entry_id', '7').first()).toMatchObject({
       vs_account: VS_ACC,
       msg_types: ['MSG_TYPE_REGISTER_VERIFIABLE_SERVICE', 'MSG_TYPE_UPDATE_VERIFIABLE_SERVICE'],
+      spend_limit: [{ denom: 'uvna', amount: '300' }],
       fee_spend_limit: [
         { denom: 'uatom', amount: '5' },
         { denom: 'uvna', amount: '30' },
@@ -237,10 +240,15 @@ describe('create_corporation', () => {
 
   test('V3 the terms are dropped when the message names no message type', async () => {
     await create({
-      msg: createMsg({ vsAccountFeeSpendLimit: [{ denom: 'uvna', amount: '30' }], vsAccountPeriod: '9s' }),
+      msg: createMsg({
+        vsAccountSpendLimit: [{ denom: 'uvna', amount: '300' }],
+        vsAccountFeeSpendLimit: [{ denom: 'uvna', amount: '30' }],
+        vsAccountPeriod: '9s',
+      }),
     })
     expect(await t.db('verifiable_service_v').where('entry_id', '7').first()).toMatchObject({
       msg_types: [],
+      spend_limit: [],
       fee_spend_limit: [],
       period: null,
     })

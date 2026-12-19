@@ -45,6 +45,9 @@ export const VERIFIABLE_SERVICE: EntityDef = {
     stored('vs_account', 'text', encoders.text, { source: 'event vs_account, absent is ""' }),
     stored('msg_types', 'text[]', encoders.json, { source: 'decoded vs_account_msg_types, MsgType names' }),
     stored('period', 'int8', encoders.duration, { nullable: true, source: 'decoded vs_account_period, seconds' }),
+    stored('spend_limit', 'jsonb', encoders.json, {
+      source: 'decoded vs_account_spend_limit, Coin[]; genesis vs_account_budgets row',
+    }),
     stored('fee_spend_limit', 'jsonb', encoders.json, { source: 'decoded vs_account_fee_spend_limit, Coin[]' }),
     stored('created', 'int8', encoders.time('seconds'), { source: 'event now' }),
     modifiedField(),

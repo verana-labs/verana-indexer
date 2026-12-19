@@ -19,7 +19,7 @@ import {
 import { resolveView } from './height'
 import { decodeQueryComponent, parseQuery } from './params'
 import type { RouteTable } from './registry'
-import { type ParsedRequest, parseRequest, RawBody, type Route, type RouteCtx } from './route'
+import { type HttpMethod, type ParsedRequest, parseRequest, RawBody, type Route, type RouteCtx } from './route'
 import { type ApiState, gate, readApiStateGuarded, type StateCache, statusHeaders } from './state'
 
 export interface PipelineDeps {
@@ -57,6 +57,8 @@ export function corsHeaders(settings: CorsSettings | undefined, origin: string |
 // Writes one response: CORS, the status headers of a /v5 request, then the body
 class Responder {
   state: ApiState | null = null
+  // the request body was still arriving when the deadline passed: the socket is destroyed after the answer
+  cut = false
   private readonly cors: Record<string, string>
 
   constructor(
@@ -78,7 +80,8 @@ class Responder {
     }
     this.res.writeHead(status, headers)
     this.res.end(payload)
-    if (status === 413) this.res.once('finish', () => this.req.destroy())
+    if (status === 413) this.res.once('finish', () => dropBody(this.req, bodyLimit(this.deps, this.req)))
+    else if (this.cut) this.res.once('finish', () => this.req.destroy())
   }
 
   ok(text: string, type: string = JSON_TYPE): void {
@@ -95,11 +98,13 @@ class Responder {
     this.send(api.status, PROBLEM_TYPE, JSON.stringify(problemOf(api.status, api.detail)), extra)
   }
 
-  preflight(): void {
+  // `methods`: those of the route the path names, when it names one
+  preflight(methods: string[] | null): void {
     const settings = this.deps.config.cors
     if (!settings) throw methodNotAllowed('GET')
     const asked = this.req.headers['access-control-request-headers']
-    this.cors['Access-Control-Allow-Methods'] = settings.methods.join(', ')
+    const allowed = methods === null ? settings.methods : settings.methods.filter((m) => methods.includes(m))
+    this.cors['Access-Control-Allow-Methods'] = allowed.join(', ')
     this.cors['Access-Control-Allow-Headers'] =
       typeof asked === 'string' && asked ? asked : 'At-Block-Height, Content-Type'
     this.cors['Access-Control-Max-Age'] = '600'
@@ -148,6 +153,7 @@ async function execute(
   req: IncomingMessage,
   queryText: string,
   segments: string[],
+  bodyText: string | null,
   out: Responder,
   signal: AbortSignal,
   deadlineAt: number
@@ -161,8 +167,16 @@ async function execute(
   const heightHeader = route.atBlockHeight ? req.headersDistinct['at-block-height'] : undefined
   let parsed: ParsedRequest
   try {
-    if (Buffer.byteLength(queryText) > deps.config.maxQueryBytes) throw badRequest('the query string is too long')
-    parsed = parseRequest(route, parseQuery(queryText), heightHeader?.[0] ?? null, decodedSegments(route, segments))
+    const queryCap = Math.min(route.maxQueryBytes ?? deps.config.maxQueryBytes, deps.config.maxQueryBytes)
+    if (Buffer.byteLength(queryText) > queryCap) throw badRequest('the query string is too long')
+    const body = bodyText === null ? null : parseBodyObject(bodyText)
+    parsed = parseRequest(
+      route,
+      parseQuery(queryText),
+      heightHeader?.[0] ?? null,
+      decodedSegments(route, segments),
+      body
+    )
   } catch (error) {
     // the cached state may be stale: 503 comes before 400
     const fresh = await readApiStateGuarded(deps.db, retry, beating)
@@ -198,6 +212,7 @@ async function execute(
       config: deps.config,
       signal,
       deadline: createDeadline(Math.floor(Math.max(0, deadlineAt - Date.now()) / 2)),
+      deadlineAt,
       log: deps.log,
       headers: req.headers,
       release,
@@ -228,9 +243,30 @@ const splitUrl = (url: string): { path: string; query: string } => {
   return at < 0 ? { path: url, query: '' } : { path: url.slice(0, at), query: url.slice(at + 1) }
 }
 
-// Bodies are never read; one over the limit is refused
+// After a 413 the client may still be sending: read and discard up to `limit` more bytes, so it can read the answer,
+// then drop the connection
+const DROP_WAIT_MS = 5000
+function dropBody(req: IncomingMessage, limit: number): void {
+  if (req.destroyed) return
+  let seen = 0
+  const timer = setTimeout(() => req.destroy(), DROP_WAIT_MS)
+  timer.unref()
+  req.once('close', () => clearTimeout(timer))
+  req.on('data', (chunk: Buffer) => {
+    seen += chunk.length
+    if (seen > limit) req.destroy()
+  })
+  req.once('end', () => req.destroy())
+  if (req.readableEnded) req.destroy()
+  else req.resume()
+}
+
+const bodyLimit = (deps: PipelineDeps, req: IncomingMessage): number =>
+  req.method === 'POST' ? deps.config.maxBodyBytes : deps.config.maxGetBodyBytes
+
+// A GET body is never read; one over the limit is refused
 function guardBody(deps: PipelineDeps, req: IncomingMessage, out: Responder, path: string): void {
-  const max = deps.config.maxBodyBytes
+  const max = deps.config.maxGetBodyBytes
   if (Number(req.headers['content-length'] ?? 0) > max) throw payloadTooLarge()
   let seen = 0
   req.on('data', (chunk: Buffer) => {
@@ -239,21 +275,84 @@ function guardBody(deps: PipelineDeps, req: IncomingMessage, out: Responder, pat
   })
 }
 
+// The whole body of a POST, at most the limit and before the request deadline; the rest of an oversized body is dropped,
+// not read into memory
+function readBody(deps: PipelineDeps, req: IncomingMessage, out: Responder, signal: AbortSignal): Promise<string> {
+  const max = deps.config.maxBodyBytes
+  if (Number(req.headers['content-length'] ?? 0) > max) return Promise.reject(payloadTooLarge())
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let seen = 0
+    let over = false
+    let done = false
+    const cut = (): void => {
+      if (done || over) return
+      done = true
+      out.cut = true
+      chunks.length = 0
+      reject(new DeadlineError(deps.config.retryAfterSeconds))
+    }
+    if (signal.aborted) cut()
+    else signal.addEventListener('abort', cut, { once: true })
+    req.on('data', (chunk: Buffer) => {
+      seen += chunk.length
+      if (over || done) return
+      if (seen > max) {
+        over = true
+        chunks.length = 0
+        reject(payloadTooLarge())
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (over || done) return
+      done = true
+      signal.removeEventListener('abort', cut)
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    req.on('error', reject)
+    req.on('aborted', () => reject(new Error('the request was aborted')))
+  })
+}
+
+// The body is JSON whatever its Content-Type says, and an object
+function parseBodyObject(text: string): Record<string, unknown> {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw badRequest('the body is not valid JSON')
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw badRequest('the body must be a JSON object')
+  }
+  return value as Record<string, unknown>
+}
+
+const allowOf = (deps: PipelineDeps, route: Route): string =>
+  [...route.methods, ...(deps.config.cors ? ['OPTIONS'] : [])].join(', ')
+
 async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, path: string, queryText: string) {
   const method = req.method ?? 'GET'
-  if (method === 'OPTIONS') return out.preflight()
+  const route = deps.table.match(path)?.route
+  if (method === 'OPTIONS') return out.preflight(route ? [...route.methods, 'OPTIONS'] : null)
   if (path === '/health') {
     if (method !== 'GET') throw methodNotAllowed('GET')
     return out.ok(JSON.stringify({ status: 'ok' }))
   }
   if (path === '/v5' || path.startsWith('/v5/')) out.state = await deps.state.get().catch(() => null)
-  if (method !== 'GET') throw methodNotAllowed(deps.config.cors ? 'GET, OPTIONS' : 'GET')
   const found = deps.table.match(path)
-  if (!found) throw notFound('no such method')
-  guardBody(deps, req, out, path)
-  const answer = await withDeadline(deps, (signal, deadlineAt) =>
-    execute(deps, found.route, req, queryText, found.segments, out, signal, deadlineAt)
-  )
+  if (!found) {
+    if (method !== 'GET' && method !== 'POST') throw methodNotAllowed(deps.config.cors ? 'GET, OPTIONS' : 'GET')
+    throw notFound('no such method')
+  }
+  if (!found.route.methods.includes(method as HttpMethod)) throw methodNotAllowed(allowOf(deps, found.route))
+  if (method !== 'POST') guardBody(deps, req, out, path)
+  const answer = await withDeadline(deps, async (signal, deadlineAt) => {
+    const bodyText = method === 'POST' ? await readBody(deps, req, out, signal) : null
+    return execute(deps, found.route, req, queryText, found.segments, bodyText, out, signal, deadlineAt)
+  })
   out.ok(answer.text, answer.type)
 }
 

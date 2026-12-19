@@ -16,6 +16,15 @@ export interface VidRow {
   to: number | null
 }
 
+// A period in which an entry held a `vs_account`: the account is held at the end of every block from `from` to `until`,
+// null while it is held
+export interface AccountRow {
+  entry: string
+  account: string
+  from: number
+  until: number | null
+}
+
 export interface OwnerQuery {
   entries?: string[]
   corporations?: string[]
@@ -33,6 +42,8 @@ export interface VidQuery {
 export interface RoutingResolver {
   owners?(db: Db, query: OwnerQuery): Promise<EntryOwner[]>
   vidRows?(db: Db, query: VidQuery): Promise<VidRow[]>
+  // the periods in which one of the accounts (lower case) was the `vs_account` of an entry
+  accountRows?(db: Db, accounts: string[]): Promise<AccountRow[]>
 }
 
 const registry = new Map<string, RoutingResolver>()
@@ -62,6 +73,17 @@ export async function vidRowsOf(db: Db, query: VidQuery, resolvers: RoutingResol
   const seen = new Map<string, VidRow>()
   for (const resolver of resolvers) {
     for (const row of (await resolver.vidRows?.(db, query)) ?? []) seen.set(row.ref, row)
+  }
+  return [...seen.values()]
+}
+
+export async function accountRowsOf(db: Db, accounts: string[], resolvers: RoutingResolver[]): Promise<AccountRow[]> {
+  if (accounts.length === 0) return []
+  const seen = new Map<string, AccountRow>()
+  for (const resolver of resolvers) {
+    for (const row of (await resolver.accountRows?.(db, accounts)) ?? []) {
+      seen.set(`${row.entry}/${row.account}/${row.from}`, row)
+    }
   }
   return [...seen.values()]
 }

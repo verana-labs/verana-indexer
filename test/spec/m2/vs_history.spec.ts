@@ -136,6 +136,7 @@ describe('L1608-1620 vocabulary of the items', () => {
       vid: s.vid,
       vs_account: s.vs_account,
       msg_types: s.msg_types,
+      spend_limit: s.spend_limit,
       fee_spend_limit: s.fee_spend_limit,
       created: s.created,
       modified: fx.m.timeOf(67),
@@ -165,7 +166,7 @@ describe('L1608-1620 vocabulary of the items', () => {
       expect(item.msg_type_url).toBe('/verana.vs.v1.MsgUpdateVerifiableService')
       const before = fx.m.vsAt('16', h - 1) as any
       const after = fx.m.vsAt('16', h) as any
-      const changed = ['vs_account', 'msg_types', 'period', 'fee_spend_limit'].filter(
+      const changed = ['vs_account', 'msg_types', 'period', 'spend_limit', 'fee_spend_limit'].filter(
         (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])
       )
       expect(changed.length).toBeGreaterThan(0)
@@ -190,7 +191,7 @@ describe('L1608-1620 vocabulary of the items', () => {
         const h = Number(i.height)
         const before = fx.m.vsAt(id, h - 1) as any
         const after = fx.m.vsAt(id, h) as any
-        const changed = ['vs_account', 'msg_types', 'period', 'fee_spend_limit'].filter(
+        const changed = ['vs_account', 'msg_types', 'period', 'spend_limit', 'fee_spend_limit'].filter(
           (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])
         )
         if (changed.length === 0) noop++

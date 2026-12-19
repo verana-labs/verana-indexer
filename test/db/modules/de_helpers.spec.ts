@@ -217,6 +217,7 @@ describe('sponsor failures and routing', () => {
     vid: `vid${id}`,
     vs_account: account_,
     msg_types: [],
+    spend_limit: '[]',
     fee_spend_limit: '[]',
     created: 1,
     modified: 1,

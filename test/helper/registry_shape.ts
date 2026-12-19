@@ -15,6 +15,7 @@ export const MILESTONES = [
   'M5b',
   'M6',
   'M7',
+  'RP',
   'M8a',
   'M8b',
   'M8c',

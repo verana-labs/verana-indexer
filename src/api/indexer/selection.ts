@@ -1,5 +1,6 @@
 import type { Knex } from 'knex'
 import type { ActivityItem, Db } from '../../core/types'
+import { matchesAt } from '../../modules/vs/account_history'
 import {
   LIST_CAP,
   type ParamDef,
@@ -11,7 +12,10 @@ import {
   parseUint64,
   stringParser,
 } from '../framework'
+import { INT64_MAX } from '../framework/modified'
 import {
+  type AccountRow,
+  accountRowsOf,
   type EntryOwner,
   inWindow,
   listRoutingResolvers,
@@ -26,6 +30,8 @@ import {
 export interface Filter {
   vsIds?: string[]
   vids?: string[]
+  // lower case bech32
+  vsAccounts?: string[]
   corporationId?: string
   corporationIds?: string[]
   // lower case
@@ -44,6 +50,8 @@ export class FilterError extends Error {
   }
 }
 
+export const VS_ACCOUNTS_CAP = 10_000
+
 const idElement: Parser<string> = (raw) => parseUint64(raw).toString()
 const vidElement: Parser<string> = stringParser(2048)
 const exchangeElement: Parser<string> = (raw) => stringParser(256)(raw).toLowerCase()
@@ -61,6 +69,7 @@ interface FieldSpec {
 const FIELDS: FieldSpec[] = [
   { name: 'vs_ids', key: 'vsIds', element: idElement, list: true },
   { name: 'vids', key: 'vids', element: vidElement, list: true },
+  { name: 'vs_accounts', key: 'vsAccounts', element: accountElement, list: true, max: VS_ACCOUNTS_CAP },
   { name: 'corporation_id', key: 'corporationId', element: idElement, list: false },
   { name: 'corporation_ids', key: 'corporationIds', element: idElement, list: true, max: LIST_CAP },
   { name: 'exchange_ids', key: 'exchangeIds', element: exchangeElement, list: true },
@@ -69,6 +78,19 @@ const FIELDS: FieldSpec[] = [
 ]
 
 const unique = (values: string[]): string[] => [...new Set(values)]
+
+const storable = (id: string): boolean => BigInt(id) <= INT64_MAX
+
+// An id above 2^63-1 names nothing and does not fit the id columns: it stays in the filter as a name that matches nothing
+function withStorableIds(filter: Filter): Filter {
+  if (filter.vsIds) filter.vsIds = filter.vsIds.filter(storable)
+  if (filter.corporationIds) filter.corporationIds = filter.corporationIds.filter(storable)
+  if (filter.corporationId !== undefined && !storable(filter.corporationId)) {
+    filter.corporationId = undefined
+    filter.corporationIds ??= []
+  }
+  return filter
+}
 
 // Comma list: empty text is the empty list, an empty entry is malformed
 function queryValue(spec: FieldSpec, raw: string): string[] | string | boolean {
@@ -140,23 +162,27 @@ export function parseFilter(input: Record<string, unknown>, source: FilterSource
       throw error
     }
   }
-  return filter
+  return withStorableIds(filter)
 }
 
 // The filter parameters of a route; `filterOfParams` turns the parsed values into a Filter
 export const filterParams = (): ParamDef[] =>
-  FIELDS.map((spec) => param(spec.name, (raw: string) => queryValue(spec, raw)))
+  FIELDS.map((spec) => {
+    const parse: Parser<unknown> = (raw: string) => queryValue(spec, raw)
+    parse.fromJson = (value: unknown) => subscribeValue(spec, value)
+    return param(spec.name, parse)
+  })
 
 export function filterOfParams(values: Record<string, unknown>): Filter {
   const filter: Record<string, unknown> = {}
   for (const spec of FIELDS) if (values[spec.name] !== undefined) filter[spec.key] = values[spec.name]
-  return filter as Filter
+  return withStorableIds(filter as Filter)
 }
 
 // `network=false` is the same as no network
 const networkOn = (filter: Filter): boolean => filter.network === true
 
-const entryGiven = (f: Filter): boolean => f.vsIds !== undefined || f.vids !== undefined
+const entryGiven = (f: Filter): boolean => f.vsIds !== undefined || f.vids !== undefined || f.vsAccounts !== undefined
 const corporationGiven = (f: Filter): boolean => f.corporationId !== undefined || f.corporationIds !== undefined
 
 export const isEmptyFilter = (f: Filter): boolean =>
@@ -171,16 +197,22 @@ export interface VidMatch extends VidRow {
   owner: { corporation: string; from: number } | null
 }
 
+export interface AccountMatch extends AccountRow {
+  owner: { corporation: string; from: number } | null
+}
+
 export interface Resolution {
   // owners of the entries named by `vs_ids`
   vsOwners: EntryOwner[]
   // rows of the identifiers named by `vids`, with the owner of each entry
   vidRows: VidMatch[]
+  // periods in which an entry held one of `vs_accounts`, with the owner of each entry
+  accountRows: AccountMatch[]
   // entries owned by the corporations of the filter
   corporationEntries: string[]
 }
 
-export const NO_RESOLUTION: Resolution = { vsOwners: [], vidRows: [], corporationEntries: [] }
+export const NO_RESOLUTION: Resolution = { vsOwners: [], vidRows: [], accountRows: [], corporationEntries: [] }
 
 export async function resolveFilter(
   db: Db,
@@ -190,15 +222,18 @@ export async function resolveFilter(
   if (resolvers.length === 0) return NO_RESOLUTION
   const vsOwners = await ownersOf(db, { entries: filter.vsIds }, resolvers)
   const rows = await vidRowsOf(db, { vids: filter.vids }, resolvers)
-  const entries = unique(rows.map((r) => r.entry))
+  const held = await accountRowsOf(db, filter.vsAccounts ?? [], resolvers)
+  const entries = unique([...rows.map((r) => r.entry), ...held.map((r) => r.entry)])
   const owners = new Map((await ownersOf(db, { entries }, resolvers)).map((o) => [o.entry, o]))
+  const ownerOf = (entry: string) => {
+    const o = owners.get(entry)
+    return o ? { corporation: o.corporation, from: o.from } : null
+  }
   const owned = await ownersOf(db, { corporations: corporationSet(filter) }, resolvers)
   return {
     vsOwners,
-    vidRows: rows.map((r) => {
-      const o = owners.get(r.entry)
-      return { ...r, owner: o ? { corporation: o.corporation, from: o.from } : null }
-    }),
+    vidRows: rows.map((r) => ({ ...r, owner: ownerOf(r.entry) })),
+    accountRows: held.map((r) => ({ ...r, owner: ownerOf(r.entry) })),
     corporationEntries: unique(owned.map((o) => o.entry)),
   }
 }
@@ -261,9 +296,14 @@ function entryMatches(item: RoutedItem, filter: Filter, res: Resolution): boolea
   if (res.vsOwners.some((o) => ownedByItem(o))) return true
   const refs = new Set(item.vidRefs)
   const entries = new Set(item.vsIds)
-  return res.vidRows.some(
-    (r) => refs.has(r.ref) || (inWindow(r, item.height) && (entries.has(r.entry) || ownedByItem(r.owner)))
-  )
+  if (
+    res.vidRows.some(
+      (r) => refs.has(r.ref) || (inWindow(r, item.height) && (entries.has(r.entry) || ownedByItem(r.owner)))
+    )
+  ) {
+    return true
+  }
+  return res.accountRows.some((r) => matchesAt(r, item.height) && (entries.has(r.entry) || ownedByItem(r.owner)))
 }
 
 function corporationMatches(item: RoutedItem, filter: Filter, res: Resolution): boolean {
@@ -312,77 +352,183 @@ const orOf = (parts: Fragment[]): Fragment => ({
   bindings: parts.flatMap((p) => p.bindings),
 })
 
-const andOf = (parts: Fragment[]): Fragment => ({
+const _andOf = (parts: Fragment[]): Fragment => ({
   sql: `(${parts.map((p) => p.sql).join(' AND ')})`,
   bindings: parts.flatMap((p) => p.bindings),
 })
 
-function entryFragment(filter: Filter, res: Resolution): Fragment {
-  const parts: Fragment[] = []
-  if (filter.vsIds?.length) {
-    parts.push({ sql: `${T}.vs_ids && ?::int8[]`, bindings: [pgArray(filter.vsIds)] })
-  }
-  if (res.vsOwners.length) {
-    parts.push({
-      sql: `(${T}.corp_all AND EXISTS (SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS o(corporation int8, lo int8) WHERE o.corporation = ANY(${T}.corporation_ids) AND ${T}.height >= o.lo))`,
-      bindings: [JSON.stringify(res.vsOwners.map((o) => ({ corporation: o.corporation, lo: o.from })))],
-    })
-  }
-  if (res.vidRows.length) {
-    const rows = res.vidRows.map((r) => ({
-      ref: r.ref,
-      entry: r.entry,
-      lo: r.from,
-      hi: r.to,
-      oc: r.owner?.corporation ?? null,
-      ol: r.owner?.from ?? null,
-    }))
-    parts.push({
-      sql: `EXISTS (SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS r(ref int8, entry int8, lo int8, hi int8, oc int8, ol int8) WHERE r.ref = ANY(${T}.vid_refs) OR (r.lo <= ${T}.height AND (r.hi IS NULL OR ${T}.height <= r.hi) AND (${T}.vs_ids @> ARRAY[r.entry] OR (${T}.corp_all AND r.oc = ANY(${T}.corporation_ids) AND ${T}.height >= r.ol))))`,
-      bindings: [JSON.stringify(rows)],
-    })
-  }
-  return orOf(parts)
+// Limits of a page, applied inside the candidate sets so that a later page does not rebuild what lies before it
+export interface Bounds {
+  height?: number
+  afterId?: string | null
+  afterHeight?: string
 }
 
-function corporationFragment(filter: Filter, res: Resolution): Fragment {
+const boundsFragment = (alias: string, bounds: Bounds): Fragment => {
+  const sql: string[] = []
+  const bindings: unknown[] = []
+  if (bounds.height !== undefined) {
+    sql.push(`${alias}.height <= ?`)
+    bindings.push(bounds.height)
+  }
+  if (bounds.afterHeight !== undefined) {
+    sql.push(`${alias}.height > ?`)
+    bindings.push(bounds.afterHeight)
+  }
+  if (bounds.afterId) {
+    sql.push(`${alias}.id > ?`)
+    bindings.push(bounds.afterId)
+  }
+  return { sql: sql.map((p) => ` AND ${p}`).join(''), bindings }
+}
+
+interface Window {
+  key: string
+  lo: number
+  // inclusive, null: open
+  hi: number | null
+}
+
+const windowsOf = (rows: Window[]): Window[] => {
+  const seen = new Map<string, Window>()
+  for (const r of rows) seen.set(`${r.key}/${r.lo}/${r.hi}`, r)
+  return [...seen.values()]
+}
+
+// Ids of the events an entry filter selects. Every branch starts from the listed values and reaches the events through
+// one GIN-indexed array column, so the cost follows the matches and not the table
+function entryCandidates(filter: Filter, res: Resolution, bounds: Bounds): Fragment[] {
+  const out: Fragment[] = []
+  const a = boundsFragment('a', bounds)
+  const join = (source: string, bindings: unknown[], on: string, where = 'true'): void => {
+    out.push({
+      sql: `SELECT a.id FROM ${source} JOIN ${T} a ON ${on} WHERE ${where}${a.sql}`,
+      bindings: [...bindings, ...a.bindings],
+    })
+  }
+  if (filter.vsIds?.length) {
+    join('unnest(?::int8[]) AS e(v)', [pgArray(filter.vsIds)], 'a.vs_ids @> ARRAY[e.v]')
+  }
+  const refs = unique(res.vidRows.map((r) => r.ref))
+  if (refs.length) join('unnest(?::int8[]) AS e(v)', [pgArray(refs)], 'a.vid_refs @> ARRAY[e.v]')
+  // an account is held at the end of the event's block or of the block before
+  const held = [
+    ...res.vidRows.map((r) => ({ key: r.entry, lo: r.from, hi: r.to })),
+    ...res.accountRows.map((r) => ({ key: r.entry, lo: r.from, hi: r.until === null ? null : r.until + 1 })),
+  ]
+  const entries = windowsOf(held)
+  const window = 'r.lo <= a.height AND (r.hi IS NULL OR a.height <= r.hi)'
+  if (entries.length) {
+    join(
+      'jsonb_to_recordset(?::jsonb) AS r(entry int8, lo int8, hi int8)',
+      [JSON.stringify(entries.map((r) => ({ entry: r.key, lo: r.lo, hi: r.hi })))],
+      'a.vs_ids @> ARRAY[r.entry]',
+      window
+    )
+  }
+  // corporation-wide events count for an entry from the block that created it
+  const owned = windowsOf([
+    ...res.vsOwners.map((o) => ({ key: o.corporation, lo: o.from, hi: null })),
+    ...res.vidRows.flatMap((r) =>
+      r.owner ? [{ key: r.owner.corporation, lo: Math.max(r.from, r.owner.from), hi: r.to }] : []
+    ),
+    ...res.accountRows.flatMap((r) =>
+      r.owner
+        ? [{ key: r.owner.corporation, lo: Math.max(r.from, r.owner.from), hi: r.until === null ? null : r.until + 1 }]
+        : []
+    ),
+  ])
+  if (owned.length) {
+    join(
+      'jsonb_to_recordset(?::jsonb) AS r(corporation int8, lo int8, hi int8)',
+      [JSON.stringify(owned.map((r) => ({ corporation: r.key, lo: r.lo, hi: r.hi })))],
+      'a.corp_all AND a.corporation_ids @> ARRAY[r.corporation]',
+      window
+    )
+  }
+  return out
+}
+
+function corporationFragment(filter: Filter, res: Resolution, alias = T): Fragment {
   const wanted = corporationSet(filter)
   const parts: Fragment[] = []
   if (wanted.length) {
-    parts.push({ sql: `${T}.corporation_id = ANY(?::text[])`, bindings: [pgArray(wanted)] })
-    parts.push({ sql: `${T}.corporation_ids && ?::int8[]`, bindings: [pgArray(wanted)] })
+    parts.push({ sql: `${alias}.corporation_id = ANY(?::text[])`, bindings: [pgArray(wanted)] })
+    parts.push({ sql: `${alias}.corporation_ids && ?::int8[]`, bindings: [pgArray(wanted)] })
   }
   if (res.corporationEntries.length) {
-    parts.push({ sql: `${T}.vs_ids && ?::int8[]`, bindings: [pgArray(res.corporationEntries)] })
+    parts.push({ sql: `${alias}.vs_ids && ?::int8[]`, bindings: [pgArray(res.corporationEntries)] })
   }
   return orOf(parts)
 }
 
-// The condition of a filter over `activity_items`; null when every event matches
-export function filterCondition(filter: Filter, resolution: Resolution = NO_RESOLUTION): Fragment | null {
+const unionOf = (parts: Fragment[]): Fragment => ({
+  sql: parts.map((p) => `(${p.sql})`).join(' UNION '),
+  bindings: parts.flatMap((p) => p.bindings),
+})
+
+// The condition of a filter over `activity_items`; null when every event matches. The selections that name values are
+// ids found through the indexes (`id IN (... UNION ...)`), the others are plain conditions
+export function filterCondition(
+  filter: Filter,
+  resolution: Resolution = NO_RESOLUTION,
+  bounds: Bounds = {}
+): Fragment | null {
   if (isEmptyFilter(filter)) return null
-  const branches: Fragment[] = []
-  if (entryGiven(filter)) branches.push(entryFragment(filter, resolution))
-  if (corporationGiven(filter)) branches.push(corporationFragment(filter, resolution))
-  const parts: Fragment[] = []
-  if (branches.length) parts.push(andOf(branches))
+  const found: Fragment[] = []
+  const direct: Fragment[] = []
+  if (entryGiven(filter)) {
+    const ids = entryCandidates(filter, resolution, bounds)
+    if (ids.length && corporationGiven(filter)) {
+      const corporation = corporationFragment(filter, resolution, 't')
+      const inner = unionOf(ids)
+      found.push({
+        sql: `SELECT t.id FROM ${T} t WHERE t.id IN (${inner.sql}) AND ${corporation.sql}`,
+        bindings: [...inner.bindings, ...corporation.bindings],
+      })
+    } else if (ids.length) {
+      found.push(unionOf(ids))
+    }
+  } else if (corporationGiven(filter)) {
+    direct.push(corporationFragment(filter, resolution))
+  }
+  const a = boundsFragment('a', bounds)
   if (filter.exchangeIds?.length) {
-    parts.push({ sql: `lower(${T}.exchange_id) = ANY(?::text[])`, bindings: [pgArray(filter.exchangeIds)] })
+    found.push({
+      sql: `SELECT a.id FROM unnest(?::text[]) AS e(v) JOIN ${T} a ON lower(a.exchange_id) = e.v WHERE true${a.sql}`,
+      bindings: [pgArray(filter.exchangeIds), ...a.bindings],
+    })
   }
   if (filter.accounts?.length) {
-    parts.push({ sql: `${T}.accounts && ?::text[]`, bindings: [pgArray(filter.accounts)] })
+    found.push({
+      sql: `SELECT a.id FROM unnest(?::text[]) AS e(v) JOIN ${T} a ON a.accounts @> ARRAY[e.v] WHERE true${a.sql}`,
+      bindings: [pgArray(filter.accounts), ...a.bindings],
+    })
+  }
+  if (found.length) {
+    const ids = unionOf(found)
+    direct.push({ sql: `${T}.id IN (${ids.sql})`, bindings: ids.bindings })
   }
   if (networkOn(filter)) {
-    parts.push({ sql: `(cardinality(${T}.vs_ids) = 0 AND NOT ${T}.corp_all)`, bindings: [] })
+    direct.push({ sql: `(cardinality(${T}.vs_ids) = 0 AND NOT ${T}.corp_all)`, bindings: [] })
   }
-  return orOf(parts)
+  return orOf(direct)
 }
 
 // A `where` callback: no event above the response block, and the selection of the filter
 export const whereSql =
-  (filter: Filter, responseHeight: number, resolution: Resolution = NO_RESOLUTION) =>
+  (
+    filter: Filter,
+    responseHeight: number,
+    resolution: Resolution = NO_RESOLUTION,
+    after: { id: bigint | null; height: bigint } | null = null
+  ) =>
   (query: Knex.QueryBuilder): void => {
     query.where(`${T}.height`, '<=', responseHeight)
-    const condition = filterCondition(filter, resolution)
+    const condition = filterCondition(filter, resolution, {
+      height: responseHeight,
+      afterId: after?.id?.toString() ?? null,
+      afterHeight: after?.height.toString(),
+    })
     if (condition) query.whereRaw(condition.sql, condition.bindings as Knex.RawBinding[])
   }

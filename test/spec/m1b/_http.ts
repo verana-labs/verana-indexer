@@ -23,6 +23,27 @@ export async function get(api: Pick<Api, 'url'>, path: string, headers: Record<s
   return { status: res.status, headers: res.headers, text, json }
 }
 
+export async function post(
+  api: Pick<Api, 'url'>,
+  path: string,
+  body: string | object,
+  headers: Record<string, string> = {}
+): Promise<Res> {
+  const res = await fetch(`${api.url}${path}`, {
+    method: 'POST',
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers,
+  })
+  const text = await res.text()
+  let json: any
+  try {
+    json = JSON.parse(text)
+  } catch {
+    json = undefined
+  }
+  return { status: res.status, headers: res.headers, text, json }
+}
+
 export const at = (height: number | string): Record<string, string> => ({ [AT]: String(height) })
 
 // R1: RFC 9457 body with the status of the response

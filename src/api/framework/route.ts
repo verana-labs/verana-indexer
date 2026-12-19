@@ -5,7 +5,7 @@ import type { ApiConfig } from '../config'
 import { badRequest, notFound, quote } from './errors'
 import type { View } from './height'
 import { buildPage, fingerprintOf, type Page, type PageOptions, type PaginationKind, pageParams } from './pagination'
-import { type ParamDef, ParseError, type Parser, parseUint64, parseUint64OrZero } from './params'
+import { type ParamDef, ParseError, type Parser, parseJsonValue, parseUint64, parseUint64OrZero } from './params'
 import type { ApiState } from './state'
 
 // biome-ignore lint/suspicious/noExplicitAny: parsed values are typed by the route that declares them
@@ -38,13 +38,19 @@ export interface RouteCtx<P = Params> {
   signal: AbortSignal
   // half of the request time: past it node calls are skipped and their fields are null
   deadline: Deadline
+  // when the request deadline passes, in epoch milliseconds
+  deadlineAt: number
   log: Logger
   headers: IncomingHttpHeaders
   // ends the snapshot early so the connection is free while a node answers; `db` is unusable after
   release: () => Promise<void>
 }
 
+export type HttpMethod = 'GET' | 'POST'
+
 export interface RouteDef<P = Params> {
+  // GET by default; a POST route takes the same parameters as a JSON body
+  methods?: HttpMethod[]
   // /v5/<kebab-case>; a segment `{name}` takes one path segment, parsed as uint64 unless `pathParams` names a parser
   path: string
   pathParams?: Record<string, Parser<unknown>>
@@ -55,6 +61,8 @@ export interface RouteDef<P = Params> {
   exclusive?: string[][]
   // a parameter given needs these to be given too
   requires?: Record<string, string[]>
+  // a query string longer than this many bytes is 400, if shorter than the global cap
+  maxQueryBytes?: number
   // takes the At-Block-Height header (default true)
   atBlockHeight?: boolean
   // adds `block_height` to the body (default true)
@@ -78,10 +86,12 @@ export interface PathParam {
 
 export interface Route {
   path: string
+  methods: HttpMethod[]
   // the path split on `/`; a template segment is `{name}`
   segments: string[]
   pathParams: PathParam[]
   later: string[]
+  maxQueryBytes: number | null
   atBlockHeight: boolean
   echoBlockHeight: boolean
   pagination: PaginationKind
@@ -145,11 +155,15 @@ export function defineRoute<P = Params>(def: RouteDef<P>): Route {
   for (const name of [...exclusive.flat(), ...Object.keys(requires), ...Object.values(requires).flat()]) {
     if (!names.has(name)) throw new Error(`route ${def.path}: "${name}" in a rule is not a parameter`)
   }
+  const methods = def.methods ?? ['GET']
+  if (methods.length === 0) throw new Error(`route ${def.path}: no method`)
   return {
     path: def.path,
+    methods,
     segments,
     pathParams,
     later,
+    maxQueryBytes: def.maxQueryBytes ?? null,
     atBlockHeight: def.atBlockHeight ?? true,
     echoBlockHeight: def.echoBlockHeight ?? true,
     pagination,
@@ -170,26 +184,33 @@ export interface ParsedRequest {
   page: Page
 }
 
-// Unknown, exclusive, required and malformed parameters are all 400; `segments` are the request path split on `/`
+// Unknown, exclusive, required and malformed parameters are all 400; `segments` are the request path split on `/`.
+// A POST route reads its parameters from `body` (a parsed JSON object) as well as from the query.
 export function parseRequest(
   route: Route,
   query: Map<string, string>,
   header: string | null,
-  segments: string[] = route.segments
+  segments: string[] = route.segments,
+  body: Record<string, unknown> | null = null
 ): ParsedRequest {
   const known = new Set(route.params.map((p) => p.name))
   const later = new Set(route.later)
-  for (const key of query.keys()) {
+  const given = new Set(query.keys())
+  for (const key of Object.keys(body ?? {})) {
+    if (given.has(key)) throw badRequest(`parameter ${key} is given twice`)
+    given.add(key)
+  }
+  for (const key of given) {
     if (later.has(key)) throw badRequest(`parameter ${key} is not available in this version`)
     if (!known.has(key)) throw badRequest(`unknown parameter ${quote(key)}`)
   }
   for (const group of route.exclusive) {
-    const present = group.filter((name) => query.has(name))
+    const present = group.filter((name) => given.has(name))
     if (present.length > 1) throw badRequest(`parameters ${present.join(' and ')} cannot be combined`)
   }
   for (const [name, needs] of Object.entries(route.requires)) {
-    if (!query.has(name)) continue
-    const missing = needs.filter((n) => !query.has(n))
+    if (!given.has(name)) continue
+    const missing = needs.filter((n) => !given.has(n))
     if (missing.length > 0) throw badRequest(`parameter ${name} needs ${missing.join(' and ')}`)
   }
   const params: Params = {}
@@ -202,14 +223,17 @@ export function parseRequest(
     }
   }
   for (const def of route.params) {
+    const inBody = body !== null && Object.hasOwn(body, def.name)
     const raw = query.get(def.name)
-    if (raw === undefined) {
+    if (raw === undefined && !inBody) {
       if (def.required) throw badRequest(`parameter ${def.name} is required`)
       if (def.default !== undefined) params[def.name] = def.default
       continue
     }
     try {
-      params[def.name] = def.parse(raw)
+      params[def.name] = inBody
+        ? parseJsonValue(def, (body as Record<string, unknown>)[def.name])
+        : def.parse(raw as string)
     } catch (error) {
       if (error instanceof ParseError) throw badRequest(`parameter ${def.name} ${error.message}`)
       throw error
@@ -230,6 +254,10 @@ export function parseRequest(
     )
       params[def.name] = INT64_MAX
   }
-  const page = buildPage(route.pagination, route.page, params, fingerprintOf(segments.join('/'), query, header))
+  const fingerprinted = new Map(query)
+  for (const [key, value] of Object.entries(body ?? {})) {
+    fingerprinted.set(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  const page = buildPage(route.pagination, route.page, params, fingerprintOf(segments.join('/'), fingerprinted, header))
   return { params, page }
 }

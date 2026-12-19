@@ -45,7 +45,22 @@ describe('B40 B42 query strings', () => {
       vsIds: ['3', '1'],
       corporationIds: ['2', '9'],
     })
-    expect(query({ corporation_id: '18446744073709551615' }).corporationId).toBe('18446744073709551615')
+    expect(query({ corporation_id: '9223372036854775807' }).corporationId).toBe('9223372036854775807')
+  })
+
+  test('an id above 2^63-1 is valid and names nothing, in every entry point', () => {
+    const big = '9223372036854775808'
+    const max = '18446744073709551615'
+    expect(query({ vs_ids: `1,${big},${max}` }).vsIds).toEqual(['1'])
+    expect(query({ vs_ids: big }).vsIds).toEqual([])
+    expect(query({ corporation_ids: `${big},2` }).corporationIds).toEqual(['2'])
+    expect(query({ corporation_id: max })).toEqual({ corporationIds: [] })
+    expect(query({ corporation_id: max, corporation_ids: '2' })).toEqual({ corporationIds: ['2'] })
+    expect(subscribe({ vs_ids: [big], corporation_ids: [max] })).toEqual({ vsIds: [], corporationIds: [] })
+    expect(subscribe({ corporation_id: big })).toEqual({ corporationIds: [] })
+    expect(filterOfParams({ vs_ids: [big], corporation_id: max })).toEqual({ vsIds: [], corporationIds: [] })
+    expect(isEmptyFilter(query({ corporation_id: big }))).toBe(false)
+    fails(() => query({ vs_ids: '18446744073709551616' }), 'vs_ids')
   })
 
   test('B42 a malformed list is 400: empty entry, zero, leading zero, sign, word, too big', () => {
@@ -90,6 +105,7 @@ describe('B40 B42 query strings', () => {
     expect(defs.map((d) => d.name)).toEqual([
       'vs_ids',
       'vids',
+      'vs_accounts',
       'corporation_id',
       'corporation_ids',
       'exchange_ids',
@@ -98,7 +114,7 @@ describe('B40 B42 query strings', () => {
     ])
     const values = Object.fromEntries(defs.map((d) => [d.name, undefined as unknown]))
     values.vs_ids = defs[0].parse('1,2')
-    values.network = defs[6].parse('true')
+    values.network = defs[7].parse('true')
     expect(filterOfParams(values)).toEqual({ vsIds: ['1', '2'], network: true })
   })
 })
@@ -262,6 +278,7 @@ describe('B40 read-time expansion through a resolution', () => {
       { ref: '1', entry: '7', vid: 'did:a', from: 5, to: 20, owner: { corporation: '4', from: 5 } },
       { ref: '2', entry: '8', vid: 'did:a', from: 30, to: null, owner: { corporation: '6', from: 30 } },
     ],
+    accountRows: [],
     corporationEntries: ['7', '9'],
   }
 
@@ -294,9 +311,49 @@ describe('B40 read-time expansion through a resolution', () => {
     expect(matches(item({ vidRefs: ['3'], height: 1 }), { vids: ['did:a'] }, resolution)).toBe(false)
   })
 
+  test('L5352 vs_accounts matches events of an entry that held the account at the event block or the block before', () => {
+    const held: Resolution = {
+      ...NO_RESOLUTION,
+      accountRows: [{ entry: '7', account: 'verana1x', from: 10, until: 19, owner: { corporation: '4', from: 5 } }],
+    }
+    const f: Filter = { vsAccounts: ['verana1x'] }
+    expect(matches(item({ vsIds: ['7'], height: 9 }), f, held)).toBe(false)
+    expect(matches(item({ vsIds: ['7'], height: 10 }), f, held)).toBe(true)
+    expect(matches(item({ vsIds: ['7'], height: 20 }), f, held)).toBe(true)
+    expect(matches(item({ vsIds: ['7'], height: 21 }), f, held)).toBe(false)
+    expect(matches(item({ vsIds: ['8'], height: 15 }), f, held)).toBe(false)
+    expect(matches(item({ corpAll: true, corporationIds: ['4'], height: 15 }), f, held)).toBe(true)
+    expect(matches(item({ corpAll: true, corporationIds: ['4'], height: 21 }), f, held)).toBe(false)
+    expect(matches(item({ vsIds: ['7'], height: 15 }), f, NO_RESOLUTION)).toBe(false)
+  })
+
+  test('an empty vs_accounts is a given entry filter that matches nothing', () => {
+    expect(matches(item({ vsIds: ['7'] }), { vsAccounts: [] }, NO_RESOLUTION)).toBe(false)
+    expect(matches(item({ vsIds: ['7'] }), { vsAccounts: [], vsIds: ['7'] }, NO_RESOLUTION)).toBe(true)
+    expect(filterCondition({ vsAccounts: [] })?.sql).toContain('false')
+  })
+
   test('without a resolver only direct columns match', () => {
     expect(matches(item({ vsIds: ['7'] }), { vids: ['did:a'] }, NO_RESOLUTION)).toBe(false)
     expect(matches(item({ vsIds: ['7'] }), { vsIds: ['7'] }, NO_RESOLUTION)).toBe(true)
+  })
+})
+
+describe('vs_accounts parameter', () => {
+  test('L5352 up to 10,000 accounts, the 64 cap stays on accounts', () => {
+    expect(query({ vs_accounts: accounts(200).join(',') }).vsAccounts).toHaveLength(200)
+    const many = (count: number): string[] =>
+      Array.from({ length: count }, (_, i) =>
+        toBech32(
+          'verana',
+          new Uint8Array(20).fill(0).map((_v, j) => (j === 0 ? i % 256 : j === 1 ? i >> 8 : 7))
+        )
+      )
+    expect(subscribe({ vs_accounts: many(10_000) }).vsAccounts).toHaveLength(10_000)
+    fails(() => subscribe({ vs_accounts: many(10_001) }), 'at most 10000')
+    fails(() => subscribe({ accounts: accounts(65) }), 'at most 64')
+    expect(query({ vs_accounts: '' }).vsAccounts).toEqual([])
+    fails(() => query({ vs_accounts: 'nope' }), 'vs_accounts')
   })
 })
 

@@ -102,7 +102,7 @@ async function budgetOf(ctx: RouteCtx, id: number): Promise<Json> {
 }
 
 // The live VS_ACCOUNT fee grant of each entry that has a `vs_account`, keyed `<corporation>/<account>`
-async function feeAllowancesOf(ctx: RouteCtx, versions: Version[]): Promise<Map<string, Body>> {
+export async function feeAllowancesOf(ctx: RouteCtx, versions: Version[]): Promise<Map<string, Body>> {
   const pairs = versions
     .filter((v) => v.fields.vs_account !== '')
     .map((v) => [String(v.fields.corporation_id), String(v.fields.vs_account).toLowerCase()])
@@ -154,6 +154,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     vs_account: v.fields.vs_account as string,
     msg_types: v.fields.msg_types as string[],
     period: encoded(v, 'period'),
+    spend_limit: v.fields.spend_limit as Json,
     fee_spend_limit: v.fields.fee_spend_limit as Json,
     created: encoded(v, 'created'),
     modified: modifiedOf(v.fields),

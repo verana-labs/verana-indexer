@@ -24,7 +24,6 @@ import {
 
 export const SUBSCRIBE_PATH = '/v5/indexer/subscribe'
 
-const MAX_MESSAGE_BYTES = 64 * 1024
 // blocks read per query when the stream is behind
 const CHUNK = 100
 
@@ -112,11 +111,7 @@ export const attachSubscribe = (opts: SubscribeOptions): SubscribeHub => new Hub
 
 class Hub implements SubscribeHub {
   readonly stats: SubscribeStats = { itemLoads: 0, renders: 0, blocks: 0, sent: 0 }
-  private readonly wss = new WebSocketServer({
-    noServer: true,
-    perMessageDeflate: false,
-    maxPayload: MAX_MESSAGE_BYTES,
-  })
+  private readonly wss: WebSocketServer
   private readonly clients = new Set<Client>()
   private cursor: Cursor | null = null
   private running: Promise<void> | null = null
@@ -129,6 +124,7 @@ class Hub implements SubscribeHub {
 
   constructor(private readonly opts: SubscribeOptions) {
     const { ws } = opts.config
+    this.wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: ws.maxMessageBytes })
     this.onUpgrade = (req, socket, head) =>
       void this.upgrade(req, socket, head).catch(() => {
         socket.destroy()

@@ -85,7 +85,7 @@
     "corporation_not_barred":             "The TrustDeposit of the corporation has unrepaid_slash 0 and excluded false, or does not exist.",
     "no_ecosystem_bar_unless_controller": "The corporation controls the ecosystem, or no live EcosystemBar exists for (ecosystem, corporation) (VPR BAR-CHECK-1).",
     "gf_accepted_unless_controller":      "The corporation controls the ecosystem, or VPR GF-CHECK-3 passes for (ecosystem, corporation) at the evaluated time.",
-    "credential_passes_trust_resolution": "Resolve of entity_id at the evaluated block returns a credentials[] result with trusted true, whose schemaId is listed in the schema's verifier_credential_schema_ids, whose presentedBy is entity_id, and whose subject matches the entry of entity_id (subject.vsId = vs_id, TR-10).",
+    "credential_passes_trust_resolution": "Resolve of entity_id for vsId = vs_id at the evaluated block returns a credentials[] result with trusted true, whose schemaId is listed in the schema's verifier_credential_schema_ids at the evaluated block, and that entity_id presents itself (no presentedBy); its trusted covers the subject matching vs_id (VT TR-10) and the issuer resolving as a Verifiable Service (VT TR-6).",
     "controls_ecosystem":                 "The corporation owning the entity's entry controls the ecosystem."
   },
 

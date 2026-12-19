@@ -1,4 +1,5 @@
 import { toRowNumber } from '../../core/types'
+import { accountWindows } from '../../modules/vs/account_history'
 import { lastBlocksBefore, VID_HISTORY, vidRowOf } from '../../modules/vs/vid_history'
 import type { EntryOwner, RoutingResolver } from '../indexer/routing'
 
@@ -56,4 +57,7 @@ const vidRows: RoutingResolver['vidRows'] = async (db, query) => {
   }))
 }
 
-export const vsRoutingResolver: RoutingResolver = { owners, vidRows }
+const accountRows: RoutingResolver['accountRows'] = async (db, accounts) =>
+  (await accountWindows(db, accounts)).map((w) => ({ ...w, entry: String(w.entry) }))
+
+export const vsRoutingResolver: RoutingResolver = { owners, vidRows, accountRows }

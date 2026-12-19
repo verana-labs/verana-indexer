@@ -8,6 +8,7 @@ import { networkAt } from '../governance-framework/network'
 import { type GfData, versionsByOwner } from '../governance-framework/view'
 import { membersOfGroups } from '../group/view'
 import { renderSummaries, tdAt } from '../trust-deposit/td_rows'
+import { spendableOfAll } from './spendable'
 
 type Row = Record<string, unknown>
 type Json = Record<string, unknown>
@@ -152,6 +153,10 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
   )
   const validations = await pendingValidationCounts(ctx.db, ids.map(Number), ctx.height, ctx.view.current)
   const summaries = new Map(tdRows.map((t, i) => [String(t.entry_id), tdBodies[i]]))
+  const balances = await spendableOfAll(
+    ctx,
+    rows.map((r) => String(r.policy_address))
+  )
 
   return rows.map((r) => {
     const policy = String(r.policy_address).toLowerCase()
@@ -194,6 +199,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       trust_deposit: summaries.get(String(r.entry_id)) ?? null,
       ...counted.get(Number(r.entry_id)),
       pending_validations: validations.get(Number(r.entry_id)) ?? 0,
+      spendable_balance: balances.get(String(r.policy_address)) ?? null,
       ...(mode === 'NONE' ? {} : { versions: frameworks.get(String(r.entry_id)) ?? [] }),
     }
   })

@@ -128,6 +128,7 @@ async function fill(db: Knex): Promise<Record<string, number>> {
       vs_account: j % 4 === 0 ? vsAccountOf(j) : '',
       msg_types: j % 4 === 0 ? `{${MSG_TYPES.join(',')}}` : '{}',
       period: j % 4 === 0 ? 3600 : null,
+      spend_limit: '[]',
       fee_spend_limit: '[]',
       created: created,
       modified: created,

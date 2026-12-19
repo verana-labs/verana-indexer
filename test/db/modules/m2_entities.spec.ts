@@ -148,6 +148,7 @@ describe('modified (item kind)', () => {
     vs_account: '',
     msg_types: [],
     period: null,
+    spend_limit: [],
     fee_spend_limit: [],
     created: T0,
     ...over,
@@ -260,6 +261,7 @@ describe('entity items and their routing (digest section 2)', () => {
       vs_account: VS_ACC,
       msg_types: [],
       period: null,
+      spend_limit: [],
       fee_spend_limit: [],
       created: T0,
     }

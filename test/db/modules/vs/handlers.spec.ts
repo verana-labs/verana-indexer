@@ -6,6 +6,7 @@ import { blockTimeNs } from '../../../../src/core/store/block_time'
 import { ensureBlockPartitions } from '../../../../src/core/store/partitions'
 import { corporationOf } from '../../../../src/core/store/policy_map'
 import { type ChainEvent, type DecodedMsg, type Handler, toRowNumber } from '../../../../src/core/types'
+import { accountWindows, matchesAt } from '../../../../src/modules/vs/account_history'
 import { VERIFIABLE_SERVICE } from '../../../../src/modules/vs/entities'
 import {
   createVerifiableService,
@@ -95,8 +96,9 @@ const rotate = (height: number, id: number, former: string, vid: string, windowS
   )
 
 const items = () => t.db('activity_items').where('entity_type', 'VERIFIABLE_SERVICE').orderBy('id')
-const config = (types: string[], period: string | null, limit: { denom: string; amount: string }[]) =>
-  msg({ vsAccountMsgTypes: types, vsAccountFeeSpendLimit: limit, vsAccountPeriod: period })
+type Coins = { denom: string; amount: string }[]
+const config = (types: string[], period: string | null, limit: Coins, spend: Coins = []) =>
+  msg({ vsAccountMsgTypes: types, vsAccountSpendLimit: spend, vsAccountFeeSpendLimit: limit, vsAccountPeriod: period })
 const rowsOf = (id: number) => vidRowsOf(t.db, id, 1_000_000)
 
 describe('register_verifiable_service', () => {
@@ -105,7 +107,18 @@ describe('register_verifiable_service', () => {
       { denom: 'uvna', amount: '30' },
       { denom: 'ufoo', amount: '5' },
     ]
-    await register(10, 7, 'did:a', 3, { vs_account: 'verana1xyz' }, config(['MSG_TYPE_STORE_DIGEST'], '3600s', limit))
+    const spend = [
+      { denom: 'uvna', amount: '700' },
+      { denom: 'ubar', amount: '70' },
+    ]
+    await register(
+      10,
+      7,
+      'did:a',
+      3,
+      { vs_account: 'verana1xyz' },
+      config(['MSG_TYPE_STORE_DIGEST'], '3600s', limit, spend)
+    )
     const version = await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 10)
     expect(version?.fields).toMatchObject({
       id: BigInt(7),
@@ -114,6 +127,10 @@ describe('register_verifiable_service', () => {
       vs_account: 'verana1xyz',
       msg_types: ['MSG_TYPE_STORE_DIGEST'],
       period: BigInt(3600),
+      spend_limit: [
+        { denom: 'ubar', amount: '70' },
+        { denom: 'uvna', amount: '700' },
+      ],
       fee_spend_limit: [
         { denom: 'ufoo', amount: '5' },
         { denom: 'uvna', amount: '30' },
@@ -142,9 +159,30 @@ describe('register_verifiable_service', () => {
     await register(10, 8, 'did:b', 3, {}, config([], '0s', []))
     await register(11, 9, 'did:c', 3, { vs_account: 'verana1xyz' }, config(['MSG_TYPE_STORE_DIGEST'], '0s', []))
     const plain = await t.store.get(t.db, VERIFIABLE_SERVICE, 8, 10)
-    expect(plain?.fields).toMatchObject({ vs_account: '', msg_types: [], period: null, fee_spend_limit: [] })
+    expect(plain?.fields).toMatchObject({
+      vs_account: '',
+      msg_types: [],
+      period: null,
+      spend_limit: [],
+      fee_spend_limit: [],
+    })
     const zero = await t.store.get(t.db, VERIFIABLE_SERVICE, 9, 11)
     expect(zero?.fields).toMatchObject({ msg_types: ['MSG_TYPE_STORE_DIGEST'], period: null })
+  })
+})
+
+describe('register_verifiable_service with a spend limit and no message types', () => {
+  test('the whole configuration is empty', async () => {
+    await register(
+      10,
+      8,
+      'did:b',
+      3,
+      { vs_account: 'verana1xyz' },
+      config([], '3600s', [], [{ denom: 'uvna', amount: '9' }])
+    )
+    const row = await t.store.get(t.db, VERIFIABLE_SERVICE, 8, 10)
+    expect(row?.fields).toMatchObject({ msg_types: [], period: null, spend_limit: [], fee_spend_limit: [] })
   })
 })
 
@@ -167,16 +205,50 @@ describe('update_verifiable_service', () => {
     expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 10))?.fields.modified).toBe(timeAt(10))
   })
 
-  test('a budget-only update changes nothing but modified', async () => {
+  test('an update that repeats the configuration changes nothing but modified', async () => {
     await update(11, 7, { vs_account: 'verana1xyz' }, config(['MSG_TYPE_STORE_DIGEST'], '3600s', []))
     const last = (await items()).at(-1)
     expect(Object.keys(last.changes)).toEqual(['modified'])
   })
 
+  test('a new spend limit alone is a change of spend_limit', async () => {
+    await update(
+      11,
+      7,
+      { vs_account: 'verana1xyz' },
+      config(['MSG_TYPE_STORE_DIGEST'], '3600s', [], [{ denom: 'uvna', amount: '9' }])
+    )
+    const last = (await items()).at(-1)
+    expect(Object.keys(last.changes).sort()).toEqual(['modified', 'spend_limit'])
+    expect(last.previous.spend_limit).toEqual([])
+  })
+
   test('no vs_account attribute clears the account and the whole configuration', async () => {
     await update(11, 7, {}, config(['MSG_TYPE_STORE_DIGEST'], '3600s', [{ denom: 'uvna', amount: '1' }]))
     const fields = (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields
-    expect(fields).toMatchObject({ vs_account: '', msg_types: [], period: null, fee_spend_limit: [] })
+    expect(fields).toMatchObject({ vs_account: '', msg_types: [], period: null, spend_limit: [], fee_spend_limit: [] })
+  })
+
+  test('a spend limit with the account cleared is cleared with the rest', async () => {
+    const spend = [{ denom: 'uvna', amount: '9' }]
+    await update(11, 7, {}, config(['MSG_TYPE_STORE_DIGEST'], '3600s', [], spend))
+    const fields = (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields
+    expect(fields).toMatchObject({ vs_account: '', msg_types: [], period: null, spend_limit: [], fee_spend_limit: [] })
+  })
+
+  test('a spend limit with no message types is cleared with the rest', async () => {
+    const spend = [{ denom: 'uvna', amount: '9' }]
+    await update(11, 7, { vs_account: 'verana1xyz' }, config([], '3600s', [{ denom: 'uvna', amount: '1' }], spend))
+    const fields = (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields
+    expect(fields).toMatchObject({
+      vs_account: 'verana1xyz',
+      msg_types: [],
+      period: null,
+      spend_limit: [],
+      fee_spend_limit: [],
+    })
+    const last = (await items()).at(-1)
+    expect(Object.keys(last.changes).sort()).toEqual(['modified', 'msg_types', 'period'])
   })
 
   test('a new account replaces the configuration', async () => {
@@ -184,12 +256,13 @@ describe('update_verifiable_service', () => {
       11,
       7,
       { vs_account: 'verana1new' },
-      config(['MSG_TYPE_STORE_DIGEST'], '60s', [{ denom: 'uvna', amount: '9' }])
+      config(['MSG_TYPE_STORE_DIGEST'], '60s', [{ denom: 'uvna', amount: '9' }], [{ denom: 'uvna', amount: '90' }])
     )
     const fields = (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields
     expect(fields).toMatchObject({
       vs_account: 'verana1new',
       period: BigInt(60),
+      spend_limit: [{ denom: 'uvna', amount: '90' }],
       fee_spend_limit: [{ denom: 'uvna', amount: '9' }],
     })
   })
@@ -390,5 +463,46 @@ describe('block times', () => {
     t.db.removeListener('query', count)
     expect(out.map((r) => r.to)).toEqual(Array.from({ length: 12 }, (_, i) => i + 9))
     expect(queries).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('windows of an account and the blocks they match', () => {
+  const cfg = (account: string) => ({ vs_account: account })
+  const types = config(['MSG_TYPE_STORE_DIGEST'], null, [])
+
+  test('an entry matches the account it holds, one block past a change, and not before it was set', async () => {
+    await register(10, 7, 'did:a', 3, cfg('verana1aaa'), types)
+    await update(20, 7, cfg('verana1bbb'), types)
+    await update(30, 7, {}, types)
+    const windows = await accountWindows(t.db, ['verana1aaa', 'verana1bbb'])
+    const at = (account: string, h: number): number[] =>
+      windows.filter((w) => w.account === account && matchesAt(w, h)).map((w) => w.entry)
+    expect(at('verana1aaa', 9)).toEqual([])
+    expect(at('verana1aaa', 10)).toEqual([7])
+    expect(at('verana1aaa', 19)).toEqual([7])
+    expect(at('verana1aaa', 20)).toEqual([7])
+    expect(at('verana1aaa', 21)).toEqual([])
+    expect(at('verana1bbb', 20)).toEqual([7])
+    expect(at('verana1bbb', 30)).toEqual([7])
+    expect(at('verana1bbb', 31)).toEqual([])
+  })
+
+  test('an account set and cleared within one block has no window; the same account on two entries gives both', async () => {
+    await register(10, 7, 'did:a', 3, cfg('verana1aaa'), types)
+    await register(10, 8, 'did:b', 3, cfg('verana1aaa'), types)
+    await register(11, 9, 'did:c', 4, cfg('verana1ccc'), types)
+    await update(11, 9, {}, types)
+    expect((await accountWindows(t.db, ['verana1aaa'])).map((w) => w.entry)).toEqual([7, 8])
+    expect(await accountWindows(t.db, ['verana1ccc'])).toEqual([])
+    expect(await accountWindows(t.db, [])).toEqual([])
+  })
+
+  test('the windows carry the first and the last block of the account', async () => {
+    await register(10, 7, 'did:a', 3, cfg('verana1aaa'), types)
+    await update(20, 7, cfg('verana1bbb'), types)
+    expect(await accountWindows(t.db, ['verana1aaa', 'verana1bbb'])).toEqual([
+      { entry: 7, account: 'verana1aaa', from: 10, until: 19 },
+      { entry: 7, account: 'verana1bbb', from: 20, until: null },
+    ])
   })
 })

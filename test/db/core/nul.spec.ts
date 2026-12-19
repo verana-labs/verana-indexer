@@ -122,6 +122,7 @@ describe('NUL characters in every stored string', () => {
           hash: `T${NUL}`,
           code: 5,
           codespace: `sdk${NUL}`,
+          log: `l${NUL}`,
           gasWanted: '1',
           gasUsed: '1',
           fee: [{ denom: `u${NUL}`, amount: '1' }],
@@ -154,6 +155,7 @@ describe('NUL characters in every stored string', () => {
     expect(tx).toMatchObject({
       hash: `T${FFFD}`,
       codespace: `sdk${FFFD}`,
+      log: `l${FFFD}`,
       fee_payer: `p${FFFD}`,
       fee_granter: `g${FFFD}`,
       declared_fee_payer: `d${FFFD}`,

@@ -76,6 +76,7 @@ async function core(knex: Knex): Promise<void> {
       hash text NOT NULL,
       code int4 NOT NULL,
       codespace text NOT NULL DEFAULT '',
+      log text NOT NULL DEFAULT '',
       gas_wanted int8 NOT NULL DEFAULT 0,
       gas_used int8 NOT NULL DEFAULT 0,
       fee jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -120,14 +121,17 @@ async function core(knex: Knex): Promise<void> {
   `)
   await knex.raw('CREATE INDEX activity_items_entity_idx ON activity_items (entity_type, entity_key, id)')
   await knex.raw('CREATE INDEX activity_items_height_idx ON activity_items (height, id)')
-  await knex.raw('CREATE INDEX activity_items_vs_ids_idx ON activity_items USING gin (vs_ids)')
-  await knex.raw('CREATE INDEX activity_items_corporation_ids_idx ON activity_items USING gin (corporation_ids)')
-  await knex.raw('CREATE INDEX activity_items_vid_refs_idx ON activity_items USING gin (vid_refs)')
-  await knex.raw('CREATE INDEX activity_items_accounts_idx ON activity_items USING gin (accounts)')
+  // no pending list: every lookup of a long id list would scan it
+  for (const column of ['vs_ids', 'corporation_ids', 'vid_refs', 'accounts']) {
+    await knex.raw(
+      `CREATE INDEX activity_items_${column}_idx ON activity_items USING gin (${column}) WITH (fastupdate = off)`
+    )
+  }
   await knex.raw(
     'CREATE INDEX activity_items_exchange_idx ON activity_items (exchange_id, id) WHERE exchange_id IS NOT NULL'
   )
   await knex.raw('CREATE INDEX activity_items_network_idx ON activity_items (id) WHERE network')
+  await knex.raw('CREATE INDEX activity_items_tx_idx ON activity_items (tx_hash, id) WHERE tx_hash IS NOT NULL')
   await knex.raw('CREATE INDEX activity_items_corp_all_idx ON activity_items (id) WHERE corp_all')
 
   await knex.raw(`
@@ -231,6 +235,18 @@ async function core(knex: Knex): Promise<void> {
       first_height int8 NOT NULL,
       last_height int8 NOT NULL,
       PRIMARY KEY (event_module, event_type, kind)
+    )
+  `)
+
+  // One row per group execution attempt of a transaction, in event order
+  await knex.raw(`
+    CREATE TABLE tx_exec (
+      height int8 NOT NULL,
+      tx_idx int4 NOT NULL,
+      seq int4 NOT NULL,
+      proposal_id text NOT NULL,
+      executor_result text NOT NULL,
+      PRIMARY KEY (height, tx_idx, seq)
     )
   `)
 
@@ -470,6 +486,7 @@ async function vs(knex: Knex): Promise<void> {
     'vs_account text NOT NULL',
     'msg_types text[] NOT NULL',
     'period int8',
+    'spend_limit jsonb NOT NULL',
     'fee_spend_limit jsonb NOT NULL',
     'created int8 NOT NULL',
     'modified int8 NOT NULL',
@@ -1489,6 +1506,7 @@ const TABLES = [
   'resolver_schedule',
   'indexer_state',
   'event_skips',
+  'tx_exec',
   'policy_map',
   // module params
   ...['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr'].flatMap((m) => [`module_params_${m}_v`, `module_params_${m}_keys`]),

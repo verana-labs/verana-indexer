@@ -376,13 +376,14 @@ describe('messages', () => {
     peer.close()
   })
 
-  test('W12 A5 a frame of 64 KiB is read, a larger one closes with 1009', async () => {
+  test('W12 A5 a frame of 8 MiB is read, a larger one closes with 1009', async () => {
     const peer = await Peer.connect(f)
     await peer.ready()
     const body = '{"action":"subscribe"}'
-    peer.send(body + ' '.repeat(64 * 1024 - body.length))
+    const limit = 8 * 1024 * 1024
+    peer.send(body + ' '.repeat(limit - body.length))
     expect((await peer.next()).type).toBe('subscribed')
-    peer.send(body + ' '.repeat(64 * 1024 - body.length + 1))
+    peer.send(body + ' '.repeat(limit - body.length + 1))
     expect((await peer.untilClosed()).code).toBe(1009)
   })
 })

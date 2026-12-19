@@ -191,6 +191,7 @@ const L = '/v5/delegation/sponsorships'
 const node =
   (remaining = uvna(3), expiration: string | null = null) =>
   (route: string) => {
+    if (route.startsWith('/cosmos/bank/v1beta1/spendable_balances/')) return { balances: [], pagination: {} }
     expect(route).toMatch(/^\/de\/v1\/sponsorship\/get\?sponsor_corporation_id=\d+&sponsored_corporation_id=\d+$/)
     return { sponsorship: { remaining_spend: remaining, ...(expiration === null ? {} : { expiration }) } }
   }

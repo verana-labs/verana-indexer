@@ -47,7 +47,7 @@ export const registerVerifiableService: Handler = async (ctx) => {
 }
 
 // The account is the attribute (absent: cleared); an empty account or an empty message configuration clears the
-// configuration. Only what changed is in the item, with `modified`; a budget-only change leaves just `modified`.
+// configuration. Only what changed is in the item, with `modified`.
 export const updateVerifiableService: Handler = async (ctx) => {
   const { event } = ctx
   const id = idOf(event, 'vs_id')

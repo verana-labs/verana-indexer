@@ -197,6 +197,12 @@ export const testRoutes = (): Route[] => [
     },
   }),
   defineRoute({
+    path: '/v5/test/posted',
+    methods: ['GET', 'POST'],
+    response: 'TestEcho',
+    handler: () => ({ params: {} }),
+  }),
+  defineRoute({
     path: '/v5/test/slow',
     response: 'TestEcho',
     params: [param('ms', parseUint64, { required: true })],

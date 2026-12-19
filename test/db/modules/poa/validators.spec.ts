@@ -63,6 +63,7 @@ const tx = (messages: unknown[], events: unknown[]) => ({
   hash: 'AB'.repeat(32),
   code: 0,
   codespace: '',
+  log: '',
   gasWanted: '1',
   gasUsed: '1',
   fee: [],

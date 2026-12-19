@@ -127,10 +127,11 @@ export function corpCounters(m: Model, id: string, h: number): any {
   return { ...d.corpCounters(id, h), pending_validations: d.tasksOf(id, h).length }
 }
 
+// The fake node serves the second chain only and answers an empty balance for an account it holds none for
 export function expectCorp(m: Model, actual: any, id: string, h: number): void {
   const { modified: want, ...rest } = corpJson(m, id, h)
   const { modified, ...got } = withoutSponsorship(withoutGf(withoutEcosystems(actual)))
-  expect(got).toEqual({ ...rest, ...corpCounters(m, id, h) })
+  expect(got).toEqual({ ...rest, ...corpCounters(m, id, h), spendable_balance: h > SEG1_LAST ? [] : null })
   if (m.laterCorps.has(id)) expect(ns(modified) >= ns(want)).toBe(true)
   else expect(modified).toBe(want)
 }

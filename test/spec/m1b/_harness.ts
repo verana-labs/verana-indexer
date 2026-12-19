@@ -13,6 +13,8 @@ export interface Api {
 export interface StatePatch {
   is_running?: boolean
   is_crawling?: boolean
+  // sign of life now: a crawling state older than the heartbeat window reads as not crawling
+  heartbeat_now?: boolean
   stopped_reason?: string | null
   last_error?: { message: string; service: string } | null
 }

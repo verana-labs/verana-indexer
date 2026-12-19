@@ -1,6 +1,6 @@
 import { encoders } from '../../core/encode'
 import { type EntityDef, type Fields, type RouteHook } from '../../core/types'
-import { derived, modifiedField, stored } from '../_fields'
+import { derived, modifiedField, proxied, stored } from '../_fields'
 import { asNumber, unique } from '../_values'
 
 export const CORPORATION_TYPE = 'CORPORATION'
@@ -63,6 +63,7 @@ export const CORPORATION: EntityDef = {
     derived('open_proposals', 'submitted proposals of policy_address whose voting period has not ended'),
     derived('sponsorship_active', 'the elected sponsor has a live active sponsorship of the corporation'),
     derived('delegate_count', 'live delegate authorizations of the corporation at the response block'),
+    proxied('spendable_balance', 'the bank spendable balance of policy_address at the response block, every page'),
   ],
   route: corporationRoute,
 }

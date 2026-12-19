@@ -99,10 +99,11 @@ describe('registry: indexer objects', () => {
     check('BlockHeight', expectOk(await get(api, '/v5/indexer/block-height')))
   })
 
-  it('IndexerStatus: material_from_height, vpr_whitelist and ecs_whitelist (M8a) are not served', async () => {
+  it('IndexerStatus: material_from_height, vpr_whitelist, ecs_whitelist and ecs_whitelist_from_height (M8a) are not served', async () => {
     const st = expectOk(await get(api, '/v5/indexer/status'))
     check('IndexerStatus', st)
-    for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist']) expect(Object.hasOwn(st, k)).toBe(false)
+    for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height'])
+      expect(Object.hasOwn(st, k)).toBe(false)
   })
 
   it('IndexerVersion (dotted names are the nested environment.network object)', async () => {

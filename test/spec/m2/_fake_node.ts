@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // The M1b fake node, extended with the two M2 routes the indexer proxies: /vs/v1/get (the budget of an entry) and
 // /poa/v1/council (the two mismatch lists of the council). Both record the x-cosmos-block-height they received.
+import { Buffer } from 'node:buffer'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { FakeNode, type Mode } from '../m1b/_fake_node'
 
@@ -28,6 +29,14 @@ export class M2FakeNode extends FakeNode {
   council: CouncilAnswer | null = null
   councilMode: Mode = 'ok'
   councilHeights: (string | undefined)[] = []
+  // spendable balances by account, served `spendablePage` coins at a time; an account without a key is answered empty
+  spendable = new Map<string, { denom: string; amount: string }[]>()
+  spendablePage = 1000
+  spendableMode: Mode = 'ok'
+  spendableRequests: { address: string; key: string | null; height: string | undefined }[] = []
+  spendableActive = 0
+  spendablePeak = 0
+  spendableDelayMs = 0
 
   protected override handle(req: IncomingMessage, res: ServerResponse): void {
     const url = new URL(req.url ?? '/', 'http://x')
@@ -52,6 +61,31 @@ export class M2FakeNode extends FakeNode {
       }
       const budget = this.budgets.get(id)
       json(200, { verifiable_service: { id }, ...(budget ? { budget } : {}) })
+      return
+    }
+    const bank = /^\/cosmos\/bank\/v1beta1\/spendable_balances\/([^/]+)$/.exec(url.pathname)
+    if (bank) {
+      this.paths.push('/cosmos/bank/v1beta1/spendable_balances')
+      const key = url.searchParams.get('pagination.key')
+      this.spendableRequests.push({ address: bank[1], key, height })
+      if (this.spendableMode === 'hang') return
+      if (this.spendableMode === 'error') {
+        json(500, { code: 13, message: 'internal error', details: [] })
+        return
+      }
+      const coins = this.spendable.get(bank[1]) ?? []
+      const from = key === null ? 0 : Number(Buffer.from(key, 'base64').toString())
+      const page = coins.slice(from, from + this.spendablePage)
+      const next =
+        from + this.spendablePage < coins.length
+          ? Buffer.from(String(from + this.spendablePage)).toString('base64')
+          : null
+      this.spendableActive++
+      this.spendablePeak = Math.max(this.spendablePeak, this.spendableActive)
+      setTimeout(() => {
+        this.spendableActive--
+        json(200, { balances: page, pagination: { next_key: next, total: String(coins.length) } })
+      }, this.spendableDelayMs)
       return
     }
     if (url.pathname === '/poa/v1/council') {

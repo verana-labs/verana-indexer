@@ -210,6 +210,7 @@ describe('the TrustDeposit and EcosystemBar rows', () => {
     vs_account: '',
     msg_types: [],
     period: null,
+    spend_limit: [],
     fee_spend_limit: [],
     created: T0,
     modified: T0,

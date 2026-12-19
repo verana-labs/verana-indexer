@@ -81,6 +81,7 @@ const TABLES = [
   'td_mint',
   'td_sanction',
   'trust_deposit_v',
+  'tx_exec',
   'txs',
   'validator_keys',
   'validator_payout',

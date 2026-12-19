@@ -530,9 +530,48 @@ describe('limits', () => {
 
   test('a body over the limit is 413', async () => {
     const r = await fx.raw(
-      `GET /v5/test/versions?module=vs HTTP/1.1\r\nHost: x\r\nContent-Length: 1000000\r\nConnection: close\r\n\r\nabc`
+      `GET /v5/test/versions?module=vs HTTP/1.1\r\nHost: x\r\nContent-Length: 9000000\r\nConnection: close\r\n\r\nabc`
     )
     expectProblem(r, 413)
+  })
+
+  test('a GET body is held to 64 KiB: 65536 bytes pass, 65537 are refused', async () => {
+    const head = (n: number) =>
+      `GET /v5/test/posted HTTP/1.1\r\nHost: x\r\nContent-Length: ${n}\r\nConnection: close\r\n\r\n`
+    expect((await slow.raw(head(65_536))).status).toBe(200)
+    expectProblem(await slow.raw(head(65_537)), 413)
+  })
+
+  test('a GET body streamed past 64 KiB is refused without a Content-Length that says so', async () => {
+    const r = await slow.raw(
+      `GET /v5/test/posted HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n${(70_000).toString(16)}\r\n${'a'.repeat(70_000)}\r\n0\r\n\r\n`
+    )
+    expectProblem(r, 413)
+  })
+
+  test('a POST body may be larger than 64 KiB; 8 MiB is accepted and 8 MiB + 1 is 413', async () => {
+    const post = async (n: number): Promise<number> =>
+      (
+        await fetch(`${slow.base}/v5/test/posted`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: `{}${' '.repeat(n - 2)}`,
+        })
+      ).status
+    const eight = 8 * 1024 * 1024
+    expect(await post(70_000)).toBe(200)
+    expect(await post(eight)).toBe(200)
+    expect(await post(eight + 1)).toBe(413)
+  })
+
+  test('a POST body that trickles in is cut at the request deadline: 503 and the socket is closed', async () => {
+    const started = Date.now()
+    const r = await slow.raw(
+      'POST /v5/test/posted HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"a'
+    )
+    expect(Date.now() - started).toBeLessThan(3000)
+    expectProblem(r, 503)
+    expect(r.headers['retry-after']).toBe('5')
   })
 })
 

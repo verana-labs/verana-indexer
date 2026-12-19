@@ -12,7 +12,7 @@ const PRUNED =
   'codespace sdk code 38: not found: failed to load state at height 7; version mismatch on immutable IAVL tree; version does not exist. Version has either been pruned, or is for a future block height (latest height: 1200)'
 
 // registry fields owned by M8a stay out of the answer
-const M8A = ['material_from_height', 'vpr_whitelist', 'ecs_whitelist']
+const M8A = ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height']
 
 interface Node {
   // first height whose state the node keeps

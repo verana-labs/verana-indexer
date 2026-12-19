@@ -1,3 +1,3 @@
-verana-labs/verana-spec commit bf9f98e (PR #144, branch docs/indexer-v5)
+verana-labs/verana-spec commit 592910c (PR #144 merged as 142756a, follow-up PR #156, branch docs/indexer-v5-followup)
 copied byte for byte from v5/verana-indexer/schemas/v5/{vt,trqp}:
-  git show bf9f98e:v5/verana-indexer/schemas/v5/<path>
+  git show 592910c:v5/verana-indexer/schemas/v5/<path>

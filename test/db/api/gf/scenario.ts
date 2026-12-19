@@ -30,6 +30,7 @@ const vs = (id: number, owner: number): Record<string, unknown> => ({
   vs_account: '',
   msg_types: [],
   period: null,
+  spend_limit: [],
   fee_spend_limit: [],
   created: sec(1),
   modified: sec(1),

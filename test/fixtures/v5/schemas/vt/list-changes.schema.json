@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verana.io/schemas/v5/vt/list-changes.schema.json",
   "title": "ListChangesRequest",
-  "description": "Body of `POST /v5/verifiable-trust/changes` (IDX-VT-QRY-2 List Changes): the parameters of the GET form, with the lists as arrays. `dids`, `corporationId` and `schemaIds` select the DIDs as the `subscribe` message of subscribe.schema.json does. The response is `$defs/ListChangesResponse` of changes.schema.json.",
+  "description": "Body of `POST /v5/verifiable-trust/changes` (IDX-VT-QRY-2 List Changes): the parameters of the GET form, with the lists as arrays. `dids`, `corporationId`, `vsAccounts`, `schemaIds` and `includeIssuers` select the DIDs as the `subscribe` message of subscribe.schema.json does. The response is `$defs/ListChangesResponse` of changes.schema.json.",
   "type": "object",
   "additionalProperties": false,
   "required": ["fromBlock"],
@@ -21,7 +21,14 @@
     },
     "corporationId": {
       "$ref": "subscribe.schema.json#/$defs/Id",
-      "description": "As `corporationId` of the `subscribe` message; with `dids`, the intersection."
+      "description": "As `corporationId` of the `subscribe` message, combined with `dids` and `vsAccounts` as there."
+    },
+    "vsAccounts": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 10000,
+      "items": { "$ref": "subscribe.schema.json#/$defs/Account" },
+      "description": "As `vsAccounts` of the `subscribe` message."
     },
     "schemaIds": {
       "type": "array",
@@ -30,10 +37,15 @@
       "items": { "$ref": "subscribe.schema.json#/$defs/Id" },
       "description": "As `schemaIds` of the `subscribe` message."
     },
+    "includeIssuers": {
+      "type": "boolean",
+      "default": false,
+      "description": "As `includeIssuers` of the `subscribe` message."
+    },
     "channels": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["trust", "identifiers", "credentials", "corporation", "accreditations", "ecosystems", "presentations", "services"] },
+      "items": { "enum": ["trust", "identifiers", "credentials", "corporation", "accreditations", "ecosystems", "presentations", "services", "statistics", "service"] },
       "description": "Channel names; all when omitted."
     },
     "includeDepositChanges": {

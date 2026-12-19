@@ -26,9 +26,13 @@ describe('oracle: the model at 918 equals the export of the chain at 918', () =>
   it('141 verifiable services with the same fields (deposit aside)', () => {
     const list = exp.app_state.vs.verifiable_services
     expect(m.vsIds(H)).toHaveLength(list.length)
+    const budgets = new Map<string, unknown>(
+      (exp.app_state.vs.vs_account_budgets ?? []).map((b: any) => [String(b.vs_id), b.spend_limit])
+    )
     for (const v of list) {
       const s: any = m.vsAt(v.id, H)
-      expect({ ...s, deposit: undefined }).toEqual({ ...v, deposit: undefined, period: v.period ?? null })
+      const spend_limit = budgets.get(String(v.id)) ?? []
+      expect({ ...s, deposit: undefined }).toEqual({ ...v, spend_limit, deposit: undefined, period: v.period ?? null })
     }
   })
 

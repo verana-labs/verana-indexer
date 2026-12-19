@@ -201,11 +201,19 @@ describe(`W1-W8 handshake, subscribe, errors (WebSocket client: ${WS_IMPL})`, ()
     expect((await subscribe(ws, { network: true })).type).toBe('subscribed')
   })
 
-  it('A5 a frame over 64 KiB closes the connection with 1009', async () => {
+  it('A5 a frame over 8 MiB closes the connection with 1009', async () => {
     const { ws } = await open()
-    ws.send('x'.repeat(70 * 1024))
+    ws.send('x'.repeat(8 * 1024 * 1024 + 1024))
     const closed = await ws.waitClosed(10000)
     expect(closed.code).toBe(1009)
+  })
+
+  it('A5 a subscribe message larger than 64 KiB is accepted', async () => {
+    const { ws } = await open()
+    const vsIds = Array.from({ length: 12000 }, (_, i) => String(i + 1))
+    expect(JSON.stringify({ action: 'subscribe', vs_ids: vsIds }).length).toBeGreaterThan(64 * 1024)
+    expect((await subscribe(ws, { vs_ids: vsIds })).type).toBe('subscribed')
+    expect(ws.closed).toBeNull()
   })
 
   it('A5 no subscribe within 30 s closes with 1008; a subscribed connection is not closed by that rule', async () => {

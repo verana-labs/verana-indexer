@@ -61,6 +61,7 @@ export function tx(messages: DecodedMsg[], events: ChainEvent[], over: Partial<D
     hash: 'AB'.repeat(32),
     code: 0,
     codespace: '',
+    log: '',
     gasWanted: '1',
     gasUsed: '1',
     fee: [],

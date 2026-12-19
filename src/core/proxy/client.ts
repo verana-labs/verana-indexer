@@ -8,6 +8,9 @@ export interface ProxySegment {
   initialHeight: number
 }
 
+// Node calls in flight at once
+export const PROXY_CONCURRENCY = 16
+
 export interface ProxyClientOptions {
   segmentFor: (height: number) => ProxySegment | undefined
   urls: Record<string, string>
@@ -127,7 +130,7 @@ export class ProxyClient {
     this.transport = opts.transport ?? fetchTransport
     this.timeoutMs = opts.timeoutMs ?? 2000
     this.now = opts.now ?? Date.now
-    this.sem = new Semaphore(opts.concurrency ?? 16)
+    this.sem = new Semaphore(opts.concurrency ?? PROXY_CONCURRENCY)
     this.cache = new LruCache(opts.cacheSize ?? 10000)
     this.breakerThreshold = opts.breakerThreshold ?? 5
     this.breakerCooldownMs = opts.breakerCooldownMs ?? 10000

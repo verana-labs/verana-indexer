@@ -1,4 +1,5 @@
 import { registerRoutingResolver, unregisterRoutingResolver } from '../../api/indexer/routing'
+import check from '../../api/verifiable-service/check'
 import { getById, getByVid } from '../../api/verifiable-service/get'
 import history from '../../api/verifiable-service/history'
 import identifierHistory from '../../api/verifiable-service/identifier_history'
@@ -23,4 +24,5 @@ export default [
   list,
   history,
   identifierHistory,
+  check,
 ]

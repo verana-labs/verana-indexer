@@ -8,8 +8,10 @@ export interface ApiConfig {
   retryAfterSeconds: number
   // longer query strings are 400
   maxQueryBytes: number
-  // request bodies are not used; a larger one is 413
+  // a POST body larger than this is 413
   maxBodyBytes: number
+  // a GET carries no body; one larger than this is 413
+  maxGetBodyBytes: number
   // age limit of the cached indexer state
   stateCacheMs: number
   // connections of the read pool
@@ -19,6 +21,8 @@ export interface ApiConfig {
 }
 
 export interface WsConfig {
+  // a frame larger than this closes the connection with 1009
+  maxMessageBytes: number
   // a socket whose send buffer stays above this for the window is closed with 1011
   maxBufferedBytes: number
   backpressureWindowMs: number
@@ -45,11 +49,13 @@ export function apiConfig(env: NodeJS.ProcessEnv = process.env, over: Partial<Ap
     requestTimeoutMs: int(env.API_REQUEST_TIMEOUT_MS, 10_000),
     retryAfterSeconds: int(env.API_RETRY_AFTER_SECONDS, 5),
     maxQueryBytes: 16 * 1024,
-    maxBodyBytes: int(env.API_MAX_BODY_BYTES, 64 * 1024),
+    maxBodyBytes: int(env.API_MAX_BODY_BYTES, 8 * 1024 * 1024),
+    maxGetBodyBytes: 64 * 1024,
     stateCacheMs: 1000,
     readPoolMax: int(env.API_READ_POOL_MAX, DEFAULT_READ_POOL_MAX),
     cors: buildCorsSettings(env),
     ws: {
+      maxMessageBytes: int(env.WS_MAX_MESSAGE_BYTES, 8 * 1024 * 1024),
       maxBufferedBytes: int(env.WS_MAX_BUFFERED_BYTES, 8 * 1024 * 1024),
       backpressureWindowMs: int(env.WS_BACKPRESSURE_WINDOW_MS, 10_000),
       maxConnections: int(env.WS_MAX_CONNECTIONS, 10_000),

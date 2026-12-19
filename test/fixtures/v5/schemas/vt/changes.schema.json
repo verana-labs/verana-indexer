@@ -22,6 +22,15 @@
     "Id": { "type": "string", "pattern": "^[0-9]+$" },
     "Did": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:", "maxLength": 512, "description": "An entry's identifier: a DID, or another RFC 3986 URI." },
     "TxHash": { "type": "string", "pattern": "^[0-9A-F]{64}$" },
+    "Decimal": { "type": "string", "pattern": "^[0-9]+\\.[0-9]{18}$", "description": "Decimal with 18 fractional digits." },
+    "Coin": {
+      "type": "object",
+      "required": ["denom", "amount"],
+      "properties": {
+        "denom": { "type": "string" },
+        "amount": { "type": "string", "pattern": "^[0-9]+$" }
+      }
+    },
 
     "ReadyMessage": {
       "type": "object",
@@ -83,7 +92,7 @@
     "ListChangesResponse": {
       "type": "object",
       "required": ["currentBlock", "fromBlock", "blocks", "nextFromBlock"],
-      "description": "Response of `GET` and `POST /v5/verifiable-trust/changes`, whose `dids`, `corporationId` and `schemaIds` parameters select the DIDs as the `subscribe` message does. Blocks with no matching change are omitted.",
+      "description": "Response of `GET` and `POST /v5/verifiable-trust/changes`, the catch-up of the change envelopes, whose `dids`, `corporationId`, `vsAccounts`, `schemaIds` and `includeIssuers` parameters select the DIDs as the `subscribe` message does. Blocks with no matching change are omitted.",
       "properties": {
         "currentBlock": { "$ref": "#/$defs/Height", "description": "Last processed block when the response was built." },
         "fromBlock": { "$ref": "#/$defs/Height", "description": "Echo of the `fromBlock` parameter." },
@@ -98,13 +107,14 @@
     "ChangeEnvelope": {
       "type": "object",
       "required": ["did", "vsId", "triggers"],
-      "description": "At most one per (DID, entry) pair of the subscribed set (`dids`, `corporationId`, `schemaIds`) per block. A channel field is present only when subscribed; its value tells whether it changed at this block.",
+      "description": "At most one per (DID, entry) pair of the subscribed set (`dids`, `corporationId`, `vsAccounts`, `schemaIds`, `includeIssuers`) per block, emitted when a subscribed channel is set: a source of the channel for the pair occurs at the block, and the channel's content for the pair at the end of the block differs from its content at the end of the block before (for `statistics` and `service`, the entry's content, whatever its identifier). A channel field is present only when subscribed; its value tells whether it is set.",
+      "unevaluatedProperties": false,
       "properties": {
         "did": { "$ref": "#/$defs/Did" },
         "vsId": { "$ref": "#/$defs/Id", "description": "The entry the DID is evaluated for." },
-        "triggers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Trigger" }, "description": "What caused the re-evaluation at this block." },
+        "triggers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Trigger" }, "description": "The sources at this block of the channels it sets." },
         "trust": {
-          "description": "Inline trust-core values when `trust` is subscribed and changed; `false` when subscribed and unchanged.",
+          "description": "Inline trust-core values when `trust` is subscribed and set; `false` when subscribed and not set.",
           "oneOf": [
             { "const": false },
             { "$ref": "#/$defs/TrustChange" }
@@ -116,15 +126,30 @@
         "accreditations": { "type": "boolean" },
         "ecosystems": { "type": "boolean" },
         "presentations": { "type": "boolean" },
-        "services": { "type": "boolean" }
+        "services": { "type": "boolean" },
+        "statistics": {
+          "description": "Inline counters and deposits that changed, when `statistics` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier.",
+          "oneOf": [
+            { "const": false },
+            { "$ref": "#/$defs/StatisticsChange" }
+          ]
+        },
+        "service": {
+          "description": "Inline VS account terms of the entry, when `service` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier.",
+          "oneOf": [
+            { "const": false },
+            { "$ref": "#/$defs/ServiceChange" }
+          ]
+        }
       }
     },
 
     "Trigger": {
       "type": "object",
-      "required": ["kind", "event", "txHash", "boundary", "did"],
+      "required": ["kind", "event", "txHash", "did"],
+      "unevaluatedProperties": false,
       "properties": {
-        "kind": { "enum": ["EVENT", "TIME", "FETCH", "CASCADE"] },
+        "kind": { "enum": ["EVENT", "FETCH"] },
         "event": {
           "oneOf": [
             {
@@ -140,44 +165,97 @@
           "description": "EVENT: the (module, type) of the node event, as emitted."
         },
         "txHash": { "oneOf": [{ "$ref": "#/$defs/TxHash" }, { "type": "null" }], "description": "EVENT: the transaction; null for end-block events." },
-        "boundary": {
-          "oneOf": [
-            {
-              "enum": [
-                "CREDENTIAL_VALID_FROM",
-                "CREDENTIAL_VALID_UNTIL",
-                "DIGEST_EXPIRES",
-                "HOLDER_EFFECTIVE_FROM",
-                "HOLDER_EFFECTIVE_UNTIL",
-                "ISSUER_EFFECTIVE_FROM",
-                "ISSUER_EFFECTIVE_UNTIL",
-                "TRANSITION_UNTIL",
-                "ECOSYSTEM_TRANSITION_UNTIL",
-                "ISSUER_EXPIRES",
-                "ACCEPTANCE_DEADLINE"
-              ]
-            },
-            { "type": "null" }
-          ],
-          "description": "TIME: the boundary reached at this block."
-        },
-        "did": { "oneOf": [{ "$ref": "#/$defs/Did" }, { "type": "null" }], "description": "CASCADE: the DID whose re-evaluation reached this one. FETCH: the DID whose material was fetched: at a trigger, or, for a DID with no fetched material, when the indexer starts or a replay reaches the latest block of the node (IDX-OPS-2)." }
+        "did": { "oneOf": [{ "$ref": "#/$defs/Did" }, { "type": "null" }], "description": "FETCH: the DID whose material was fetched: at a trigger, or, for a DID with no fetched material, when the indexer starts or a replay reaches the latest block of the node (IDX-OPS-2). Null for EVENT." }
       }
     },
 
     "TrustChange": {
       "type": "object",
-      "required": ["trusted", "evaluatedAtTime", "evaluatedAtBlock", "expiresAtTime", "vsId", "corporationId", "match", "transitionUntil"],
-      "description": "The trust-core fields of the resolution response at the envelope's block.",
+      "required": ["trusted", "evaluatedAtTime", "evaluatedAtBlock", "expiresAtTime", "failure", "vsId", "corporationId"],
+      "description": "The trust-core fields of the resolution response, as Resolve derives them at the envelope's block.",
+      "allOf": [
+        { "$ref": "response.schema.json#/$defs/MatchPairing" },
+        { "$ref": "response.schema.json#/$defs/TrustedHasNoFailure" }
+      ],
+      "unevaluatedProperties": false,
       "properties": {
         "trusted": { "type": "boolean" },
         "evaluatedAtTime": { "$ref": "#/$defs/Timestamp" },
         "evaluatedAtBlock": { "$ref": "#/$defs/Height" },
-        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "Earliest time at which a credential that the trust of the DID relies on can stop passing (IDX-VT-EVAL-10); null when there is none or `trusted` is false." },
+        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest `expiresAtTime` of the two relied-on credentials (IDX-VT-EVAL-10): a past date when one has ended; null when `failure` is not null or neither has an end. Its passing produces no change." },
+        "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its eight codes, or null." },
         "vsId": { "$ref": "#/$defs/Id" },
         "corporationId": { "$ref": "#/$defs/Id" },
-        "match": { "oneOf": [{ "enum": ["CURRENT", "FORMER"] }, { "type": "null" }] },
-        "transitionUntil": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] }
+        "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the DID matches no entry at the block's time." },
+        "transitionUntil": { "$ref": "#/$defs/Timestamp", "description": "With `match` FORMER only: the end of the transition window." }
+      }
+    },
+
+    "Counters": {
+      "type": "object",
+      "required": ["issued", "verified"],
+      "properties": {
+        "issued": { "type": "integer", "minimum": 0 },
+        "verified": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "IdCounters": {
+      "type": "object",
+      "required": ["id", "issued", "verified"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "issued": { "type": "integer", "minimum": 0 },
+        "verified": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "StatisticsChange": {
+      "type": "object",
+      "required": ["accreditations", "participations", "ecosystems", "credentialSchemas"],
+      "unevaluatedProperties": false,
+      "description": "Totals at the end of the envelope's block, for the entry of the envelope, only for the items that changed: the four arrays are always present, empty when none of their items changed; `service` and `corporation` are absent when unchanged. Carried by the current identifier's envelope only.",
+      "properties": {
+        "service": { "$ref": "#/$defs/Counters", "description": "The entry's own `issued` and `verified`; absent when unchanged." },
+        "accreditations": { "type": "array", "items": { "$ref": "#/$defs/IdCounters" }, "description": "Accreditation entries the entry holds whose counters changed." },
+        "participations": {
+          "type": "array",
+          "description": "Participations of the entry whose `tu` changed, with or without an Accreditation entry.",
+          "items": {
+            "type": "object",
+            "required": ["schemaId", "role", "tu"],
+            "properties": {
+              "schemaId": { "$ref": "#/$defs/Id" },
+              "role": { "$ref": "response.schema.json#/$defs/AccreditationRole" },
+              "tu": { "$ref": "#/$defs/Decimal" }
+            }
+          }
+        },
+        "corporation": {
+          "type": "object",
+          "required": ["id", "tu"],
+          "description": "The trust deposit `tu` of the corporation whose `vs_id` is the entry; absent when unchanged and on every other entry.",
+          "properties": {
+            "id": { "$ref": "#/$defs/Id" },
+            "tu": { "$ref": "#/$defs/Decimal" }
+          }
+        },
+        "ecosystems": { "type": "array", "items": { "$ref": "#/$defs/IdCounters" }, "description": "Ecosystems whose `vs_id` is the entry, whose counters changed." },
+        "credentialSchemas": { "type": "array", "items": { "$ref": "#/$defs/IdCounters" }, "description": "Schemas of those ecosystems whose counters changed." }
+      }
+    },
+
+    "ServiceChange": {
+      "type": "object",
+      "required": ["vsAccount", "msgTypes", "period", "spendLimit", "feeSpendLimit"],
+      "unevaluatedProperties": false,
+      "description": "The VS account terms of the entry at the end of the envelope's block, all five, as Get Verifiable Service returns them (`vs_account`, `msg_types`, `period`, `spend_limit`, `fee_spend_limit`).",
+      "properties": {
+        "vsAccount": { "type": "string", "description": "`\"\"` when none." },
+        "msgTypes": { "type": "array", "items": { "type": "string", "pattern": "^MSG_TYPE_[A-Z_]+$" } },
+        "period": { "oneOf": [{ "type": "string", "pattern": "^[0-9]+s$" }, { "type": "null" }] },
+        "spendLimit": { "type": "array", "items": { "$ref": "#/$defs/Coin" } },
+        "feeSpendLimit": { "type": "array", "items": { "$ref": "#/$defs/Coin" } }
       }
     }
   }

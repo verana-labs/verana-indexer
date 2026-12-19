@@ -3,7 +3,7 @@
 import { BLOCK_INTERVAL_MS } from './_env'
 import { RE } from './_expect'
 import { FakeNode } from './_fake_node'
-import { type Api, dbName, notifyProcessed, startApi, syncRecording } from './_harness'
+import { type Api, dbName, notifyProcessed, setIndexerState, startApi, syncRecording } from './_harness'
 import { at, expectOk, expectProblem, get, sleep } from './_http'
 import { loadRecording, SEG1, SEG2 } from './_recording'
 
@@ -24,6 +24,7 @@ beforeAll(async () => {
 }, 600_000)
 
 async function withApi<T>(db: string, proxy: FakeNode | undefined, fn: (api: Api) => Promise<T>): Promise<T> {
+  await setIndexerState(db, { heartbeat_now: true })
   const api = await startApi(db, proxy ? { proxy } : undefined)
   try {
     return await fn(api)
@@ -131,10 +132,10 @@ describe('B34 L5063-5096 Get Indexer Status', () => {
     })
   })
 
-  it('B35 material_from_height, vpr_whitelist and ecs_whitelist are not served before M8a', async () => {
+  it('B35 material_from_height, vpr_whitelist, ecs_whitelist and ecs_whitelist_from_height are not served before M8a', async () => {
     await withApi(DB2, undefined, async (api) => {
       const st = expectOk(await get(api, '/v5/indexer/status'))
-      for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist'])
+      for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height'])
         expect(Object.hasOwn(st, k)).toBe(false)
     })
   })

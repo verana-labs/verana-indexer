@@ -65,6 +65,7 @@ const putVs = (id: number, owner: number, height = 1) =>
       vs_account: '',
       msg_types: [],
       period: null,
+      spend_limit: [],
       fee_spend_limit: [],
       created: T0,
       modified: T0,

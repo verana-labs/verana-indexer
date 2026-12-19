@@ -1,5 +1,6 @@
 import { attrOf, msgField } from '../../core/batch/msg_fields'
 import { fieldOf } from '../../core/encode/fields'
+import { cleanText } from '../../core/encode/sanitize'
 import { policyAt } from '../../core/store/policy_map'
 import type { DecodedMsg, Fields, HandlerCtx, Version } from '../../core/types'
 import { text } from '../_values'
@@ -218,7 +219,22 @@ export async function proposalPruned(ctx: HandlerCtx): Promise<void> {
   if (closure) await fixVoteWeights(ctx.trx, closure.weights, env.height)
 }
 
+// Every execution attempt of a transaction is kept, whatever its result
+async function recordAttempt(ctx: HandlerCtx): Promise<void> {
+  const { txIndex } = ctx.batch
+  const proposalId = attrOf(ctx.event, 'proposal_id')
+  if (txIndex === null || proposalId === null) return
+  await ctx.trx.raw('INSERT INTO tx_exec (height, tx_idx, seq, proposal_id, executor_result) VALUES (?, ?, ?, ?, ?)', [
+    String(ctx.block.height),
+    txIndex,
+    ctx.event.seq,
+    cleanText(proposalId),
+    cleanText(attrOf(ctx.event, 'result') ?? NOT_RUN),
+  ])
+}
+
 export async function exec(ctx: HandlerCtx): Promise<void> {
+  await recordAttempt(ctx)
   const id = proposalIdOf(ctx.event)
   const env = envOf(ctx)
   const row = id === null ? null : await proposalAt(env, id)

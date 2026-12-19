@@ -40,7 +40,9 @@ const entry = (id: number, vid: string, over: Record<string, unknown> = {}) => (
   ...over,
 })
 
-const appState = (entries: unknown[]) => ({ vs: { params, verifiable_services: entries } })
+const appState = (entries: unknown[], budgets: unknown[] = []) => ({
+  vs: { params, verifiable_services: entries, vs_account_budgets: budgets },
+})
 
 async function seed(height: number, timeNs: bigint, state: unknown, restart: boolean) {
   const genesis: GenesisInfo = {
@@ -72,15 +74,18 @@ describe('genesis entries', () => {
     await seed(
       1,
       GENESIS_TIME,
-      appState([
-        entry(1, 'did:a'),
-        entry(2, 'did:b', {
-          vs_account: 'verana1x',
-          msg_types: ['MSG_TYPE_STORE_DIGEST'],
-          period: '3600s',
-          fee_spend_limit: [{ denom: 'uvna', amount: '4' }],
-        }),
-      ]),
+      appState(
+        [
+          entry(1, 'did:a'),
+          entry(2, 'did:b', {
+            vs_account: 'verana1x',
+            msg_types: ['MSG_TYPE_STORE_DIGEST'],
+            period: '3600s',
+            fee_spend_limit: [{ denom: 'uvna', amount: '4' }],
+          }),
+        ],
+        [{ vs_id: '2', spend_limit: [{ denom: 'uvna', amount: '40' }], remaining_spend: [], expiration: null }]
+      ),
       false
     )
     const [row] = await rowsOf(1)
@@ -94,9 +99,12 @@ describe('genesis entries', () => {
       vs_account: 'verana1x',
       msg_types: ['MSG_TYPE_STORE_DIGEST'],
       period: BigInt(3600),
+      spend_limit: [{ denom: 'uvna', amount: '40' }],
       fee_spend_limit: [{ denom: 'uvna', amount: '4' }],
       modified: GENESIS_TIME,
     })
+    const first = await t.store.get(t.db, VERIFIABLE_SERVICE, 1, 1)
+    expect(first?.fields.spend_limit).toEqual([])
   })
 })
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verana.io/schemas/v5/vt/request.schema.json",
   "title": "ResolutionRequest",
-  "description": "Request body of IDX-VT-QRY-1 Resolve. The evaluated block is selected with the `At-Block-Height` HTTP header and is not part of the body. The core result (trust, identifiers, Verifiable Service qualification, per-credential results, whitelist) is always returned; the selectors below add optional sections. Object-form selectors accept `false` to exclude, `true` for the defaults, or an options object.",
+  "description": "Request body of IDX-VT-QRY-1 Resolve. The evaluated block is selected with the `At-Block-Height` HTTP header and is not part of the body. The default result (the verdict, its reason, one result per credential) is always returned; `evidence` and the members below add to it. Object-form selectors accept `false` to exclude, `true` for the defaults, or an options object.",
   "type": "object",
   "additionalProperties": false,
   "required": ["did"],
@@ -21,6 +21,11 @@
       "type": "boolean",
       "default": false,
       "description": "Add the `credentialSubject` claims to each entry of `credentials`."
+    },
+    "evidence": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add `evidence` to the response and to each entry of `credentials`."
     },
     "corporation": {
       "description": "Include `corporation`, the owner of the entry the DID identifies.",
@@ -53,12 +58,17 @@
     "presentations": {
       "type": "boolean",
       "default": false,
-      "description": "Include `presentations`, one entry per LinkedVerifiablePresentation service entry read, with fetch and signature outcome."
+      "description": "Include `presentations`, one entry per LinkedVerifiablePresentation service entry of the DID read, with fetch and signature outcome."
     },
     "services": {
       "type": "boolean",
       "default": false,
       "description": "Include `services`, the DID Document service entries that are not LinkedVerifiablePresentation."
+    },
+    "statistics": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include `statistics`, and `issued` and `verified` in each item of `accreditations`, `ecosystems` and `ecosystems[].credentialSchemas`."
     }
   },
 

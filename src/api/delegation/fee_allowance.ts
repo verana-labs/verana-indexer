@@ -1,7 +1,7 @@
 import { parseTimeNs } from '../../core/decode/time'
 
-type Obj = Record<string, unknown>
-interface Coin {
+export type Obj = Record<string, unknown>
+export interface Coin {
   denom: string
   amount: bigint
 }
@@ -10,15 +10,15 @@ const BASIC = '/cosmos.feegrant.v1beta1.BasicAllowance'
 const PERIODIC = '/cosmos.feegrant.v1beta1.PeriodicAllowance'
 const ALLOWED = '/cosmos.feegrant.v1beta1.AllowedMsgAllowance'
 
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const coinsOf = (v: unknown): Coin[] =>
+export const coinsOf = (v: unknown): Coin[] =>
   Array.isArray(v)
     ? v.filter(isObj).map((c) => ({ denom: String(c.denom), amount: BigInt(String(c.amount ?? '0')) }))
     : []
 
 // An RFC 3339 time of the node's proto JSON; absent and the year 1 are no time
-function timeOf(v: unknown): bigint | null {
+export function timeOf(v: unknown): bigint | null {
   if (typeof v !== 'string' || v === '' || v.startsWith('0001-01-01')) return null
   try {
     return parseTimeNs(v)
@@ -30,9 +30,12 @@ function timeOf(v: unknown): bigint | null {
 const out = (coins: Coin[]): { denom: string; amount: string }[] =>
   coins.map((c) => ({ denom: c.denom, amount: c.amount.toString() }))
 
-function amountOf(coins: Coin[], denom: string): bigint | null {
+export function amountOf(coins: Coin[], denom: string): bigint | null {
   return coins.find((c) => c.denom === denom)?.amount ?? null
 }
+
+// An allowance expires at `expiration`; no time is no expiry
+export const expired = (expiration: bigint | null, t: bigint): boolean => expiration !== null && expiration < t
 
 // What the allowance of a Grant can still pay in fees at `t`; null when it sets no limit, is expired or unknown
 export function availableFeeSpend(grant: unknown, t: bigint, depth = 0): { denom: string; amount: string }[] | null {
@@ -45,14 +48,14 @@ export function availableFeeSpend(grant: unknown, t: bigint, depth = 0): { denom
       const limit = coinsOf(allowance.spend_limit)
       if (limit.length === 0) return null
       const expiration = timeOf(allowance.expiration)
-      if (expiration !== null && expiration < t) return null
+      if (expired(expiration, t)) return null
       return out(limit)
     }
     case PERIODIC: {
       const basic = isObj(allowance.basic) ? allowance.basic : {}
       const limit = coinsOf(basic.spend_limit)
       const expiration = timeOf(basic.expiration)
-      if (expiration !== null && expiration < t) return null
+      if (expired(expiration, t)) return null
       const periodLimit = coinsOf(allowance.period_spend_limit)
       const reset = timeOf(allowance.period_reset)
       let value: Coin[]

@@ -4,6 +4,8 @@ import { filterOfParams, filterParams, resolveFilter, whereSql } from './selecti
 
 export default defineRoute({
   path: '/v5/indexer/events',
+  methods: ['GET', 'POST'],
+  maxQueryBytes: 8192,
   response: 'ListIndexerEvents',
   params: filterParams(),
   pagination: 'after-id',
@@ -15,7 +17,7 @@ export default defineRoute({
     const query = ctx
       .db('activity_items')
       .select('activity_items.*')
-      .where(whereSql(filter, ctx.height, resolution))
+      .where(whereSql(filter, ctx.height, resolution, { id: ctx.page.afterId, height: ctx.page.afterBlockHeight }))
     const rows = await applyAfterIdPage(query, ctx.page, { id: 'activity_items.id', height: 'activity_items.height' })
     const events = await renderIndexerEvents(ctx.db, rows.map(itemOfRow))
     return {

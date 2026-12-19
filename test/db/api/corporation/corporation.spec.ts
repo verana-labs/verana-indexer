@@ -172,6 +172,7 @@ describe('CO-QRY-1 get', () => {
         )
       ),
       'pending_validations',
+      'spendable_balance',
       'versions',
     ])
   })

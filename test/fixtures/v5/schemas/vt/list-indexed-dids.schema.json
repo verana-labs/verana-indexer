@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verana.io/schemas/v5/vt/list-indexed-dids.schema.json",
+  "title": "ListIndexedDidsRequest",
+  "description": "Body of `POST /v5/verifiable-trust/dids` (IDX-VT-QRY-3 List Indexed DIDs): the parameters of the GET form, with `dids` and `vsAccounts` as arrays. The snapshot block is given by the `At-Block-Height` header. The response is `$defs/ListIndexedDidsResponse` of response.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "dids": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 10000,
+      "items": { "$ref": "subscribe.schema.json#/$defs/Did" },
+      "description": "As `dids` of the `subscribe` message, with the one-hop extension at the snapshot block. An empty list matches no DID."
+    },
+    "corporationId": {
+      "$ref": "subscribe.schema.json#/$defs/Id",
+      "description": "Only the identifiers of the entries the corporation owns, with the one-hop extension of the `subscribe` message; combined with `dids` and `vsAccounts` as there."
+    },
+    "vsAccounts": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 10000,
+      "items": { "$ref": "subscribe.schema.json#/$defs/Account" },
+      "description": "As `vsAccounts` of the `subscribe` message, at the snapshot block only; combined with `dids` and `corporationId` as there. An empty list matches no DID."
+    },
+    "match": {
+      "enum": ["CURRENT", "FORMER"]
+    },
+    "cursor": {
+      "type": "string",
+      "description": "Opaque cursor from `nextCursor`."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 1000,
+      "description": "Items per page."
+    }
+  }
+}

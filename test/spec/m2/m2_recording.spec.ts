@@ -124,7 +124,12 @@ describeIf('M2 recording of unit U6', () => {
     for (const c of co.corporations) {
       const { modified: _a, ...want } = corpJson(fx.m, c.id, h)
       const { modified: _c, ...got } = withoutSponsorship(withoutGf(withoutEcosystems(c)))
-      expect(got).toEqual({ ...want, ...corpCounters(fx.m, c.id, h) })
+      // proxied: the node answers for the blocks of its own chain only
+      const { spendable_balance: balance, ...stored } = got
+      expect([null, []]).toContainEqual(balance)
+      const all: Record<string, unknown> = { ...want, ...corpCounters(fx.m, c.id, h) }
+      const { spendable_balance: _w, ...wanted } = all
+      expect(stored).toEqual(wanted)
       const g = expectOk(await get(api, `/v5/group/get/${c.id}`, h1)).group
       const wantG = groupJson(fx.m, c.id, h)
       const byAddr = (x: any) => ({

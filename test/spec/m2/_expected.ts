@@ -111,6 +111,7 @@ export function vsJson(m: Model, id: string, h: number): any {
     vs_account: s.vs_account,
     msg_types: s.msg_types,
     period: s.period,
+    spend_limit: s.spend_limit,
     fee_spend_limit: s.fee_spend_limit,
     created: s.created,
     modified: m.modifiedOf('vs', id, h)?.time ?? s.created,
@@ -165,6 +166,7 @@ export function corpJson(m: Model, id: string, h: number): any {
     verifiable_service_count: m.vsOfCorp(id, h).length,
     group: groupSummary(g),
     open_proposals: openProposals(m, c.policy_address, h),
+    spendable_balance: null,
   }
 }
 

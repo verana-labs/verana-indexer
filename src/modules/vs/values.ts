@@ -1,14 +1,15 @@
 import { encodeCoins, fieldOf } from '../../core/encode'
 import type { Coin, DecodedMsg, Fields } from '../../core/types'
 
-// The budget configuration of a service: `msg_types`, `fee_spend_limit` and `period` (seconds, null when none)
+// The budget configuration of a service: `msg_types`, `spend_limit`, `fee_spend_limit` and `period` (seconds, null when none)
 export interface VsConfig {
   msg_types: string[]
+  spend_limit: Coin[]
   fee_spend_limit: Coin[]
   period: bigint | null
 }
 
-export const EMPTY_CONFIG: VsConfig = { msg_types: [], fee_spend_limit: [], period: null }
+export const EMPTY_CONFIG: VsConfig = { msg_types: [], spend_limit: [], fee_spend_limit: [], period: null }
 
 const DURATION = /^(\d+)(?:\.0+)?s$/
 
@@ -34,15 +35,18 @@ export function configOfMessage(msg: DecodedMsg | null): VsConfig {
   if (types.length === 0) return EMPTY_CONFIG
   return {
     msg_types: types,
+    spend_limit: asCoins(fieldOf(msg.value, 'vs_account_spend_limit')),
     fee_spend_limit: asCoins(fieldOf(msg.value, 'vs_account_fee_spend_limit')),
     period: periodSeconds(fieldOf(msg.value, 'vs_account_period')),
   }
 }
 
-// Genesis `verifiable_services[]` entry: the stored fields as exported
-export function configOfExport(entry: Record<string, unknown>): VsConfig {
+// Genesis `verifiable_services[]` entry: the stored fields as exported; `spend_limit` is the entry's row of
+// `vs_account_budgets[]`, none is `[]`
+export function configOfExport(entry: Record<string, unknown>, budget?: unknown): VsConfig {
   return {
     msg_types: asNames(entry.msg_types),
+    spend_limit: asCoins(budget),
     fee_spend_limit: asCoins(entry.fee_spend_limit),
     period: periodSeconds(entry.period),
   }
@@ -50,6 +54,7 @@ export function configOfExport(entry: Record<string, unknown>): VsConfig {
 
 export const configFields = (config: VsConfig): Fields => ({
   msg_types: config.msg_types,
+  spend_limit: config.spend_limit,
   fee_spend_limit: config.fee_spend_limit,
   period: config.period,
 })

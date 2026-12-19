@@ -42,6 +42,7 @@ export interface DecodedTx {
   hash: string
   code: number
   codespace: string
+  log: string
   gasWanted: string
   gasUsed: string
   // from the `tx` event that carries `fee`: [] and null without one

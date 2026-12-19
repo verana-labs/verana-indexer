@@ -44,8 +44,16 @@ async function syncVidRows(trx: Trx, entries: Exported[], height: number, genesi
 const exportedOf = (appState: unknown): Record<string, unknown>[] =>
   (appState as { vs?: { verifiable_services?: Record<string, unknown>[] } } | null)?.vs?.verifiable_services ?? []
 
-// Genesis `vs`: the params and `verifiable_services[]`
+const budgetsOf = (appState: unknown): Map<string, unknown> => {
+  const rows = (appState as { vs?: { vs_account_budgets?: Record<string, unknown>[] } } | null)?.vs?.vs_account_budgets
+  const byId = new Map<string, unknown>()
+  for (const r of rows ?? []) byId.set(String(r.vs_id), r.spend_limit)
+  return byId
+}
+
+// Genesis `vs`: the params, `verifiable_services[]` and the budgets of `vs_account_budgets[]`
 export function seedVs(appState: unknown): SeedRecord[] {
+  const budgets = budgetsOf(appState)
   const records: SeedRecord[] = exportedOf(appState).map((e) => {
     const created = parseTimeNs(String(e.created))
     const id = Number(e.id)
@@ -57,7 +65,7 @@ export function seedVs(appState: unknown): SeedRecord[] {
         corporation_id: Number(e.corporation_id),
         vid: String(e.vid),
         vs_account: typeof e.vs_account === 'string' ? e.vs_account.toLowerCase() : '',
-        ...configFields(configOfExport(e)),
+        ...configFields(configOfExport(e, budgets.get(String(e.id)))),
         created,
       },
     }

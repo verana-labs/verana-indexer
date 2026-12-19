@@ -8,6 +8,7 @@ export const SCHEMA_DIR = path.join(__dirname, '..', 'fixtures', 'v5', 'schemas'
 export const SCHEMA_FILES = [
   'vt/changes.schema.json',
   'vt/list-changes.schema.json',
+  'vt/list-indexed-dids.schema.json',
   'vt/request.schema.json',
   'vt/response.schema.json',
   'vt/subscribe.schema.json',
@@ -25,7 +26,8 @@ export interface SchemaSet {
 const readJson = (rel: string): Record<string, unknown> => JSON.parse(readFileSync(path.join(SCHEMA_DIR, rel), 'utf8'))
 
 export function loadSchemas(): SchemaSet {
-  const ajv = new Ajv2020({ strict: true, allErrors: true })
+  // response.schema.json MatchPairing uses `required` in if/then without type or properties there
+  const ajv = new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, allErrors: true })
   addFormats(ajv)
   const ids = new Map<string, string>()
   for (const file of SCHEMA_FILES) {

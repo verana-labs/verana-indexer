@@ -3,6 +3,7 @@ export { asChainProxy, type ChainProxy } from './chain_proxy'
 export {
   type NodeAnswer,
   type NotFound,
+  PROXY_CONCURRENCY,
   ProxyClient,
   type ProxyClientOptions,
   type ProxySegment,

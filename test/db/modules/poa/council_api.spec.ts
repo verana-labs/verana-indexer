@@ -50,6 +50,7 @@ const tx = (messages: DecodedMsg[], events: ChainEvent[]): DecodedTx => ({
   hash: 'AB'.repeat(32),
   code: 0,
   codespace: '',
+  log: '',
   gasWanted: '1',
   gasUsed: '1',
   fee: [],

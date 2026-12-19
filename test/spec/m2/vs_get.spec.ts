@@ -48,17 +48,19 @@ describe('Q2 L1487 get by id', () => {
     }
   })
 
-  it('E7 E8 ids and heights are decimal strings, period is "<n>s" or null, fee_spend_limit holds Coin objects', async () => {
+  it('E7 E8 ids and heights are decimal strings, period is "<n>s" or null, spend_limit and fee_spend_limit hold Coin objects', async () => {
     const v = expectOk(await byId(7)).verifiable_service
     expect(v.id).toMatch(/^[1-9][0-9]*$/)
     expect(v.corporation_id).toMatch(/^[1-9][0-9]*$/)
     expect(v.period).toBe('3600s')
     expect(v.msg_types).toEqual(['MSG_TYPE_RECORD_CREDENTIAL_ISSUANCE', 'MSG_TYPE_STORE_DIGEST'])
+    expect(Array.isArray(v.spend_limit)).toBe(true)
     expect(v.fee_spend_limit).toEqual([{ denom: 'uvna', amount: '3000000' }])
     expect(v.vs_account).toMatch(/^verana1/)
     const plain = expectOk(await byId(1)).verifiable_service
     expect(plain.period).toBeNull()
     expect(plain.msg_types).toEqual([])
+    expect(plain.spend_limit).toEqual([])
     expect(plain.fee_spend_limit).toEqual([])
     expect(plain.vs_account).toBe('')
   })
