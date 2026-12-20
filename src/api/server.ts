@@ -7,8 +7,10 @@ import { problemOf } from './framework/errors'
 import { createRequestHandler } from './framework/pipeline'
 import { buildRouteTable } from './framework/registry'
 import type { Route } from './framework/route'
-import { readProcessedHeight, StateCache } from './framework/state'
+import { gate, readApiStateGuarded, readProcessedHeight, StateCache } from './framework/state'
 import { attachSubscribe, type SubscribeHub } from './indexer/subscribe'
+import { sqlPorts } from './verifiable-trust/sql_ports'
+import { attachVtSubscribe, type VtSubscribeHub } from './verifiable-trust/subscribe'
 
 export interface ApiServerOptions {
   db: Db
@@ -28,6 +30,8 @@ export interface ApiServer {
   proxy: unknown
   // WS /v5/indexer/subscribe
   subscriptions: SubscribeHub
+  // WS /v5/verifiable-trust/subscribe
+  changes: VtSubscribeHub
   // the indexer state, at most `stateCacheMs` old; W6 reads its ready message from it
   state: StateCache
   listen(port: number, host?: string): Promise<number>
@@ -76,6 +80,22 @@ export function createApiServer(opts: ApiServerOptions): ApiServer {
     log,
   })
 
+  const changes = attachVtSubscribe({
+    server,
+    ports: sqlPorts(db),
+    config,
+    onProcessed: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    admit: async () =>
+      gate(await readApiStateGuarded(db, config.retryAfterSeconds), {
+        whenStopped: false,
+        retryAfterSeconds: config.retryAfterSeconds,
+      }),
+    log,
+  })
+
   const emit = (height: number | null): void => {
     state.invalidate()
     for (const listener of listeners) {
@@ -108,6 +128,7 @@ export function createApiServer(opts: ApiServerOptions): ApiServer {
     server,
     proxy,
     subscriptions,
+    changes,
     state,
     async listen(port, host) {
       await new Promise<void>((resolve, reject) => {
@@ -126,6 +147,7 @@ export function createApiServer(opts: ApiServerOptions): ApiServer {
       timer = null
       ;(proxy as { abort?: () => void } | undefined)?.abort?.()
       await subscriptions.close()
+      await changes.close()
       await new Promise<void>((resolve) => {
         server.close(() => resolve())
         server.closeAllConnections()

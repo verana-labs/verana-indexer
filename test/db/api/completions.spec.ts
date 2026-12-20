@@ -281,10 +281,10 @@ describe('VS list filters (X3, X4)', () => {
     }
   })
 
-  test('the trust parameters stay 400 seams', async () => {
-    for (const q of ['trusted=true', 'q=a', 'trust_data=summary']) {
-      expect([q, (await fx.get(`/v5/verifiable-service/list?${q}`)).status]).toEqual([q, 400])
-    }
+  test('the trust parameters are served', async () => {
+    for (const q of ['trusted=true', 'q=ab', 'trust_data=summary'])
+      expect([q, (await fx.get(`/v5/verifiable-service/list?${q}`)).status]).toEqual([q, 200])
+    expect((await fx.get('/v5/verifiable-service/list?q=a')).status).toBe(400)
   })
 })
 

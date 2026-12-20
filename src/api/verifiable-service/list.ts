@@ -15,6 +15,7 @@ import {
   whereModifiedAfter,
 } from '../framework'
 import { accredited, ecosystemEntry, entriesUnderEcosystem, entriesUnderSchema } from '../participants/live'
+import { enrich, filterParams, trustParams, trustRequestOf, trustRequires, whereTrust } from '../trust'
 import { renderServices, versionOfRow } from './view'
 
 const MSG_TYPES = Object.keys(MsgType).filter((n) => n.startsWith('MSG_TYPE_') && n !== 'MSG_TYPE_UNSPECIFIED')
@@ -26,7 +27,6 @@ export default defineRoute({
   path: '/v5/verifiable-service/list',
   response: 'VerifiableService',
   pagination: 'id',
-  later: ['q', 'trusted', 'trust_data', 'trust_sections', 'trust_service_types'],
   params: [
     param('corporation_id', parseUint64),
     param('vs_account', accountParser()),
@@ -38,11 +38,14 @@ export default defineRoute({
     param('ecosystem_id', parseUint64),
     param('has_accreditations', parseBoolean),
     param('modified_after', parseTimestamp),
+    ...filterParams,
+    ...trustParams,
   ],
-  requires: { include_former: ['vid'] },
+  requires: { include_former: ['vid'], ...trustRequires },
   handler: async (ctx) => {
     if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
     const p = ctx.params
+    const trust = trustRequestOf(p)
     const q = atHeight(ctx.db('verifiable_service_v as v'), ctx.view, { alias: 'v', current: true }).select('v.*')
     if (p.corporation_id !== undefined) q.where('v.corporation_id', p.corporation_id.toString())
     if (p.vs_account !== undefined) q.where('v.vs_account', p.vs_account.text)
@@ -87,7 +90,14 @@ export default defineRoute({
       q.whereRaw(`${p.has_accreditations ? '' : 'NOT '}${held.text}`, held.bindings)
     }
     if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after)
+    await whereTrust(ctx, q, 'v.entry_id', { trusted: p.trusted, q: p.q })
     const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
-    return { verifiable_services: await renderServices(ctx, rows.map(versionOfRow)) }
+    const bodies = await renderServices(ctx, rows.map(versionOfRow))
+    await enrich(
+      ctx,
+      bodies.map((body) => ({ body, vsId: String(body.id) })),
+      { names: true, trust }
+    )
+    return { verifiable_services: bodies }
   },
 })

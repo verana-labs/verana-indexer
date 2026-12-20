@@ -220,7 +220,7 @@ checks(
   'co over the fixtures (blocks 1-340, 919-961)',
   () => [],
   async () => {
-    const files = ['seg1-cut.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f))
+    const files = ['seg1-cut.jsonl.gz', 'seg1-gap.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f))
     return run(files)
   }
 )

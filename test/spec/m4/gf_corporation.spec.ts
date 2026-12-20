@@ -399,7 +399,7 @@ describe.each(DATASETS)('GF-QRY-4 CORPORATION $name', (ds) => {
       expectOk(await getAt(fx, `${L}?kind=CORPORATION&corporation_id=${corps[0] ?? '1'}`))
     })
 
-    it('the trust seams stay 400', async () => {
+    it('the trust parameters are 400 on the acceptance list', async () => {
       for (const p of ['trusted=true', 'q=abc', 'trust_data=summary']) {
         expectProblem(await getAt(fx, `${q(`corporation_id=${corps[0] ?? '1'}&${p}`)}`), 400)
       }

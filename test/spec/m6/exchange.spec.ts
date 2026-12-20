@@ -11,7 +11,6 @@ import {
   getAt,
   type Ids,
   idsOf,
-  notAvailable,
   open,
   pages,
   probeHeights,
@@ -435,15 +434,18 @@ describe.each(DATASETS)('exchange record methods $name', (ds) => {
     it.each([
       'trust_data=summary',
       'trust_data=full',
-      'trust_sections=services',
-      'trust_service_types=DIDComm',
-    ])('resolver hold: %s is 400 "not available in this version" and answers no trust field', async (q) => {
-      const res = await list(q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+      'trust_data=full&trust_sections=services',
+      'trust_data=full&trust_sections=services&trust_service_types=DIDComm',
+    ])('%s is accepted', async (q) => {
+      expectOk(await list(q))
     })
 
-    it('no trust field appears in a record of the list', async () => {
+    it('trust_sections needs trust_data, trust_service_types needs trust_sections', async () => {
+      expectProblem(await list('trust_sections=services'), 400)
+      expectProblem(await list('trust_data=summary&trust_service_types=DIDComm'), 400)
+    })
+
+    it('no trust field appears in a record of the list unless trust_data is given', async () => {
       for (const r of await all(''))
         for (const k of ['issuer', 'verifier', 'vua_issuer']) if (r[k]) expect(r[k]).not.toHaveProperty('trust_data')
     })

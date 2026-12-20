@@ -22,6 +22,7 @@ import {
   responseTimeNs,
   stringParser,
 } from '../framework'
+import { enrich } from '../trust'
 import { depositsAt, renderDeposits } from '../trust-deposit/view'
 import { vidMatches } from '../verifiable-service/get'
 import { renderServices, store } from '../verifiable-service/view'
@@ -137,6 +138,17 @@ export default defineRoute({
       )
       return bodies
     })
+
+    const named = (bodies: Body[], vsOf: (b: Body) => unknown) =>
+      enrich(
+        ctx,
+        bodies.map((body) => ({ body, vsId: String(vsOf(body)) })),
+        { names: true, trust: null }
+      )
+    await named(verifiableServices, (b) => b.id)
+    await named(corporations, (b) => b.vs_id)
+    await named(ecosystems, (b) => b.vs_id)
+    await named(accreditations, (b) => b.vs_id)
 
     const depositQuery = depositsAt(ctx).whereIn('v.vs_id', vsIds)
     if (!includeDeleted) depositQuery.where('v.deleted', false)

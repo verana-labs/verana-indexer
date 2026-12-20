@@ -2,19 +2,21 @@ import { VERIFIABLE_SERVICE } from '../../modules/vs/entities'
 import { seenAt, type VidHistoryRow, vidRowsOfVid, viewOfRow } from '../../modules/vs/vid_history'
 import type { RouteCtx } from '../framework'
 import { type Body, badRequest, defineRoute, notFound, param, responseTimeNs, stringParser } from '../framework'
+import { enrich, trustParams, trustRequestOf, trustRequires } from '../trust'
 import { renderServices, rowFields, store } from './view'
-
-const LATER = ['trust_data', 'trust_sections', 'trust_service_types']
 
 export const getById = defineRoute({
   path: '/v5/verifiable-service/get/{id}',
   response: 'GetVerifiableServiceResponse',
-  later: LATER,
+  params: trustParams,
+  requires: trustRequires,
   handler: async (ctx) => {
+    const trust = trustRequestOf(ctx.params)
     const id = Number(ctx.params.id)
     const version = await store.get(ctx.db, VERIFIABLE_SERVICE, id, ctx.height)
     if (!version) throw notFound(`no verifiable service ${id}`)
     const [service] = await renderServices(ctx, [version])
+    await enrich(ctx, [{ body: service, vsId: String(id) }], { names: true, trust })
     return { verifiable_service: service }
   },
 })
@@ -42,9 +44,10 @@ export async function vidMatches(ctx: RouteCtx, rows: VidHistoryRow[], match: 'C
 export const getByVid = defineRoute({
   path: '/v5/verifiable-service/get',
   response: 'GetVerifiableServiceResponse',
-  params: [param('vid', stringParser(2048), { required: true })],
-  later: LATER,
+  params: [param('vid', stringParser(2048), { required: true }), ...trustParams],
+  requires: trustRequires,
   handler: async (ctx) => {
+    const trust = trustRequestOf(ctx.params)
     const at = await responseTimeNs(ctx)
     const views = (await vidRowsOfVid(ctx.db, ctx.params.vid, ctx.height)).map((r) => viewOfRow(r, ctx.height, at))
     const current = views.filter((v) => v.current).sort((a, b) => a.row.vsId - b.row.vsId)[0]
@@ -58,6 +61,7 @@ export const getByVid = defineRoute({
       const version = await store.get(ctx.db, VERIFIABLE_SERVICE, current.row.vsId, ctx.height)
       if (!version) throw badRequest('unreachable')
       service = (await renderServices(ctx, [version]))[0]
+      await enrich(ctx, [{ body: service, vsId: String(current.row.vsId) }], { names: true, trust })
     }
     return { verifiable_service: service, former_holders: await vidMatches(ctx, formerRows, 'FORMER') }
   },

@@ -10,6 +10,7 @@ import {
   type RouteCtx,
   responseTimeNs,
 } from '../framework'
+import { enrich, trustDataOnly, trustRequestOf } from '../trust'
 import { addActionFields, stateReadsOf } from './actions'
 import { renderAccreditations, store } from './view'
 
@@ -41,12 +42,16 @@ async function renderEntries(ctx: RouteCtx, ids: string[]): Promise<Map<string, 
 export default defineRoute({
   path: '/v5/accreditation/pending/flat',
   response: 'PendingFlatResponse',
-  params: [param('corporation_id', parseUint64, { required: true }), param('for_corporation_id', parseUint64)],
-  later: ['trust_data'],
+  params: [
+    param('corporation_id', parseUint64, { required: true }),
+    param('for_corporation_id', parseUint64),
+    ...trustDataOnly,
+  ],
   pagination: 'id',
   page: { sort: false, order: 'asc' },
   handler: async (ctx) => {
     if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
+    const trust = trustRequestOf(ctx.params)
     const corporation = String(ctx.params.corporation_id)
     const exists = await versions(ctx, 'corporation_v', 'c').where('c.entry_id', corporation).first('c.entry_id')
     if (!exists) throw notFound(`no corporation ${corporation}`)
@@ -78,6 +83,11 @@ export default defineRoute({
     const entries = await renderEntries(
       ctx,
       tasks.map((t) => t.entryId)
+    )
+    await enrich(
+      ctx,
+      [...entries.values()].map((body) => ({ body, vsId: String(body.vs_id) })),
+      { names: true, trust }
     )
 
     const out: Body[] = []

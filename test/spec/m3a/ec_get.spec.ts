@@ -9,7 +9,6 @@ import {
   getAt,
   INCREASED,
   LAST,
-  notAvailable,
   openFull,
   openGenesis,
   SEG1_LAST,
@@ -43,9 +42,15 @@ describe('ES-QRY-1 response shape (L1957-1983, A2)', () => {
     shape('Ecosystem', body.ecosystem)
   })
 
-  it.each(['resolved_names', 'trust_data'])('A2 omits %s (a later milestone), it is not null', async (field) => {
+  it('A2 carries resolved_names, always an object, and trust_data only when it is asked', async () => {
     const body = expectOk(await byId(2))
-    expect(Object.hasOwn(body.ecosystem, field)).toBe(false)
+    expect(Object.keys(body.ecosystem.resolved_names).sort()).toEqual([
+      'controller_kind',
+      'controller_name',
+      'service_name',
+      'trusted',
+    ])
+    expect(Object.hasOwn(body.ecosystem, 'trust_data')).toBe(false)
   })
 
   it('barred_corporations is the number of live bars: none in the recordings', async () => {
@@ -287,12 +292,13 @@ describe('ES-QRY-1 errors and parameters (Q6, Q7, Q38, L813-823)', () => {
 
   it.each([
     'trust_data=summary',
-    'trust_sections=identity',
-    'trust_service_types=x',
-  ])('A11: %s is a parameter of a later milestone, 400 "not available in this version"', async (q) => {
-    const res = await get(fx.api, `/v5/ecosystem/get/1?${q}`)
-    expectProblem(res, 400)
-    expect(res.json.detail).toMatch(notAvailable(q.split('=')[0]))
+    'trust_data=full&trust_sections=services&trust_service_types=x',
+  ])('A11: %s is served', async (q) => {
+    expectOk(await get(fx.api, `/v5/ecosystem/get/1?${q}`))
+  })
+
+  it.each(['trust_sections=identity', 'trust_service_types=x'])('A11: %s is 400 without its parent', async (q) => {
+    expectProblem(await get(fx.api, `/v5/ecosystem/get/1?${q}`), 400)
   })
 
   it('400 for At-Block-Height above the last processed block and for 0', async () => {

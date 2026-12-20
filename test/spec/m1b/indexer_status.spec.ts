@@ -132,11 +132,12 @@ describe('B34 L5063-5096 Get Indexer Status', () => {
     })
   })
 
-  it('B35 material_from_height, vpr_whitelist, ecs_whitelist and ecs_whitelist_from_height are not served before M8a', async () => {
+  it('B35 material_from_height, vpr_whitelist, ecs_whitelist and ecs_whitelist_from_height are served', async () => {
     await withApi(DB2, undefined, async (api) => {
       const st = expectOk(await get(api, '/v5/indexer/status'))
       for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height'])
-        expect(Object.hasOwn(st, k)).toBe(false)
+        expect(Object.hasOwn(st, k)).toBe(true)
+      expect(st.vpr_whitelist).toEqual([`vpr:verana:${st.vpr_id}`])
     })
   })
 

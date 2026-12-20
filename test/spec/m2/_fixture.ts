@@ -87,6 +87,8 @@ export const withoutEcosystems = ({
   controlled_ecosystem_ids: _c,
   roles: _r,
   trust_deposit: _t,
+  resolved_names: _n,
+  trust_data: _d,
   ...rest
 }: any): any => rest
 

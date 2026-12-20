@@ -187,11 +187,7 @@ describe.each(SETS)('Get Indexer Snapshot over the %s recording', (_name, dir, f
             expect(s).toEqual((await ok(`/v5/credential-schema/get/${s.id}`, height)).schema)
           for (const a of body.accreditations)
             expect(a).toEqual((await ok(`/v5/accreditation/get/${a.id}`, height)).accreditation)
-          for (const field of ARRAYS)
-            for (const x of body[field]) {
-              expect(x).not.toHaveProperty('trust_data')
-              expect(x).not.toHaveProperty('resolved_names')
-            }
+          for (const field of ARRAYS) for (const x of body[field]) expect(x).not.toHaveProperty('trust_data')
           for (const p of body.participations) if (!includeDeleted) expect(p.deleted).toBe(false)
           linked = {
             ecosystems: linked.ecosystems + want.ecosystems.length,

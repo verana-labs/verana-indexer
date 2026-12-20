@@ -1,5 +1,15 @@
 import { asChainProxy, type NodeAnswer } from '../../core/proxy'
-import { badRequest, defineRoute, notFound, param, parseBoolean, parseUint64, parseUint64OrZero } from '../framework'
+import {
+  type Body,
+  badRequest,
+  defineRoute,
+  notFound,
+  param,
+  parseBoolean,
+  parseUint64,
+  parseUint64OrZero,
+} from '../framework'
+import { enrich, trustParams, trustRequestOf, trustRequires } from '../trust'
 import { identityOf, normalizeEntry } from './beneficiaries_view'
 
 type NodeEntry = Record<string, unknown>
@@ -36,9 +46,11 @@ export default defineRoute({
     param('issuer_vs_id', parseUint64OrZero),
     param('verifier_accreditation_id', parseUint64OrZero),
     param('verifier_vs_id', parseUint64OrZero),
+    ...trustParams,
   ],
-  later: ['trust_data', 'trust_sections', 'trust_service_types'],
+  requires: trustRequires,
   handler: async (ctx) => {
+    const trust = trustRequestOf(ctx.params)
     checkReferenceForm(ctx.params)
     const query = FORWARDED.filter((name) => ctx.params[name] !== undefined)
       .map((name) => `${name}=${ctx.params[name]}`)
@@ -53,6 +65,12 @@ export default defineRoute({
     const nodeEntries = Array.isArray(answer.body.accreditations) ? answer.body.accreditations : []
     const entries = nodeEntries.map(normalizeEntry)
     const identities = await identityOf(ctx, entries)
-    return { accreditations: entries.map((e) => ({ ...e, ...identities.get(String(e.id)) })) }
+    const bodies: Body[] = entries.map((e) => ({ ...e, ...identities.get(String(e.id)) }))
+    await enrich(
+      ctx,
+      bodies.map((body) => ({ body, vsId: String(body.vs_id) })),
+      { names: true, trust }
+    )
+    return { accreditations: bodies }
   },
 })

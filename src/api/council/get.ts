@@ -3,6 +3,7 @@ import { asChainProxy } from '../../core/proxy'
 import type { Db } from '../../core/types'
 import { SEATED } from '../../modules/poa/seats'
 import { atHeight, defineRoute, notFound, type View } from '../framework'
+import { enrich, trustParams, trustRequestOf, trustRequires, vsIdsOfCorporations } from '../trust'
 import { corporationsOf, councilAt } from './lookup'
 import { type ValidatorRef, validatorRef } from './refs'
 
@@ -30,9 +31,11 @@ async function seatedAt(db: Db, accounts: string[], view: View): Promise<Map<str
 
 export const getCouncil = defineRoute({
   path: '/v5/council/get',
-  later: ['trust_data', 'trust_sections', 'trust_service_types'],
+  params: trustParams,
+  requires: trustRequires,
   response: 'Council',
   handler: async (ctx) => {
+    const trust = trustRequestOf(ctx.params)
     const council = await councilAt(ctx.db, ctx.height)
     if (council === null) throw notFound('the council is not indexed at this block')
     const addrs = council.members.map((m) => m.address)
@@ -49,19 +52,32 @@ export const getCouncil = defineRoute({
       ? await proxy.client.get<NodeCouncil>('/poa/v1/council', ctx.height, { deadline: ctx.deadline })
       : null
     const { group } = council
+    const memberCorporations = council.members.map((m) => ({
+      corporation_id: corporations.get(m.address) ?? null,
+      policy_address: m.address,
+      weight: m.weight,
+      metadata: m.metadata,
+      added_at: encodeTimeNs(m.addedAt, 'sub'),
+      validator: refOf(m.address),
+    }))
+    const entries = await vsIdsOfCorporations(
+      ctx,
+      memberCorporations.map((m) => m.corporation_id)
+    )
+    await enrich(
+      ctx,
+      memberCorporations.map((body) => ({
+        body,
+        vsId: body.corporation_id === null ? null : (entries.get(body.corporation_id) ?? null),
+      })),
+      { names: false, trust }
+    )
     return {
       council: {
         authority: council.policyAddress,
         group_id: encodeInt64(council.groupId),
         members: addrs,
-        member_corporations: council.members.map((m) => ({
-          corporation_id: corporations.get(m.address) ?? null,
-          policy_address: m.address,
-          weight: m.weight,
-          metadata: m.metadata,
-          added_at: encodeTimeNs(m.addedAt, 'sub'),
-          validator: refOf(m.address),
-        })),
+        member_corporations: memberCorporations,
         members_without_validator: node ? addresses(node.members_without_validator) : null,
         validators_without_seat: node ? addresses(node.validators_without_seat) : null,
         version: encodeInt64(group.version as bigint),

@@ -12,7 +12,6 @@ import {
   freshApi,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   shape,
@@ -48,7 +47,7 @@ const STORED = [
   'vua_reward_rate',
 ]
 const IDENTITY = ['vid', 'corporation_id', 'ecosystem_id', 'validator_vs_id', 'validator_corporation_id']
-const ENTRY_KEYS = [...STORED, ...IDENTITY].sort()
+const ENTRY_KEYS = [...STORED, ...IDENTITY, 'resolved_names'].sort()
 
 // An entry of Get Accreditation in the node's JSON: "0" for no validator, a null Timestamp left out
 const toNode = (a: any, nulls: 'omit' | 'null' = 'omit'): Record<string, any> => {
@@ -244,22 +243,21 @@ describe.each(WITH_AC())('AC-QRY-4 $name', (ds) => {
     expect(expectOk(await ben(form())).accreditations).toEqual([])
   })
 
-  it('L2820 resolved_names and trust_data are held: no entry carries them', async () => {
+  it('L2820 every entry carries resolved_names and none carries trust_data unless it is asked', async () => {
     const entries = await entriesAt(w.lastHeight, 6)
     fx.node.rule = ok(entries.map((e) => toNode(e)))
     const body = expectOk(await ben(form()))
     expect(Object.hasOwn(body, 'trust_data')).toBe(false)
     for (const e of body.accreditations)
-      for (const k of [
-        'resolved_names',
-        'trust_data',
-        'accreditation_state',
-        'active',
-        'barred',
-        'creation_path',
-        'tu',
-      ])
+      for (const k of ['trust_data', 'accreditation_state', 'active', 'barred', 'creation_path', 'tu'])
         expect({ id: e.id, k, has: Object.hasOwn(e, k) }).toEqual({ id: e.id, k, has: false })
+    for (const e of body.accreditations)
+      expect(Object.keys(e.resolved_names).sort()).toEqual([
+        'controller_kind',
+        'controller_name',
+        'service_name',
+        'trusted',
+      ])
   })
 
   describe('errors', () => {
@@ -318,20 +316,22 @@ describe.each(WITH_AC())('AC-QRY-4 $name', (ds) => {
       expectProblem(await ben(qs), 400)
     })
 
-    it('A11 the trust parameters answer 400 naming the parameter, and the node is not asked', async () => {
+    it('A11 the trust parameters are served, the sections need trust_data, and a refusal does not ask the node', async () => {
       await alive(fx, `${P}?${form()}`)
       const n = fx.node.requests.length
       for (const q of [
-        'trust_data=summary',
-        'trust_data=full',
         'trust_sections=services',
-        'trust_service_types=LinkedDomains',
+        'trust_data=summary&trust_service_types=LinkedDomains',
+        'trust_data=x',
       ]) {
-        const res = await ben(`${form()}&${q}`)
-        expectProblem(res, 400)
-        expect({ q, detail: res.json.detail }).toEqual({ q, detail: notAvailable(q.split('=')[0]) })
+        expectProblem(await ben(`${form()}&${q}`), 400)
       }
       expect(fx.node.requests.length).toBe(n)
+      for (const q of [
+        'trust_data=summary',
+        'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+      ])
+        expectOk(await ben(`${form()}&${q}`))
     })
 
     it('400 for an At-Block-Height above the last processed block, and the node is not asked', async () => {

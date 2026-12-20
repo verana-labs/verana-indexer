@@ -157,11 +157,12 @@ describe('C20 ES-QRY-2 bounds', () => {
     for (const bad of ['abc', '-1', '']) expect((await fx.get(`${ES}/list?max_tu=${bad}`)).status).toBe(400)
   })
 
-  test('the bounds of exchanged credentials are served and the trust parameters stay held', async () => {
+  test('the bounds of exchanged credentials and the trust parameters are served', async () => {
     for (const n of ['min_issued', 'max_issued', 'min_verified', 'max_verified'])
       expect((await fx.get(`${ES}/list?${n}=0&limit=1`)).status).toBe(200)
-    for (const n of ['q=a', 'trusted=true', 'trust_data=true'])
-      expect((await fx.get(`${ES}/list?${n}`)).text).toContain('is not available in this version')
+    for (const n of ['q=ab', 'trusted=true', 'trust_data=summary'])
+      expect((await fx.get(`${ES}/list?${n}`)).status).toBe(200)
+    for (const n of ['q=a', 'trust_data=true', 'trusted=1']) expect((await fx.get(`${ES}/list?${n}`)).status).toBe(400)
   })
 
   test('there is no per-role participations pair', async () => {
@@ -200,7 +201,7 @@ describe('C1 counters on the objects', () => {
     expect(bound.json.schemas.every((x: { accreditations: number }) => x.accreditations >= 1)).toBe(true)
     const none = await fx.get(`${CS}/list?min_accreditations=100000&limit=1024`)
     expect(none.json.schemas).toEqual([])
-    expect((await fx.get(`${CS}/list?q=a`)).text).toContain('is not available in this version')
+    expect((await fx.get(`${CS}/list?q=ab`)).json.detail).toBe('unknown parameter "q"')
   })
 })
 

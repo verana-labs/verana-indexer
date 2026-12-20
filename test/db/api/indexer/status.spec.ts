@@ -11,9 +11,6 @@ const BASE = 'http://node'
 const PRUNED =
   'codespace sdk code 38: not found: failed to load state at height 7; version mismatch on immutable IAVL tree; version does not exist. Version has either been pruned, or is for a future block height (latest height: 1200)'
 
-// registry fields owned by M8a stay out of the answer
-const M8A = ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height']
-
 interface Node {
   // first height whose state the node keeps
   from: number
@@ -90,7 +87,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
   test('B34 every field owned by M1b, with the values of the replayed state', async () => {
     const r = await f.get(URL)
     expect(r.status).toBe(200)
-    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M1b', closed: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
     expect(r.json).toMatchObject({
       is_running: true,
       is_crawling: true,
@@ -110,9 +107,14 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
     expect(r.json.last_processed_time).toMatch(DATETIME)
   })
 
-  test('B35 the fields of M8a are omitted', async () => {
+  test('B35 the resolver fields: no material fetched before the tip, the whitelists of the state', async () => {
     const body = (await f.get(URL)).json
-    for (const name of M8A) expect(body).not.toHaveProperty(name)
+    expect(body).toMatchObject({
+      material_from_height: null,
+      vpr_whitelist: ['vpr:verana:vna-idx5-1'],
+      ecs_whitelist: [],
+      ecs_whitelist_from_height: String(body.segments[0].initial_height),
+    })
   })
 
   test('B34 the body has no block_height field', async () => {
@@ -127,7 +129,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
         genesis: 'FIRST',
         initial_height: '1',
         genesis_time: '2026-12-15T19:30:23.798889044Z',
-        last_height: '340',
+        last_height: '918',
       },
       {
         chain_id: 'vna-idx5-2',
@@ -171,7 +173,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
     })
     const r = await f.get(URL)
     expect(r.status).toBe(200)
-    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M1b', closed: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
     expect(r.json).toMatchObject({
       is_running: false,
       is_crawling: false,
@@ -222,7 +224,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
     const beat = Date.now() - 60_000
     await f.setState({ heartbeat_at_ns: ns(beat) })
     r = await f.get(URL)
-    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M1b', closed: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
     expect(r.json).toMatchObject({
       is_running: true,
       is_crawling: false,
@@ -257,7 +259,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
     await open(n.proxy)
     const r = await f.get(URL)
     expect(r.json).toMatchObject({ node_latest_height: String(LAST + 40), catching_up: true })
-    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M1b', closed: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
   })
 
   test('B34 node_latest_height never lags the last processed height while the applier moves', async () => {
@@ -327,7 +329,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
     const r = await f.get(URL)
     expect(r.status).toBe(200)
     expect(r.json).toMatchObject({ node_latest_height: null, catching_up: false, earliest_proxy_height: null })
-    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M1b', closed: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
   })
 
   test('A8b a pruned node whose latest height is unknown gives null for earliest_proxy_height', async () => {

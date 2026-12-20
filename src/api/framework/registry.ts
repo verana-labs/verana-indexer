@@ -14,14 +14,15 @@ export function defaultRouteLayout(env: NodeJS.ProcessEnv = process.env, cwd: st
   return { root: path.join(cwd, 'src'), ext: '.ts' }
 }
 
-// src/api/indexer/*.route and src/modules/*/routes, sorted; `_` and `.` prefixes are ignored
+// src/api/{indexer,verifiable-trust,trqp}/*.route and src/modules/*/routes, sorted; `_` and `.` prefixes are ignored
 export function discoverRouteFiles(layout: RouteLayout): string[] {
   const files: string[] = []
-  const indexerDir = path.join(layout.root, 'api', 'indexer')
-  if (existsSync(indexerDir)) {
-    for (const name of readdirSync(indexerDir).sort()) {
+  for (const dir of ['indexer', 'verifiable-trust', 'trqp']) {
+    const routeDir = path.join(layout.root, 'api', dir)
+    if (!existsSync(routeDir)) continue
+    for (const name of readdirSync(routeDir).sort()) {
       if (name.startsWith('_') || name.startsWith('.')) continue
-      if (name.endsWith(`.route${layout.ext}`)) files.push(path.join(indexerDir, name))
+      if (name.endsWith(`.route${layout.ext}`)) files.push(path.join(routeDir, name))
     }
   }
   const modulesDir = path.join(layout.root, 'modules')

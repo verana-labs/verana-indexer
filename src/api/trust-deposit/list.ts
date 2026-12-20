@@ -1,5 +1,6 @@
 import { barredSql } from '../../modules/td/barred'
 import { applyIdPage, atHeight, type Body, type RouteCtx } from '../framework'
+import { enrich, trustRequestOf } from '../trust'
 import { addParticipationActions } from './actions'
 import { pegOf } from './ledger'
 import { depositsAt, renderDeposits } from './view'
@@ -8,6 +9,7 @@ import { depositsAt, renderDeposits } from './view'
 export async function listParticipationDeposits(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
   const p = ctx.params
+  const trust = trustRequestOf(p)
   const q = depositsAt(ctx).select('v.*')
   if (p.include_deleted !== true) q.where('v.deleted', false)
   if (p.vs_id !== undefined) q.where('v.vs_id', p.vs_id.toString())
@@ -39,5 +41,10 @@ export async function listParticipationDeposits(ctx: RouteCtx): Promise<Body> {
   const rows = (await applyIdPage(q, ctx.page, 'v.entry_id')) as Record<string, unknown>[]
   const deposits = await renderDeposits(ctx, rows)
   await addParticipationActions(ctx, deposits, p.for_corporation_id)
+  await enrich(
+    ctx,
+    deposits.map((body) => ({ body, vsId: String(body.vs_id) })),
+    { names: false, trust }
+  )
   return { participation_trust_deposits: deposits, tu_peg_value: await pegOf(ctx) }
 }

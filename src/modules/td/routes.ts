@@ -11,6 +11,7 @@ import {
   parseUint64,
   stringParser,
 } from '../../api/framework'
+import { trustParams, trustRequires } from '../../api/trust'
 import { EXPAND, getBar, listBars } from '../../api/trust-deposit/bars'
 import { getGasPrice, getTuPegValue, listEpochs } from '../../api/trust-deposit/epochs'
 import { getParticipationDeposit } from '../../api/trust-deposit/get'
@@ -25,10 +26,6 @@ import { ACCREDITATION_ROLES } from '../ac/roles'
 import { PAYOUT_STATUSES } from '../ds/epoch_payout'
 import { TD_PARAMS, TD_PARAMS_ENTITY } from './params'
 import { SANCTION_KINDS } from './sanction_rows'
-
-// Trust parameters belong to later versions; TD-QRY-4 lists only `for_corporation_id`, which is served, and TD-QRY-6 none,
-// so the framework answers the others as unknown
-const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
 const time = (name: string) => param(name, parseTimestamp)
 
@@ -75,8 +72,9 @@ export default [
       param('min_tu', parseDecimal),
       param('max_tu', parseDecimal),
       FOR_CORPORATION,
+      ...trustParams,
     ],
-    later: TRUST,
+    requires: trustRequires,
     handler: listParticipationDeposits,
   }),
   defineRoute({

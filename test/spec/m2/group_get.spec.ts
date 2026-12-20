@@ -218,11 +218,13 @@ describe('GR-QRY-2 L4306-4323 corporations by member', () => {
     const good = makeAccount(3)
     expectOk(await byMember(`account=${good}`))
     expectProblem(await byMember(`account=${good}&foo=1`), 400)
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const res = await byMember(`account=${good}&${q}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ]) {
+      expectOk(await byMember(`account=${good}&${q}`))
     }
+    expectProblem(await byMember(`account=${good}&trust_sections=services`), 400)
     expectProblem(await byMember(`account=${good}`, 962), 400)
   })
 })

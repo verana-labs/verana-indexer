@@ -10,7 +10,7 @@ import { openVsFixture } from './fixture'
 const SHAPE: ShapeOptions = { milestone: 'M5a1', optional: ['fee_allowance'] }
 
 const fixtures = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5')
-const files = ['seg1-cut.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f))
+const files = ['seg1-cut.jsonl.gz', 'seg1-gap.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f))
 
 jest.setTimeout(120000)
 
@@ -286,12 +286,10 @@ describe('VS-QRY-2 list', () => {
     })
   })
 
-  test('parameters of later milestones are refused', async () => {
-    for (const q of ['q=a', 'trusted=true', 'trust_data=true']) {
-      const reply = await fx.get(`${SVC}/list?${q}`)
-      expect(reply.status).toBe(400)
-      expect(reply.json.detail ?? reply.text).toMatch(/not available in this version/)
-    }
+  test('the trust parameters are served and their bad values refused', async () => {
+    expect((await fx.get(`${SVC}/list?trusted=true`)).status).toBe(200)
+    expect((await fx.get(`${SVC}/list?trust_data=summary`)).status).toBe(200)
+    for (const q of ['q=a', 'trust_data=true', 'trusted=1']) expect((await fx.get(`${SVC}/list?${q}`)).status).toBe(400)
   })
 
   test('objects at a past block are the ones of that block', async () => {

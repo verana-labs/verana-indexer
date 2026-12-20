@@ -114,6 +114,8 @@ export function expectLike(actual: any, want: Ex, where = '', skip: string[] = [
     'corporation_available_actions',
     'validator_available_actions',
     'controller_available_actions',
+    'resolved_names',
+    'trust_data',
     ...(M5B_SERVED.Accreditation ?? []),
   ]
   expect(

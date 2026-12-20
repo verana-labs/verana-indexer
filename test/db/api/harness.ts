@@ -12,8 +12,8 @@ import { openTestDb, type TestDb } from '../core/harness'
 
 const fixtures = path.join(__dirname, '..', '..', 'fixtures', 'v5')
 
-// Segment 1 is blocks 1..340, segment 2 is 919..961; heights 341..918 are in no segment
-export const FIRST_END = 340
+// Segment 1 is blocks 1..918 (a cut of the recording to 340, then 341..918 as empty blocks), segment 2 is 919..961
+export const FIRST_END = 918
 export const SECOND_START = 919
 export const LAST = 961
 
@@ -56,7 +56,8 @@ export async function openApiFixture(
     const results = await replayRecordings({
       db: t.db,
       registry,
-      files: options.files ?? ['seg1-cut.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f)),
+      files:
+        options.files ?? ['seg1-cut.jsonl.gz', 'seg1-gap.jsonl.gz', 'seg2.jsonl.gz'].map((f) => path.join(fixtures, f)),
     })
     if (results.some((r) => r.status !== 'done')) throw new Error('the replay did not finish')
   }

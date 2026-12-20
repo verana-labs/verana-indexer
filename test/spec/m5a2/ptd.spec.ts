@@ -11,7 +11,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   ptdKey,
@@ -381,14 +380,15 @@ describe.each(WITH_PTD())('TD-QRY-5 with the ledger $name', (ds) => {
       expectProblem(await getAt(fx, `${L}?${p}`), 400)
     })
 
+    it('trust_data is served', async () => {
+      expectOk(await getAt(fx, `${L}?trust_data=summary`))
+    })
+
     it.each([
-      'trust_data=summary',
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-    ])('400 naming the parameter for %s', async (p) => {
-      const res = await getAt(fx, `${L}?${p}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(p.split('=')[0]))
+    ])('400 for %s without its parent', async (p) => {
+      expectProblem(await getAt(fx, `${L}?${p}`), 400)
     })
   })
 

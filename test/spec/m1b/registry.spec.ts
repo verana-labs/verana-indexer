@@ -30,7 +30,13 @@ const rows: Row[] = readFileSync(FIELDS_TSV, 'utf8')
   })
 
 // ruling A12: tu_decay_rate is served by M1b (the registry still lists M5a2)
-const OWNER_OVERRIDE: Record<string, string> = { 'TdParams.tu_decay_rate': 'M1a' }
+const OWNER_OVERRIDE: Record<string, string> = {
+  'TdParams.tu_decay_rate': 'M1a',
+  'IndexerStatus.material_from_height': 'M1b',
+  'IndexerStatus.vpr_whitelist': 'M1b',
+  'IndexerStatus.ecs_whitelist': 'M1b',
+  'IndexerStatus.ecs_whitelist_from_height': 'M1b',
+}
 const SERVED = new Set(['M0', 'M1a', 'M1b'])
 const ownerOf = (r: Row) => OWNER_OVERRIDE[`${r.object}.${r.field}`] ?? r.owner
 
@@ -99,11 +105,11 @@ describe('registry: indexer objects', () => {
     check('BlockHeight', expectOk(await get(api, '/v5/indexer/block-height')))
   })
 
-  it('IndexerStatus: material_from_height, vpr_whitelist, ecs_whitelist and ecs_whitelist_from_height (M8a) are not served', async () => {
+  it('IndexerStatus: the resolver fields are served', async () => {
     const st = expectOk(await get(api, '/v5/indexer/status'))
     check('IndexerStatus', st)
     for (const k of ['material_from_height', 'vpr_whitelist', 'ecs_whitelist', 'ecs_whitelist_from_height'])
-      expect(Object.hasOwn(st, k)).toBe(false)
+      expect(Object.hasOwn(st, k)).toBe(true)
   })
 
   it('IndexerVersion (dotted names are the nested environment.network object)', async () => {

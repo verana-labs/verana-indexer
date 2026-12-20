@@ -169,7 +169,7 @@ async function execute(
   try {
     const queryCap = Math.min(route.maxQueryBytes ?? deps.config.maxQueryBytes, deps.config.maxQueryBytes)
     if (Buffer.byteLength(queryText) > queryCap) throw badRequest('the query string is too long')
-    const body = bodyText === null ? null : parseBodyObject(bodyText)
+    const body = bodyText === null || route.rawBody ? null : parseBodyObject(bodyText)
     parsed = parseRequest(
       route,
       parseQuery(queryText),
@@ -215,6 +215,7 @@ async function execute(
       deadlineAt,
       log: deps.log,
       headers: req.headers,
+      bodyText: route.rawBody ? bodyText : null,
       release,
     }
     const body = await route.handler(ctx)

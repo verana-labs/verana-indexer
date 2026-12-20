@@ -59,6 +59,8 @@ export async function readVsOracle(files: string[]): Promise<VsOracle> {
     for await (const line of lines) {
       const row = JSON.parse(line)
       if (row.kind === 'header') {
+        // a continuation of the earlier chain has no genesis
+        if (row.genesis === undefined) continue
         const genesisTime = nsOf(row.genesis.genesis_time)
         const initial = Number(row.initial_height)
         for (const e of row.genesis.app_state.vs.verifiable_services ?? []) {

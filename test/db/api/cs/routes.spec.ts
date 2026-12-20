@@ -157,11 +157,11 @@ describe('CS-QRY-2 list', () => {
     expect((await list('modified_after=2000-01-01T00:00:00Z&limit=1')).json.schemas).toHaveLength(1)
   })
 
-  test('parameters of the resolver part are 400 "not available in this version"', async () => {
-    for (const q of ['q=a', 'trusted=true', 'trust_data=summary']) {
+  test('the trust parameters are unknown parameters of the list', async () => {
+    for (const q of ['q=ab', 'trusted=true', 'trust_data=summary']) {
       const r = await list(q)
       expect(r.status).toBe(400)
-      expect(r.json.detail).toMatch(/not available in this version/)
+      expect(r.json.detail).toBe(`unknown parameter "${q.split('=')[0]}"`)
     }
   })
 

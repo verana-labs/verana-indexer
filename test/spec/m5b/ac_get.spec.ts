@@ -17,7 +17,6 @@ import {
   type Fx,
   flipOf,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   sampleViews,
@@ -51,8 +50,8 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
     expect(Object.keys(body).sort()).toEqual(['accreditation', 'block_height'])
     expect(body.block_height).toBe(String(w.lastHeight))
     shape('Accreditation', body.accreditation, OPTIONAL)
-    for (const k of [...OPTIONAL, 'resolved_names', 'trust_data'])
-      expect(Object.hasOwn(body.accreditation, k)).toBe(false)
+    for (const k of [...OPTIONAL, 'trust_data']) expect(Object.hasOwn(body.accreditation, k)).toBe(false)
+    expect(Object.hasOwn(body.accreditation, 'resolved_names')).toBe(true)
     for (const k of ['issued', 'verified']) expect(Object.hasOwn(body.accreditation, k)).toBe(true)
   })
 
@@ -179,13 +178,15 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
     it.each([
       'trust_data=summary',
       'trust_data=full',
-      'trust_sections=identity',
-      'trust_service_types=x',
-    ])('the held parameter %s answers 400 "not available"', async (q) => {
+      'trust_data=full&trust_sections=identity',
+    ])('the parameter %s is served', async (q) => {
       const id = [...w.ac.keys()][0]
-      const res = await get1(id, undefined, `?${q}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+      expectOk(await get1(id, undefined, `?${q}`))
+    })
+
+    it.each(['trust_sections=identity', 'trust_service_types=x'])('%s is 400 without its parent', async (q) => {
+      const id = [...w.ac.keys()][0]
+      expectProblem(await get1(id, undefined, `?${q}`), 400)
     })
 
     it('an unknown parameter is 400', async () => {

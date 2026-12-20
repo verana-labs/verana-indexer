@@ -9,7 +9,7 @@ import { openSlot } from '../../../../src/modules/de/slots'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { type ApiFixture, openApiFixture, testConfig } from '../harness'
 
-const files = ['seg1-cut.jsonl.gz', 'seg2.jsonl.gz'].map((f) =>
+const files = ['seg1-cut.jsonl.gz', 'seg1-gap.jsonl.gz', 'seg2.jsonl.gz'].map((f) =>
   path.join(__dirname, '..', '..', '..', 'fixtures', 'v5', f)
 )
 

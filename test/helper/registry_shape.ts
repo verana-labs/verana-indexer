@@ -21,6 +21,9 @@ export const MILESTONES = [
   'M8c',
 ] as const
 
+// the fields of the trust parameters: an older milestone's shape neither requires nor refuses them
+const TRUST_FIELDS = new Set(['resolved_names', 'trust_data'])
+
 export type Milestone = (typeof MILESTONES)[number]
 
 export interface FieldRow {
@@ -60,10 +63,11 @@ export function loadFieldRegistry(file: string = FIELDS_TSV): FieldRegistry {
 interface Node {
   required: Set<string>
   forbidden: Set<string>
+  loose: Set<string>
   children: Map<string, Node>
 }
 
-const node = (): Node => ({ required: new Set(), forbidden: new Set(), children: new Map() })
+const node = (): Node => ({ required: new Set(), forbidden: new Set(), loose: new Set(), children: new Map() })
 
 type Schema = Record<string, unknown>
 
@@ -77,6 +81,7 @@ function toSchema(
   const properties: Record<string, Schema | boolean> = {}
   for (const name of n.required) properties[name] = types[prefix + name] ?? {}
   for (const name of n.forbidden) properties[name] = false
+  for (const name of n.loose) properties[name] = {}
   for (const [name, child] of n.children) {
     const nested = toSchema(child, types, `${prefix}${name}.`, closed, optional)
     // a field listed on its own and with dotted members is an object, or null when its own row is all there is
@@ -125,6 +130,7 @@ export function shapeSchema(objectName: string, options: ShapeOptions): Schema {
     }
     const leaf = parts[parts.length - 1]
     if (owner <= limit) at.required.add(leaf)
+    else if (TRUST_FIELDS.has(leaf)) at.loose.add(leaf)
     else at.forbidden.add(leaf)
   }
   // a parent that only holds later fields is not required

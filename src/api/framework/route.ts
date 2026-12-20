@@ -42,6 +42,8 @@ export interface RouteCtx<P = Params> {
   deadlineAt: number
   log: Logger
   headers: IncomingHttpHeaders
+  // the text of a POST body of a `rawBody` route, else null
+  bodyText: string | null
   // ends the snapshot early so the connection is free while a node answers; `db` is unusable after
   release: () => Promise<void>
 }
@@ -51,6 +53,8 @@ export type HttpMethod = 'GET' | 'POST'
 export interface RouteDef<P = Params> {
   // GET by default; a POST route takes the same parameters as a JSON body
   methods?: HttpMethod[]
+  // the handler reads the POST body itself (`ctx.bodyText`); the route has no body parameters
+  rawBody?: boolean
   // /v5/<kebab-case>; a segment `{name}` takes one path segment, parsed as uint64 unless `pathParams` names a parser
   path: string
   pathParams?: Record<string, Parser<unknown>>
@@ -69,8 +73,8 @@ export interface RouteDef<P = Params> {
   echoBlockHeight?: boolean
   pagination?: PaginationKind
   page?: PageOptions
-  // registry name of the response object
-  response: string
+  // registry name of the response object; none for a document that is not one
+  response?: string
   // answers while the indexer is not running
   whenStopped?: boolean
   handler: (ctx: RouteCtx<P>) => Body | RawBody | Promise<Body | RawBody>
@@ -87,6 +91,7 @@ export interface PathParam {
 export interface Route {
   path: string
   methods: HttpMethod[]
+  rawBody: boolean
   // the path split on `/`; a template segment is `{name}`
   segments: string[]
   pathParams: PathParam[]
@@ -96,7 +101,7 @@ export interface Route {
   echoBlockHeight: boolean
   pagination: PaginationKind
   page: PageOptions
-  response: string
+  response: string | null
   whenStopped: boolean
   // biome-ignore lint/suspicious/noExplicitAny: the route's own parameter type is erased once defined
   handler: (ctx: RouteCtx<any>) => Body | RawBody | Promise<Body | RawBody>
@@ -160,6 +165,7 @@ export function defineRoute<P = Params>(def: RouteDef<P>): Route {
   return {
     path: def.path,
     methods,
+    rawBody: def.rawBody ?? false,
     segments,
     pathParams,
     later,
@@ -168,7 +174,7 @@ export function defineRoute<P = Params>(def: RouteDef<P>): Route {
     echoBlockHeight: def.echoBlockHeight ?? true,
     pagination,
     page,
-    response: def.response,
+    response: def.response ?? null,
     whenStopped: def.whenStopped ?? false,
     handler: def.handler as Route['handler'],
     params,

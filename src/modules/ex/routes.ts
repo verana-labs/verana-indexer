@@ -9,6 +9,7 @@ import {
   parseUint64,
   stringParser,
 } from '../../api/framework'
+import { trustParams, trustRequires } from '../../api/trust'
 import { EXCHANGE_KINDS } from './entities'
 
 const DISTINCT = ['issuer_vs_id', 'verifier_vs_id']
@@ -48,9 +49,9 @@ export default [
       param('max_time', parseTimestamp),
       param('distinct', enumParser(DISTINCT)),
       param('settlement', parseBoolean),
+      ...trustParams,
     ],
-    requires: { distinct: ['schema_id'] },
-    later: ['trust_data', 'trust_sections', 'trust_service_types'],
+    requires: { distinct: ['schema_id'], ...trustRequires },
     handler: listRecords,
   }),
   defineRoute({

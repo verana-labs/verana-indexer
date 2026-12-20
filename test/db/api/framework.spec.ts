@@ -50,7 +50,7 @@ function expectProblem(
 }
 
 describe('replay seeded database', () => {
-  test('the two segments and the gap are what the tests below assume', async () => {
+  test('the two contiguous segments are what the tests below assume', async () => {
     const segments = await fx.t.db('segments').orderBy('seq')
     expect(
       segments.map((s: { initial_height: string; last_height: string | null }) => [s.initial_height, s.last_height])
@@ -137,8 +137,10 @@ describe('At-Block-Height', () => {
     })
   })
 
-  test('B3 A11 heights between the segments are 400', async () => {
-    for (const h of [FIRST_END + 1, 500, SECOND_START - 1]) expectProblem(await at(h), 400)
+  test('B3 the segments are contiguous: the block before the second one is the last of the first', async () => {
+    expect((await at(500)).json.params).toMatchObject({ chain_id: 'vna-idx5-1' })
+    expect((await at(SECOND_START - 1)).json.params).toMatchObject({ chain_id: 'vna-idx5-1' })
+    expect((await at(SECOND_START)).json.params).toMatchObject({ chain_id: 'vna-idx5-2' })
   })
 
   test('B3 above the last processed block is 400, also when the chain applied block is ahead', async () => {
@@ -267,7 +269,7 @@ describe('status headers', () => {
       await fx.get('/v5/test/versions?module=nope'),
       await fx.get('/v5/test/missing'),
       await fx.get('/v5/nothing-here'),
-      await fx.get('/v5/test/versions?module=vs', { 'At-Block-Height': '500' }),
+      await fx.get('/v5/test/versions?module=vs', { 'At-Block-Height': String(LAST + 1) }),
     ]
     expect(replies.map((r) => r.status)).toEqual([200, 400, 404, 404, 400])
     for (const r of replies) {

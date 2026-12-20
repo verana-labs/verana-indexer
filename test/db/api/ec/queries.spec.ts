@@ -105,10 +105,9 @@ describe('ES-QRY-1 get', () => {
     expect((await fx.get('/v5/ecosystem/get/abc')).status).toBe(400)
   })
 
-  test('A11 a parameter of a later module answers 400', async () => {
-    const reply = await fx.get('/v5/ecosystem/get/2?trust_data=true')
-    expect(reply.status).toBe(400)
-    expect(reply.text).toContain('is not available in this version')
+  test('A11 a bad trust_data answers 400 and a good one 200', async () => {
+    expect((await fx.get('/v5/ecosystem/get/2?trust_data=true')).status).toBe(400)
+    expect((await fx.get('/v5/ecosystem/get/2?trust_data=summary')).status).toBe(200)
     expect((await fx.get('/v5/ecosystem/get/2?gf_data=true')).status).toBe(400)
   })
 
@@ -238,12 +237,10 @@ describe('ES-QRY-2 list', () => {
     expect((await fx.get(`${LIST}?sort=id`)).status).toBe(200)
   })
 
-  test('A11 a parameter of the resolver part answers 400', async () => {
-    for (const q of ['q=a', 'trusted=true', 'trust_data=summary']) {
-      const reply = await fx.get(`${LIST}?${q}`)
-      expect(reply.status).toBe(400)
-      expect(reply.text).toContain('is not available in this version')
-    }
+  test('A11 the trust parameters are served', async () => {
+    for (const q of ['q=ab', 'trusted=true', 'trust_data=summary'])
+      expect([q, (await fx.get(`${LIST}?${q}`)).status]).toEqual([q, 200])
+    expect((await fx.get(`${LIST}?q=a`)).status).toBe(400)
   })
 })
 

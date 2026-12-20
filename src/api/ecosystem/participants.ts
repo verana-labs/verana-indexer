@@ -4,6 +4,7 @@ import { fiatValue } from '../../modules/td/rounding'
 import { applyIdPage, atHeight, type Body, notFound, type RouteCtx } from '../framework'
 import { acceptancesOf } from '../governance-framework/acceptance'
 import { inForce, schemaIn } from '../participants/live'
+import { enrich, trustRequestOf } from '../trust'
 import { liveBarsAt } from '../trust-deposit/bar_rows'
 import { renderBars } from '../trust-deposit/bars'
 import { pegOf, type Row } from '../trust-deposit/ledger'
@@ -152,6 +153,7 @@ async function render(ctx: RouteCtx, ecosystem: string, corporations: string[]):
 // ES-QRY-4: the parties of an ecosystem, the controller left out
 export async function listParticipants(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
+  const trust = trustRequestOf(ctx.params)
   const ecosystem = String(ctx.params.ecosystem_id)
   const owner = await atHeight(ctx.db('ecosystem_v as e'), ctx.view, { alias: 'e', current: true })
     .join('verifiable_service_v as k', 'k.entry_id', 'e.vs_id')
@@ -165,12 +167,15 @@ export async function listParticipants(ctx: RouteCtx): Promise<Body> {
     ctx.page,
     'x.corporation_id'
   )) as Row[]
-  return {
-    participants: await render(
-      ctx,
-      ecosystem,
-      page.map((r) => String(r.corporation_id))
-    ),
-    block_height: String(ctx.height),
-  }
+  const participants = await render(
+    ctx,
+    ecosystem,
+    page.map((r) => String(r.corporation_id))
+  )
+  await enrich(
+    ctx,
+    participants.map((body) => ({ body, vsId: body.vs_id === null ? null : String(body.vs_id) })),
+    { names: false, trust }
+  )
+  return { participants, block_height: String(ctx.height) }
 }

@@ -91,6 +91,14 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `PREFETCH_BYTES` | bytes of fetched blocks held ahead of the applier | `67108864` |
 | `PARTITION_STEP` | block height range of one partition of the block tables; fixed once the tables exist | `1000000` |
 
+**Resolver**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `ECS_WHITELIST` | Ecosystem DIDs of the WL-ECS list, comma or space separated; each change is kept as a version that is in force from the next block, and shown by Get Indexer Status | empty |
+| `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses; a public network must leave it off | `false` |
+| `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | fetches in flight at once, and per host | `32`, `4` |
+
 **API**
 
 | Variable | Meaning | Default |

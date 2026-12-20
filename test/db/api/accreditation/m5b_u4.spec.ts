@@ -193,6 +193,7 @@ describe('AC-QRY-4 Find Beneficiaries', () => {
         ecosystem_id: String(schema.ecosystem_id),
         validator_vs_id: String(validator.vs_id),
         validator_corporation_id: String(validatorService.corporation_id),
+        resolved_names: { service_name: null, controller_name: null, controller_kind: null, trusted: null },
       },
     ])
   })
@@ -253,14 +254,17 @@ describe('AC-QRY-4 Find Beneficiaries', () => {
     expect(r.json.accreditations).toBeNull()
   })
 
-  test('the trust parameters answer 400 and the node is not asked', async () => {
+  test('a malformed trust parameter is 400 and the node is not asked, trust_data is served', async () => {
     calls.length = 0
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const r = await get(`${BEN}?${FORM}&${q}`)
-      expect(r.status).toBe(400)
-      expect(r.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=x',
+      'trust_sections=services',
+      'trust_data=summary&trust_service_types=LinkedDomains',
+    ]) {
+      expect((await get(`${BEN}?${FORM}&${q}`)).status).toBe(400)
     }
     expect(calls).toEqual([])
+    expect((await get(`${BEN}?${FORM}&trust_data=summary`)).status).toBe(200)
   })
 
   test('malformed parameters and a height past the last block answer 400 without a node call', async () => {
@@ -429,7 +433,7 @@ describe('AC-QRY-5 Pending Flat', () => {
     expect(bounded).toBe(true)
   })
 
-  test('X8 malformed parameters answer 400, the held trust_data answers not available', async () => {
+  test('X8 malformed parameters answer 400, trust_data is served and the sections are unknown', async () => {
     const m = await modelAt(last)
     const corp = [...m.corporations][0]
     for (const q of [
@@ -448,8 +452,7 @@ describe('AC-QRY-5 Pending Flat', () => {
     ])
       expect({ q, status: (await get(`${PEND}?${q}`)).status }).toEqual({ q, status: 400 })
     expect((await get(`${PEND}?corporation_id=${corp}`, last + 1)).status).toBe(400)
-    const held = await get(`${PEND}?corporation_id=${corp}&trust_data=summary`)
-    expect(held.status).toBe(400)
-    expect(held.json.detail).toBe('parameter trust_data is not available in this version')
+    expect((await get(`${PEND}?corporation_id=${corp}&trust_data=summary`)).status).toBe(200)
+    expect((await get(`${PEND}?corporation_id=${corp}&trust_data=summary&trust_sections=services`)).status).toBe(400)
   })
 })

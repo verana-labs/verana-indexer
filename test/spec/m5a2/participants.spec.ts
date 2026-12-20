@@ -10,7 +10,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   pages,
   probeHeights,
@@ -403,15 +402,19 @@ describe.each(WITH_PTD())('ES-QRY-4 $name', (ds) => {
 
     it.each([
       'trust_data=summary',
-      'trust_data=full',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ])('%s is served', async (extra) => {
+      const { eco } = (await active(last))[0]
+      const res = expectOk(await q(eco, extra))
+      for (const p of res.participants) expect(Object.hasOwn(p, 'trust_data')).toBe(true)
+    })
+
+    it.each([
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-    ])('%s is not available in this version', async (extra) => {
+    ])('%s is 400 without its parent', async (extra) => {
       const { eco } = (await active(last))[0]
-      const name = extra.split('=')[0]
-      const res = await q(eco, extra)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(name))
+      expectProblem(await q(eco, extra), 400)
     })
   })
 

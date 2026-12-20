@@ -10,7 +10,6 @@ import {
   expectProblem,
   type Fx,
   getAt,
-  notAvailable,
   open,
   pages,
   probeHeights,
@@ -249,13 +248,12 @@ describe.each(WITH_AC())('AC-QRY-5 $name', (ds) => {
       expectProblem(await pend(c, 'nonsense=1'), 400)
     })
 
-    it.each([
-      'trust_data=summary',
-      'trust_data=full',
-    ])('the held parameter %s answers 400 "not available"', async (q) => {
-      const res = await pend(d.corpIds(w.lastHeight)[0], q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable('trust_data'))
+    it.each(['trust_data=summary', 'trust_data=full'])('trust_data is served: %s', async (q) => {
+      expectOk(await pend(d.corpIds(w.lastHeight)[0], q))
+    })
+
+    it.each(['trust_sections=services', 'trust_service_types=X'])('%s is an unknown parameter', async (q) => {
+      expectProblem(await pend(d.corpIds(w.lastHeight)[0], `trust_data=summary&${q}`), 400)
     })
 
     it.each(['abc', '-1', '1.5'])('400 for for_corporation_id=%s', async (x) => {

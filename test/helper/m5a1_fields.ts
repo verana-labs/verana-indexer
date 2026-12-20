@@ -50,7 +50,20 @@ export const M5B_SERVED: Record<string, string[]> = {
   ],
 }
 
-const later = (object: string): string[] => [...(M5B_SERVED[object] ?? []), ...(M6_SERVED[object] ?? [])]
+// The resolved names and the trust data, served from M8 on
+const TRUST_NAMES = ['resolved_names', 'trust_data']
+const TRUST_SERVED: Record<string, string[]> = {
+  VerifiableService: TRUST_NAMES,
+  Corporation: TRUST_NAMES,
+  Ecosystem: TRUST_NAMES,
+  Accreditation: TRUST_NAMES,
+}
+
+const later = (object: string): string[] => [
+  ...(M5B_SERVED[object] ?? []),
+  ...(M6_SERVED[object] ?? []),
+  ...(TRUST_SERVED[object] ?? []),
+]
 
 const drop = (body: unknown, names: string[]): unknown => {
   if (names.length === 0 || body === null || typeof body !== 'object' || Array.isArray(body)) return body
@@ -60,7 +73,8 @@ const drop = (body: unknown, names: string[]): unknown => {
 export const withoutM6 = (object: string, body: unknown): unknown => drop(body, later(object))
 
 // Only the exchange counters and the mint link: the counters of accreditations stay to be compared
-export const withoutExchange = (object: string, body: unknown): unknown => drop(body, M6_SERVED[object] ?? [])
+export const withoutExchange = (object: string, body: unknown): unknown =>
+  drop(body, [...(M6_SERVED[object] ?? []), ...(TRUST_SERVED[object] ?? [])])
 
 export const withoutM5a1 = (object: string, body: unknown): unknown =>
   drop(body, [...(M5A1_SERVED[object] ?? []), ...later(object)])

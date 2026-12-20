@@ -5,6 +5,7 @@ import { sortedPage } from '../derived/sorted_page'
 import { atHeight, type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
 import { networkAt } from '../governance-framework/network'
 import { membersOfGroups } from '../group/view'
+import { enrich, trustRequestOf, whereTrust } from '../trust'
 import { tdAt } from '../trust-deposit/td_rows'
 import { renderCorporations } from './read'
 
@@ -52,6 +53,7 @@ function depositTu(ctx: RouteCtx): { text: string; bindings: unknown[] } {
 export async function listCorporations(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'sort') throw new Error('the route paginates by sort')
   const p = ctx.params
+  const trust = trustRequestOf(p)
   const q = atHeight(ctx.db('corporation_v as v'), ctx.view, {
     alias: 'v',
     current: true,
@@ -87,6 +89,13 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
     else q.whereNotExists(held)
   }
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
+  await whereTrust(ctx, q, 'v.vs_id', { trusted: p.trusted, q: p.q })
   const page = await sortedPage(ctx, q, ctx.page, depositTu(ctx))
-  return { corporations: await renderCorporations(ctx, page.rows), ...page.cursor }
+  const corporations = await renderCorporations(ctx, page.rows)
+  await enrich(
+    ctx,
+    corporations.map((body) => ({ body, vsId: String(body.vs_id) })),
+    { names: true, trust }
+  )
+  return { corporations, ...page.cursor }
 }

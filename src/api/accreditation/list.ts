@@ -30,11 +30,9 @@ import {
   whereModifiedAfter,
 } from '../framework'
 import { INT64_MAX, whereTimeBefore, whereTimeFrom } from '../framework/modified'
+import { enrich, filterParams, trustParams, trustRequestOf, trustRequires, whereTrust } from '../trust'
 import { addActionFields, readPointOf, stateReadsOf } from './actions'
 import { renderAccreditations, versionOfRow } from './view'
-
-// Held for the resolver part
-const LATER = ['q', 'trusted', 'trust_data', 'trust_sections', 'trust_service_types']
 
 export const LIST_STATES = [
   'PENDING',
@@ -218,7 +216,6 @@ export default defineRoute({
   path: '/v5/accreditation/list',
   response: 'Accreditation',
   pagination: 'id',
-  later: LATER,
   params: [
     param('corporation_id', parseUint64),
     param('vs_id', parseUint64),
@@ -246,8 +243,12 @@ export default defineRoute({
       param(`min_${n}`, parseUint64OrZero),
       param(`max_${n}`, parseUint64OrZero),
     ]),
+    ...filterParams,
+    ...trustParams,
   ],
+  requires: trustRequires,
   handler: async (ctx) => {
+    const trust = trustRequestOf(ctx.params)
     if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
     for (const name of ['min_participations', 'max_participations'])
       if (ctx.params[name] !== undefined) throw badRequest(`parameter ${name} does not apply to accreditations`)
@@ -263,6 +264,7 @@ export default defineRoute({
     }
     const q = build()
     if (stateFilters(ctx.params)) await whereState(ctx, q)
+    await whereTrust(ctx, q, 'a.vs_id', { trusted: ctx.params.trusted, q: ctx.params.q })
     q.select('a.*')
       .orderBy('a.entry_id', page.descending ? 'desc' : 'asc')
       .limit(page.limit)
@@ -276,6 +278,11 @@ export default defineRoute({
       await stateReadsOf(ctx)
     )
     for (const part of LIST_PARTS) await part({ ctx, versions, bodies })
+    await enrich(
+      ctx,
+      bodies.map((body) => ({ body, vsId: String(body.vs_id) })),
+      { names: true, trust }
+    )
     return { accreditations: bodies }
   },
 })

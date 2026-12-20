@@ -13,7 +13,6 @@ import {
   type Fx,
   getAt,
   ids,
-  notAvailable,
   open,
   probeHeights,
   sampleViews,
@@ -259,17 +258,22 @@ describe.each(WITH_AC())('AC-QRY-2 $name', (ds) => {
     })
   })
 
-  describe('F2 held and later parameters answer 400 "not available"', () => {
+  describe('F2 the trust parameters are served', () => {
     it.each([
       'q=abc',
       'trusted=true',
       'trust_data=summary',
+      'trust_data=full&trust_sections=identity',
+    ])('%s', async (q) => {
+      expectOk(await list(q))
+    })
+
+    it.each([
       'trust_sections=identity',
       'trust_service_types=x',
-    ])('%s', async (q) => {
-      const res = await list(q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+      'trust_data=summary&trust_service_types=x',
+    ])('%s is 400', async (q) => {
+      expectProblem(await list(q), 400)
     })
 
     // L414-415: the Standard List Filters on issued and verified are served; lower bound inclusive, upper exclusive

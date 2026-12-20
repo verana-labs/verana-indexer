@@ -198,7 +198,7 @@ describe('route registry', () => {
     const { loadFieldRegistry } = await import('../../helper/registry_shape')
     const registry = loadFieldRegistry()
     const routes = await loadRoutes()
-    for (const r of routes) expect(registry.has(r.response)).toBe(true)
+    for (const r of routes) if (r.response !== null) expect(registry.has(r.response)).toBe(true)
   })
 })
 

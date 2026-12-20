@@ -2,19 +2,7 @@
 // IDX-ES-QRY-2 List Ecosystems (L2012-2042)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import {
-  close,
-  ecosystemWant,
-  enc,
-  type Fx,
-  getAt,
-  LAST,
-  notAvailable,
-  openFull,
-  pages,
-  shape,
-  withoutGf,
-} from './_fixture'
+import { close, ecosystemWant, enc, type Fx, getAt, LAST, openFull, pages, shape, withoutGf } from './_fixture'
 import { parseNs } from './_recording'
 
 jest.setTimeout(240_000)
@@ -292,18 +280,18 @@ describe('ES-QRY-2 filters (Q8, Q9, E30), evaluated at the response block', () =
   })
 })
 
-describe('ES-QRY-2 parameters of later milestones answer 400 (A11, Q10; the counter bounds of M5b are served)', () => {
+describe('ES-QRY-2 the trust parameters are served (A11, Q10; the counter bounds of M5b are served)', () => {
   it.each([
     'q=abc',
     'trusted=true',
     'trust_data=summary',
-    'trust_sections=identity',
-    'trust_service_types=x',
+    'trust_data=full&trust_sections=services&trust_service_types=x',
   ])('%s', async (q) => {
-    expectOk(await list())
-    const res = await list(q)
-    expectProblem(res, 400)
-    expect(res.json.detail).toMatch(notAvailable(q.split('=')[0]))
+    expectOk(await list(q))
+  })
+
+  it.each(['trust_sections=identity', 'trust_service_types=x'])('%s is 400 without its parent', async (q) => {
+    expectProblem(await list(q), 400)
   })
 })
 

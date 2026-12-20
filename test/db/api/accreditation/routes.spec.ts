@@ -52,15 +52,14 @@ describe('AC-QRY-1 get', () => {
     expect(r.json.accreditation.participation).toBeDefined()
   })
 
-  test('the entry is not there before its creation block and a later parameter is not available', async () => {
+  test('the entry is not there before its creation block and the trust parameters are served', async () => {
     const height = Number(created.height)
     expect((await one(created.entity_key, height)).status).toBe(200)
     expect((await one(created.entity_key, height - 1)).status).toBe(404)
     expect((await one(100000)).status).toBe(404)
+    expect((await fx.get(`/v5/accreditation/get/${created.entity_key}?trust_data=summary`)).status).toBe(200)
     for (const name of ['trust_data', 'trust_sections', 'trust_service_types']) {
-      const r = await fx.get(`/v5/accreditation/get/${created.entity_key}?${name}=1`)
-      expect(r.status).toBe(400)
-      expect(r.text).toContain(`parameter ${name} is not available in this version`)
+      expect((await fx.get(`/v5/accreditation/get/${created.entity_key}?${name}=1`)).status).toBe(400)
     }
   })
 

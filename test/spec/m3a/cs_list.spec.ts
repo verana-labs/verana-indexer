@@ -2,7 +2,7 @@
 // IDX-CS-QRY-2 List Credential Schemas (L2416-2444)
 import '../m1b/_env'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
-import { close, csEqual, enc, type Fx, getAt, LAST, notAvailable, openFull, pages, schemaWant, shape } from './_fixture'
+import { close, csEqual, enc, type Fx, getAt, LAST, openFull, pages, schemaWant, shape } from './_fixture'
 import { parseNs } from './_recording'
 
 jest.setTimeout(240_000)
@@ -210,7 +210,7 @@ describe('CS-QRY-2 filters (Q18)', () => {
   })
 })
 
-describe('CS-QRY-2 the held trust parameters answer 400 (Q19, A11)', () => {
+describe('CS-QRY-2 the trust parameters are unknown parameters (Q19, A11)', () => {
   it.each([
     'q=abc',
     'trusted=true',
@@ -221,7 +221,7 @@ describe('CS-QRY-2 the held trust parameters answer 400 (Q19, A11)', () => {
     expectOk(await list())
     const res = await list(q)
     expectProblem(res, 400)
-    expect(res.json.detail).toMatch(notAvailable(q.split('=')[0]))
+    expect(res.json.detail).toBe(`unknown parameter "${q.split('=')[0]}"`)
   })
 })
 

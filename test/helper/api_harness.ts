@@ -5,7 +5,7 @@ import knexFactory, { type Knex } from 'knex'
 import type { ApiServer } from '../../src/api/server'
 import { startApi as startRealApi } from '../../src/api/start'
 import { listMigrationFiles } from '../../src/common/utils/migrations'
-import { Applier } from '../../src/core/apply/applier'
+import { Applier, type ApplierOptions } from '../../src/core/apply/applier'
 import { markRunning, publicMessage } from '../../src/core/apply/status'
 import { RecordingSource } from '../../src/core/fetch/recording_source'
 import type { BlockSource, Continuation, GenesisDoc, RawBlock } from '../../src/core/fetch/source'
@@ -64,13 +64,25 @@ async function createDatabase(name: string): Promise<void> {
   }
 }
 
-export async function syncRecording(name: string, recording: string, opts: { to?: number } = {}): Promise<void> {
-  if (!fresh.has(name)) {
+export async function syncRecording(
+  name: string,
+  recording: string,
+  opts: {
+    to?: number
+    // more applier options, such as the resolver's phase 2
+    applier?: Partial<ApplierOptions> | ((db: Knex) => Partial<ApplierOptions>)
+    // run once on a new database, before the first block
+    prepare?: (db: Knex) => Promise<void>
+  } = {}
+): Promise<void> {
+  const created = !fresh.has(name)
+  if (created) {
     await createDatabase(name)
     fresh.add(name)
   }
   const db = dbOf(name)
   try {
+    if (created && opts.prepare) await opts.prepare(db)
     if (opts.to === 0) {
       await markRunning(db)
       return
@@ -82,6 +94,7 @@ export async function syncRecording(name: string, recording: string, opts: { to?
       source: opts.to === undefined ? source : new Capped(source, opts.to),
       follow: false,
       commitBlocks: 100,
+      ...(typeof opts.applier === 'function' ? opts.applier(db) : opts.applier),
     })
     const result = await applier.run()
     if (result.status !== 'done') throw new Error(`the applier stopped: ${JSON.stringify(result.error)}`)

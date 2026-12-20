@@ -174,7 +174,7 @@ describe('ecs_kind (S15, A29)', () => {
   it('the five digests of the VT reference schemas', () => {
     expect(ECS_DIGESTS).toEqual({
       SERVICE: 'sha384-0v+BAFGpnBX/RVqH9dUlMglxMrD4AKy4qUtb1lMN4iW9I2gO7XjcUfmGOf0oInP3',
-      ORGANIZATION: 'sha384-zutvarFnZ75EyRUPBP6TBFQk11WjVy9dxuaK/dD8IhNQMlVsVghBdMAKEzIxrj0L',
+      ORGANIZATION: 'sha384-ctSGmgXm1D9k/Xf38JHQGBjoH/7UGfJ7+FFr5qIOtuEqVU1aVdAiK1ngfY7iIxJq',
       PERSONA: 'sha384-upB036Jcqw2Z50NlVK7XqwjjnH7G+R53ilCdmhKv4YdA5ZBy6wygjBwkj4v/2ZV+',
       USER_AGENT: 'sha384-rIWkh3zBD1Ak7CNGpAwZ/ONSmf+ywOYSF3H60ULc9/a1ZYKv6EqiQMJ2dm8dOfjm',
       BADGE: 'sha384-PL0E06WW9ZsJUZh5BJDeJFUY6qSGyl9wG047XiAFGrxxSHorE2e+c7qyrNzbRqce',

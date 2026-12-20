@@ -152,6 +152,8 @@ class Hub implements SubscribeHub {
     } catch {
       pathname = ''
     }
+    // the other stream of the API answers its own path
+    if (pathname === '/v5/verifiable-trust/subscribe') return
     if (pathname !== SUBSCRIBE_PATH) {
       refuse(socket, 404, 'not found')
       return

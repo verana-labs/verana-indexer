@@ -93,7 +93,7 @@ live('M1b methods against the running services', () => {
   test('status and version: every field non-null where the node answers, status headers present', async () => {
     const r = await api('/v5/indexer/status')
     expect(r.status).toBe(200)
-    expectRegistryShape('IndexerStatus', r.json, SHAPE)
+    expectRegistryShape('IndexerStatus', r.json, { ...SHAPE, milestone: 'M8a' })
     const s = r.json
     expect(s.is_running).toBe(true)
     expect(s.is_crawling).toBe(true)

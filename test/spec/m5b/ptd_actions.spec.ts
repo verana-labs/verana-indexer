@@ -10,7 +10,6 @@ import {
   expectProblem,
   type Fx,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   shape,
@@ -181,12 +180,8 @@ describe.each(WITH_PTD())('participation actions $name', (ds) => {
     expectProblem(await getAt(fx, `${L}?for_corporation_id=${x}`), 400)
   })
 
-  it.each([
-    'trust_data=summary',
-    'trust_sections=identity',
-  ])('the held parameter %s stays 400 "not available"', async (q) => {
-    const res = await getAt(fx, `${L}?${q}`)
-    expectProblem(res, 400)
-    expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+  it('trust_data is served on the list, trust_sections needs it', async () => {
+    expectOk(await getAt(fx, `${L}?trust_data=summary`))
+    expectProblem(await getAt(fx, `${L}?trust_sections=identity`), 400)
   })
 })

@@ -15,10 +15,9 @@ import {
   stringParser,
 } from '../../api/framework'
 import { GF_DATA } from '../../api/governance-framework/view'
+import { filterParams, trustParams, trustRequires } from '../../api/trust'
 
 const language = param('preferred_language', stringParser(64))
-
-const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
 // 1 to 64 valid accounts, each once
 const policyAddresses: Parser<string[]> = (raw) => {
@@ -31,8 +30,8 @@ export default [
   defineRoute({
     path: '/v5/corporation/get/{id}',
     response: 'Corporation',
-    later: TRUST,
-    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language],
+    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language, ...trustParams],
+    requires: trustRequires,
     handler: getCorporation,
   }),
   defineRoute({
@@ -40,7 +39,6 @@ export default [
     response: 'ListCorporationsResponse',
     pagination: 'sort',
     page: { sortColumns: [{ name: 'tu', type: 'numeric', column: 'x.sort_value' }] },
-    later: ['q', 'trusted', ...TRUST],
     params: [
       param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
       language,
@@ -54,8 +52,10 @@ export default [
       param('modified_after', parseTimestamp),
       param('barred', parseBoolean),
       param('excluded', parseBoolean),
+      ...filterParams,
+      ...trustParams,
     ],
-    requires: { include_former: ['vid'] },
+    requires: { include_former: ['vid'], ...trustRequires },
     handler: listCorporations,
   }),
   defineRoute({

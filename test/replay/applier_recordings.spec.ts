@@ -49,7 +49,8 @@ async function recordedModule(files: string[]) {
   })
 }
 
-async function replayBoth(seg1: string, seg2: string) {
+// `between`: continuation recordings of the earlier chain that finish it up to the block before segment 2
+async function replayBoth(seg1: string, seg2: string, between: string[] = []) {
   const mod = await recordedModule([seg1, seg2])
   const t = await openTestDb({}, [NUMERIC_ENTITY])
   try {
@@ -57,7 +58,7 @@ async function replayBoth(seg1: string, seg2: string) {
     const results = await replayRecordings({
       db: t.db,
       registry: buildRegistry([mod]),
-      files: [seg1, seg2],
+      files: [seg1, ...between, seg2],
       commitBlocks: 500,
     })
     const elapsed = Date.now() - started
@@ -88,11 +89,13 @@ async function replayBoth(seg1: string, seg2: string) {
 }
 
 describe('applier over the recordings', () => {
-  test('a cut of segment 1 then segment 2 (gap between them): completes, restart compare runs', async () => {
-    const r = await replayBoth(path.join(fixtures, 'seg1-cut.jsonl.gz'), path.join(fixtures, 'seg2.jsonl.gz'))
-    expect(r.results.map((x) => x.status)).toEqual(['done', 'done'])
+  test('a cut of segment 1, the empty blocks that finish it, then segment 2: completes, restart compare runs', async () => {
+    const r = await replayBoth(path.join(fixtures, 'seg1-cut.jsonl.gz'), path.join(fixtures, 'seg2.jsonl.gz'), [
+      path.join(fixtures, 'seg1-gap.jsonl.gz'),
+    ])
+    expect(r.results.map((x) => x.status)).toEqual(['done', 'done', 'done'])
     expect(r.segments).toMatchObject([
-      { seq: 1, chain_id: 'vna-idx5-1', kind: 'FIRST', initial_height: '1', last_height: '340', vpr_id: 'vna-idx5-1' },
+      { seq: 1, chain_id: 'vna-idx5-1', kind: 'FIRST', initial_height: '1', last_height: '918', vpr_id: 'vna-idx5-1' },
       {
         seq: 2,
         chain_id: 'vna-idx5-2',
@@ -103,7 +106,7 @@ describe('applier over the recordings', () => {
       },
     ])
     expect(r.state).toMatchObject({ history_complete: true, vpr_id: 'vna-idx5-1', processed_height: '961' })
-    expect(r.blocks).toBe(340 + 43)
+    expect(r.blocks).toBe(918 + 43)
     expect(r.genesisItems).toBe(r.first + r.fresh)
     expect(r.skipped).toBeGreaterThan(0)
   })

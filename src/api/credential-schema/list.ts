@@ -18,9 +18,6 @@ import {
 import { schemasOfCorporation } from '../participants/live'
 import { renderSchemas, versionOfRow } from './view'
 
-// Parameters the resolver part will serve
-const LATER = ['q', 'trusted', 'trust_data', 'trust_sections', 'trust_service_types']
-
 const SRI = /^sha384-[A-Za-z0-9+/]{64}$/
 
 // `sha384-` and the 64 base64 characters of a 48 byte digest
@@ -35,7 +32,6 @@ export default defineRoute({
   path: '/v5/credential-schema/list',
   response: 'CredentialSchema',
   pagination: 'id',
-  later: LATER,
   params: [
     param('ecosystem_id', parseUint64),
     param('archived', parseBoolean),

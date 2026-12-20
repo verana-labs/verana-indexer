@@ -1,5 +1,6 @@
 import { policyOfCorporation } from '../../core/store/policy_map'
 import { applyIdPage, atHeight, type Body, defineRoute, notFound, param, parseAccount, type Route } from '../framework'
+import { enrich, trustParams, trustRequestOf, trustRequires, vsIdsOfCorporations } from '../trust'
 import { GROUP_MEMBERS, GROUP_TABLE, memberBody, membersByGroup, POLICY_MAP, sortedMembers, time } from './view'
 
 type Row = Record<string, unknown>
@@ -42,11 +43,12 @@ const getGroup = defineRoute({
 const byMember = defineRoute({
   path: '/v5/group/corporations-by-member',
   response: 'CorporationMembership',
-  params: [param('account', parseAccount, { required: true })],
-  later: ['trust_data', 'trust_sections', 'trust_service_types'],
+  params: [param('account', parseAccount, { required: true }), ...trustParams],
+  requires: trustRequires,
   pagination: 'id',
   handler: async (ctx): Promise<Body> => {
     if (ctx.page.kind !== 'id') throw new Error('page')
+    const trust = trustRequestOf(ctx.params)
     const q = atHeight(ctx.db(`${GROUP_MEMBERS} as m`), ctx.view, { alias: 'm', current: true })
       .join(`${POLICY_MAP} as pm`, 'pm.group_id', 'm.group_id')
       .whereNotNull('pm.corporation_id')
@@ -54,14 +56,22 @@ const byMember = defineRoute({
       .where('m.address', ctx.params.account.text)
       .select('pm.corporation_id', 'm.weight', 'm.metadata', 'm.added_at')
     const rows = (await applyIdPage(q, ctx.page, 'pm.corporation_id')) as Row[]
-    return {
-      memberships: rows.map((r) => ({
-        corporation_id: String(r.corporation_id),
-        weight: r.weight,
-        metadata: r.metadata,
-        added_at: time(r.added_at),
-      })),
-    }
+    const memberships = rows.map((r) => ({
+      corporation_id: String(r.corporation_id),
+      weight: r.weight,
+      metadata: r.metadata,
+      added_at: time(r.added_at),
+    }))
+    const entries = await vsIdsOfCorporations(
+      ctx,
+      memberships.map((m) => m.corporation_id)
+    )
+    await enrich(
+      ctx,
+      memberships.map((body) => ({ body, vsId: entries.get(body.corporation_id) ?? null })),
+      { names: false, trust }
+    )
+    return { memberships }
   },
 })
 

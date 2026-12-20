@@ -3,6 +3,7 @@ import { sortedPage } from '../derived/sorted_page'
 import { whereCounters } from '../exchange/counters'
 import { type Body, type RouteCtx, responseTimeNs, whereModifiedAfter } from '../framework'
 import { ecosystemsOfCorporation } from '../participants/live'
+import { enrich, trustRequestOf, whereTrust } from '../trust'
 import { ecosystemsOfFormerVid } from './vid'
 import { renderEcosystems, versions } from './view'
 
@@ -43,6 +44,7 @@ async function whereVid(ctx: RouteCtx, q: ReturnType<typeof versions>): Promise<
 export async function listEcosystems(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'sort') throw new Error('the route paginates by sort')
   const p = ctx.params
+  const trust = trustRequestOf(p)
   const q = versions(ctx, 'ecosystem_v', 'v')
   if (p.archived !== undefined) q.where('v.archived', p.archived)
   if (p.corporation_id !== undefined)
@@ -58,7 +60,14 @@ export async function listEcosystems(ctx: RouteCtx): Promise<Body> {
   whereCounterBounds(q, { kind: 'ECOSYSTEM', idColumn: 'v.entry_id' }, ctx.height, ctx.view.current, p)
   if (p.min_active_schemas !== undefined) q.whereRaw('(?) >= ?', [activeSchemas(ctx), p.min_active_schemas.toString()])
   if (p.max_active_schemas !== undefined) q.whereRaw('(?) < ?', [activeSchemas(ctx), p.max_active_schemas.toString()])
+  await whereTrust(ctx, q, 'v.vs_id', { trusted: p.trusted, q: p.q })
   const tu = metricSql('ECOSYSTEM', 'v.entry_id', 'tu', ctx.height, ctx.view.current)
   const page = await sortedPage(ctx, q, ctx.page, tu)
-  return { ecosystems: await renderEcosystems(ctx, page.rows), ...page.cursor }
+  const ecosystems = await renderEcosystems(ctx, page.rows)
+  await enrich(
+    ctx,
+    ecosystems.map((body) => ({ body, vsId: String(body.vs_id) })),
+    { names: true, trust }
+  )
+  return { ecosystems, ...page.cursor }
 }

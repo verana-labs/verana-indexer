@@ -35,12 +35,12 @@ describe('for_corporation_id on the five routes that carry it', () => {
       ).toThrow(/for_corporation_id/)
   })
 
-  test('the list takes the applicant pair and no trust parameter', () => {
+  test('the list takes the applicant pair and the trust parameters', () => {
     const list = route(acRoutes, '/v5/accreditation/list')
     expect(parseRequest(list, query('applicant_vs_id=3&applicant_role=ISSUER'), null).params).toMatchObject({
       applicant_vs_id: 3n,
       applicant_role: 'ISSUER',
     })
-    expect(() => parseRequest(list, query('trust_data=summary'), null)).toThrow(/not available/)
+    expect(parseRequest(list, query('trust_data=summary'), null).params.trust_data).toBe('summary')
   })
 })

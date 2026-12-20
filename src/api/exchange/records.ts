@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { applyIdPage, type Body, notFound, ParseError, type Parser, type RouteCtx, upToHeight } from '../framework'
 import { whereTimeBefore, whereTimeFrom } from '../framework/modified'
+import { enrich, trustRequestOf } from '../trust'
 import { type Row, renderRecords } from './view'
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
@@ -44,6 +45,7 @@ const byEntry: Record<string, string> = { issuer_vs_id: 'issuer_entry_id', verif
 export async function listRecords(ctx: RouteCtx): Promise<Body> {
   if (ctx.page.kind !== 'id') throw new Error('the route paginates by id')
   const p = ctx.params
+  const trust = trustRequestOf(p)
   const distinct = p.distinct as 'issuer_vs_id' | 'verifier_vs_id' | undefined
   const q = records(ctx)
   if (p.kind !== undefined) q.where('r.kind', p.kind)
@@ -74,5 +76,13 @@ export async function listRecords(ctx: RouteCtx): Promise<Body> {
     q.whereIn('r.entry_id', latest)
   }
   const rows = (await applyIdPage(q, ctx.page, 'r.entry_id').select('r.*')) as Row[]
-  return { exchange_records: await renderRecords(ctx, rows, ctx.params.settlement === true) }
+  const listed = await renderRecords(ctx, rows, ctx.params.settlement === true)
+  const refs = listed.flatMap((r) =>
+    ['issuer', 'verifier', 'vua_issuer'].flatMap((name) => {
+      const ref = r[name] as Body | null
+      return ref ? [{ body: ref, vsId: String(ref.vs_id) }] : []
+    })
+  )
+  await enrich(ctx, refs, { names: false, trust })
+  return { exchange_records: listed }
 }

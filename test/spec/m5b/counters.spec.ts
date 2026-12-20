@@ -13,7 +13,6 @@ import {
   flipOf,
   get,
   getAt,
-  notAvailable,
   open,
   pages,
   pick,
@@ -81,7 +80,7 @@ describe.each(DATASETS)('counters $name', (ds) => {
   describe.each([
     ['ES', `${ES}/list`, 'ecosystems', (id: string, h: number) => d.ecoCounters(id, h)],
     ['CS', `${CS}/list`, 'schemas', (id: string, h: number) => d.schemaCounters(id, h)],
-  ] as const)('%s list and bounds', (_, path, field, counters) => {
+  ] as const)('%s list and bounds', (name, path, field, counters) => {
     it('every object carries the counters the model gives at the block, as numbers, with tu a decimal string', async () => {
       for (const h of all) {
         const list = await rows(path, field, h)
@@ -201,19 +200,20 @@ describe.each(DATASETS)('counters $name', (ds) => {
       }
     })
 
-    it('the held parameters answer 400: q, trusted, trust_data, trust_sections, trust_service_types', async () => {
+    it('the trust parameters: served on the ES list, unknown parameters on the CS list', async () => {
       await alive(fx, path)
+      const served = name === 'ES'
       for (const q of [
-        'q=a',
         'trusted=true',
         'trust_data=summary',
-        'trust_sections=services',
-        'trust_service_types=X',
+        'trust_data=full&trust_sections=services&trust_service_types=X',
       ]) {
         const res = await get(fx.api, `${path}?${q}`)
-        expectProblem(res, 400)
-        expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+        if (served) expectOk(res)
+        else expectProblem(res, 400)
       }
+      for (const q of ['q=a', 'trust_sections=services', 'trust_service_types=X'])
+        expectProblem(await get(fx.api, `${path}?${q}`), 400)
     })
   })
 

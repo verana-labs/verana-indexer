@@ -43,9 +43,8 @@ describe('Q2 L1487 get by id', () => {
   it('L1436-1458 the object holds the fields up to M4 and none of a later milestone (registry)', async () => {
     for (const id of ['1', '5', '7', '16', '140']) shape(OBJECTS.vs, expectOk(await byId(id)).verifiable_service, 'M4')
     const v = expectOk(await byId(16)).verifiable_service
-    for (const later of ['resolved_names', 'trust_data']) {
-      expect(Object.hasOwn(v, later)).toBe(false)
-    }
+    expect(Object.hasOwn(v, 'resolved_names')).toBe(true)
+    expect(Object.hasOwn(v, 'trust_data')).toBe(false)
   })
 
   it('E7 E8 ids and heights are decimal strings, period is "<n>s" or null, spend_limit and fee_spend_limit hold Coin objects', async () => {
@@ -247,13 +246,15 @@ describe('Q1 L1497 errors of get by id', () => {
     expectProblem(await get(fx.api, `${VS}/7?include_deleted=true`), 400)
   })
 
-  it('A11 the trust parameters of M8b answer 400 naming the parameter', async () => {
+  it('A11 the trust parameters are accepted, trust_sections needs trust_data', async () => {
     expectOk(await byId(7))
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const res = await get(fx.api, `${VS}/7?${q}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ]) {
+      expectOk(await get(fx.api, `${VS}/7?${q}`))
     }
+    expectProblem(await get(fx.api, `${VS}/7?trust_sections=services`), 400)
   })
 
   it('400 for an At-Block-Height above the last processed block', async () => {

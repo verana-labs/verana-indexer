@@ -175,9 +175,8 @@ describe('Get Entity History (L5420-5460)', () => {
     )
   })
 
-  test('B3 A11 a block in the gap between the segments or above the tip is 400', async () => {
-    for (const h of [FIRST_END + 1, 500, SECOND_START - 1, LAST + 1])
-      expectProblem(await params('vs', '', { 'At-Block-Height': String(h) }), 400)
+  test('B3 A11 a block above the tip is 400', async () => {
+    for (const h of [LAST + 1]) expectProblem(await params('vs', '', { 'At-Block-Height': String(h) }), 400)
   })
 
   test('P12 items of a block above the last processed one are not served', async () => {

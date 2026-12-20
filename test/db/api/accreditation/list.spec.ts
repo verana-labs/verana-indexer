@@ -117,13 +117,12 @@ describe('F1 the stored filters', () => {
   })
 })
 
-describe('F2 the held and the later parameters', () => {
-  test('q, trusted and the trust parameters answer 400 not available', async () => {
-    for (const n of ['q=a', 'trusted=true', 'trust_data=summary', 'trust_sections=x', 'trust_service_types=x']) {
-      const r = await list(n)
-      expect(r.status).toBe(400)
-      expect(r.text).toContain('is not available in this version')
-    }
+describe('F2 the trust parameters', () => {
+  test('q, trusted and trust_data are served; the sections need trust_data', async () => {
+    for (const n of ['q=ab', 'trusted=true', 'trust_data=summary'])
+      expect([n, (await list(n)).status]).toEqual([n, 200])
+    for (const n of ['q=a', 'trust_sections=services', 'trust_service_types=x'])
+      expect((await list(n)).status).toBe(400)
   })
 
   test('A10 min_participations and max_participations do not apply to accreditations', async () => {

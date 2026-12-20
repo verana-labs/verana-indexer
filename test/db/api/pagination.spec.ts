@@ -99,7 +99,7 @@ describe('id ranges', () => {
     expect(ids(r)).toEqual([7, 6, 5, 4, 3, 2, 1])
     expect(ids(await fx.get('/v5/test/items', { 'At-Block-Height': '37' }))).toEqual([8, 7, 6, 5, 4, 3, 2, 1])
     expect(ids(await fx.get('/v5/test/items?limit=2', { 'At-Block-Height': '340' }))).toEqual([8, 7])
-    expect((await fx.get('/v5/test/items', { 'At-Block-Height': '500' })).status).toBe(400)
+    expect((await fx.get('/v5/test/items', { 'At-Block-Height': '962' })).status).toBe(400)
   })
 
   test('P15 a write after the pinned block does not move the pages', async () => {

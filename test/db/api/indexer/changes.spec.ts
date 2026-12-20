@@ -101,8 +101,8 @@ describe('List Changes (L5125-5170)', () => {
     expect((await at(SECOND_START)).json.next_change_at).toBeNull()
   })
 
-  test('B3 A11 a height in the gap between the segments, above the tip or zero is 400', async () => {
-    for (const h of [FIRST_END + 1, 500, SECOND_START - 1, LAST + 1, 0]) expectProblem(await at(h), 400)
+  test('B3 A11 a height above the tip or zero is 400', async () => {
+    for (const h of [LAST + 1, 0]) expectProblem(await at(h), 400)
   })
 
   test('B37 the items of a block above the last processed one are not served and do not set next_change_at', async () => {

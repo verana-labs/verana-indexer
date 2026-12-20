@@ -4,20 +4,7 @@
 
 import { loadSchemas, worldsOfFiles } from '../m5b/_fixture'
 import { joinsAt } from './_expected'
-import {
-  alive,
-  at,
-  close,
-  expectOk,
-  expectProblem,
-  type Fx,
-  getAt,
-  notAvailable,
-  open,
-  pages,
-  probeHeights,
-  shape,
-} from './_fixture'
+import { alive, at, close, expectOk, expectProblem, type Fx, getAt, open, pages, probeHeights, shape } from './_fixture'
 import { ecosAt, holders, holdersOf, partiesOf } from './_parties'
 import { DATASETS, roleRank } from './_recording'
 import { worldOf } from './_worlds'
@@ -163,12 +150,16 @@ describe.each(DATASETS)('completions $name', (ds) => {
       'q=abc',
       'trusted=true',
       'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ])('a trust parameter is served: %s', async (q) => {
+      expectOk(await getAt(fx, `/v5/verifiable-service/list?${q}`))
+    })
+
+    it.each([
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-    ])('a trust parameter stays 400: %s', async (q) => {
-      const res = await getAt(fx, `/v5/verifiable-service/list?${q}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+    ])('400 for %s without its parent', async (q) => {
+      expectProblem(await getAt(fx, `/v5/verifiable-service/list?${q}`), 400)
     })
   })
 

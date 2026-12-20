@@ -12,7 +12,6 @@ import {
   type Fx,
   get,
   getAt,
-  notAvailable,
   open,
   probeHeights,
   shape,
@@ -194,25 +193,25 @@ describe.each(WITH_AC())('AC-QRY-1 $name', (ds) => {
   })
 
   describe('R27 fields and parameters of later milestones', () => {
-    it.each([
-      'available_actions',
-      'unavailable_actions',
-      'resolved_names',
-      'trust_data',
-    ])('%s is absent, not null', async (f) => {
+    it.each(['available_actions', 'unavailable_actions', 'trust_data'])('%s is absent, not null', async (f) => {
       const id = [...w.ac.keys()][0]
       expect(Object.hasOwn(expectOk(await byId(id)).accreditation, f)).toBe(false)
     })
 
     it.each([
       'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ])('%s is served', async (q) => {
+      const id = [...w.ac.keys()][0]
+      expectOk(await get(fx.api, `${G}/${id}?${q}`))
+    })
+
+    it.each([
       'trust_sections=services',
       'trust_service_types=LinkedDomains',
-    ])('400 naming the parameter for %s', async (q) => {
+    ])('400 for %s without its parent', async (q) => {
       const id = [...w.ac.keys()][0]
-      const res = await get(fx.api, `${G}/${id}?${q}`)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(notAvailable(q.split('=')[0]))
+      expectProblem(await get(fx.api, `${G}/${id}?${q}`), 400)
     })
   })
 

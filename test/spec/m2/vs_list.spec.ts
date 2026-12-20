@@ -323,20 +323,21 @@ describe('V12 the budget of every listed entry is proxied', () => {
   })
 })
 
-describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
-  const later = [
+describe('A11 and L181 trust parameters, unknown parameters', () => {
+  const served = [
     'q=abc',
     'trusted=true',
     'trust_data=summary',
-    'trust_sections=services',
-    'trust_service_types=LinkedDomains',
+    'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
   ]
 
-  it.each(later)('400 naming the parameter for %s', async (q) => {
-    expectOk(await list('limit=1'))
-    const res = await list(q)
-    expectProblem(res, 400)
-    expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+  it.each(served)('%s is accepted', async (q) => {
+    expectOk(await list(q))
+  })
+
+  it('trust_sections needs trust_data, trust_service_types needs trust_sections', async () => {
+    expectProblem(await list('trust_sections=services'), 400)
+    expectProblem(await list('trust_data=summary&trust_service_types=LinkedDomains'), 400)
   })
 
   it('400 for include_deleted (no entry is ever deleted) and for any unknown parameter', async () => {

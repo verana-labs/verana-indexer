@@ -231,20 +231,21 @@ describe('Q43 At-Block-Height serves the list as of the block', () => {
   })
 })
 
-describe('A11 and L181 parameters of later milestones, unknown parameters', () => {
-  const later = [
+describe('A11 and L181 trust parameters, unknown parameters', () => {
+  const served = [
     'q=abc',
     'trusted=true',
     'trust_data=summary',
-    'trust_sections=services',
-    'trust_service_types=LinkedDomains',
+    'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
   ]
 
-  it.each(later)('400 naming the parameter for %s', async (q) => {
-    expectOk(await list('limit=1'))
-    const res = await list(q)
-    expectProblem(res, 400)
-    expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+  it.each(served)('%s is accepted', async (q) => {
+    expectOk(await list(q))
+  })
+
+  it('trust_sections needs trust_data, trust_service_types needs trust_sections', async () => {
+    expectProblem(await list('trust_sections=services'), 400)
+    expectProblem(await list('trust_data=summary&trust_service_types=LinkedDomains'), 400)
   })
 
   it('L1916 a cursor is 400 without sort=tu, and a cursor that no page issued is 400 with it', async () => {

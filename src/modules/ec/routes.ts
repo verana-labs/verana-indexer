@@ -15,18 +15,17 @@ import {
   stringParser,
 } from '../../api/framework'
 import { GF_DATA } from '../../api/governance-framework/view'
+import { filterParams, trustParams, trustRequires } from '../../api/trust'
 import { ACCREDITATION_ROLES } from '../ac/roles'
 
 const language = param('preferred_language', stringParser(64))
-
-const TRUST = ['trust_data', 'trust_sections', 'trust_service_types']
 
 export default [
   defineRoute({
     path: '/v5/ecosystem/get/{id}',
     response: 'Ecosystem',
-    later: TRUST,
-    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language],
+    params: [param('gf_data', enumParser(GF_DATA), { default: 'ACTIVE_ONLY' }), language, ...trustParams],
+    requires: trustRequires,
     handler: getEcosystem,
   }),
   defineRoute({
@@ -34,7 +33,6 @@ export default [
     response: 'ListEcosystemsResponse',
     pagination: 'sort',
     page: { sortColumns: [{ name: 'tu', type: 'numeric', column: 'x.sort_value' }] },
-    later: ['q', 'trusted', ...TRUST],
     params: [
       param('gf_data', enumParser(GF_DATA), { default: 'NONE' }),
       language,
@@ -52,8 +50,10 @@ export default [
         param(`min_${n}`, parseUint64OrZero),
         param(`max_${n}`, parseUint64OrZero),
       ]),
+      ...filterParams,
+      ...trustParams,
     ],
-    requires: { include_former: ['vid'] },
+    requires: { include_former: ['vid'], ...trustRequires },
     handler: listEcosystems,
   }),
   defineRoute({
@@ -68,8 +68,8 @@ export default [
     response: 'EcosystemParticipant',
     pagination: 'id',
     echoBlockHeight: false,
-    later: TRUST,
     params: [
+      ...trustParams,
       param('ecosystem_id', parseUint64, { required: true }),
       param('schema_id', parseUint64),
       param('role', enumParser(ACCREDITATION_ROLES)),
@@ -77,6 +77,7 @@ export default [
       param('excluded', parseBoolean),
       param('acceptance_pending', parseBoolean),
     ],
+    requires: trustRequires,
     handler: listParticipants,
   }),
 ]

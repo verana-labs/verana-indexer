@@ -132,6 +132,12 @@ describe('CO-QRY-1 get', () => {
     expect(reply.status).toBe(200)
     expect(reply.json.block_height).toBe('120')
     expectRegistryShape('Corporation', withoutM6('Corporation', reply.json.corporation), M2)
+    expect(reply.json.corporation.resolved_names).toEqual({
+      service_name: null,
+      controller_name: null,
+      controller_kind: null,
+      trusted: null,
+    })
     expect(reply.json.corporation).toMatchObject({
       id: '4',
       policy_address: policy['4'],
@@ -174,6 +180,7 @@ describe('CO-QRY-1 get', () => {
       'pending_validations',
       'spendable_balance',
       'versions',
+      'resolved_names',
     ])
   })
 
@@ -242,14 +249,12 @@ describe('CO-QRY-1 get', () => {
     for (const bad of ['0', 'abc', '-1']) expect((await body(`/v5/corporation/get/${bad}`)).status).toBe(400)
   })
 
-  test('A11 Q42 later parameters and unknown ones are 400', async () => {
-    for (const name of ['gf_data=SOME', 'trust_data=summary', 'trust_sections=identity', 'x=1']) {
+  test('A11 Q42 the trust parameters are served, a bad one and unknown ones are 400', async () => {
+    for (const name of ['gf_data=SOME', 'trust_sections=identity', 'trust_data=x', 'x=1']) {
       const reply = await body(`/v5/corporation/get/4?${name}`)
       expect({ name, status: reply.status }).toEqual({ name, status: 400 })
     }
-    expect((await body('/v5/corporation/get/4?trust_data=summary')).json.detail).toMatch(
-      /not available in this version/
-    )
+    expect((await body('/v5/corporation/get/4?trust_data=summary')).status).toBe(200)
   })
 })
 
@@ -351,13 +356,15 @@ describe('CO-QRY-2 list', () => {
     )
   })
 
-  test('A11 Q19 later parameters, a cursor without the sort and a counter bound are 400', async () => {
+  test('A11 Q19 the trust parameters are served; a cursor without the sort and a counter bound are 400', async () => {
+    for (const q of ['q=abc', 'trusted=true', 'trust_data=summary'])
+      expect({ q, status: (await body(`/v5/corporation/list?${q}`)).status }).toEqual({ q, status: 200 })
     for (const q of [
       'gf_data=SOME',
       'ngf_pending=maybe',
-      'q=abc',
-      'trusted=true',
-      'trust_data=summary',
+      'q=a',
+      'trusted=maybe',
+      'trust_data=x',
       'cursor=abc',
       'sort=name',
       'min_tu=1',

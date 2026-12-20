@@ -1,5 +1,6 @@
 import { encodeInt64, encodeTimeNs } from '../../core/encode'
 import { asChainProxy } from '../../core/proxy'
+import { ecsWhitelistAt } from '../../resolver/whitelist'
 import { defineRoute } from '../framework'
 
 // Node calls inside a status response are given this long
@@ -50,12 +51,14 @@ export default defineRoute({
         ])
       : [null, null]
     const error = state.lastError
+    const vprId = state.vprId ?? current.vprId ?? ''
+    const ecs = await ecsWhitelistAt(ctx.db, state.processedHeight)
 
     return {
       is_running: state.isRunning,
       is_crawling: state.isCrawling,
       chain_id: current.chainId,
-      vpr_id: state.vprId ?? current.vprId ?? '',
+      vpr_id: vprId,
       last_processed_height: encodeInt64(state.processedHeight),
       last_processed_time: encodeTimeNs(state.processedTimeNs, 'sub'),
       node_latest_height: height(latest),
@@ -63,6 +66,7 @@ export default defineRoute({
       block_interval_ms: ctx.config.blockIntervalMs,
       earliest_proxy_height: height(earliest),
       history_complete: state.historyComplete,
+      material_from_height: height(state.materialFromHeight),
       segments: state.segments.map((s) => ({
         chain_id: s.chainId,
         genesis: s.kind,
@@ -70,6 +74,9 @@ export default defineRoute({
         genesis_time: encodeTimeNs(s.genesisTimeNs, 'sub'),
         last_height: height(s.lastHeight),
       })),
+      vpr_whitelist: [`vpr:verana:${vprId}`],
+      ecs_whitelist: ecs?.dids ?? [],
+      ecs_whitelist_from_height: encodeInt64(ecs?.fromHeight ?? state.segments[0].initialHeight),
       stopped_at: state.stoppedAtNs === null ? null : encodeTimeNs(state.stoppedAtNs, 'sub'),
       stopped_reason: state.stoppedReason,
       last_error: error

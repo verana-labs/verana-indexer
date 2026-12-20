@@ -716,12 +716,11 @@ describe('ES-QRY-4 participants', () => {
     expect(pending.filter((c: string) => settled.includes(c))).toEqual([])
   })
 
-  test('X12 404 for an ecosystem that does not exist, 400 for a missing or held parameter', async () => {
+  test('X12 404 for an ecosystem that does not exist, 400 for a missing parameter, trust_data is served', async () => {
     expect(await status('/v5/ecosystem/participants?ecosystem_id=999999')).toBe(404)
     expect(await status('/v5/ecosystem/participants')).toBe(400)
-    const r = await fx.get(`/v5/ecosystem/participants?ecosystem_id=${eco}&trust_data=full`)
-    expect(r.status).toBe(400)
-    expect(r.text).toContain('parameter trust_data is not available in this version')
+    expect((await fx.get(`/v5/ecosystem/participants?ecosystem_id=${eco}&trust_data=full`)).status).toBe(200)
+    expect((await fx.get(`/v5/ecosystem/participants?ecosystem_id=${eco}&trust_sections=services`)).status).toBe(400)
   })
 })
 

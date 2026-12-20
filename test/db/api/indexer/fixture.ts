@@ -64,8 +64,8 @@ export async function openIndexerFixture(
 
 export const DATETIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3}|\.[0-9]{6}|\.[0-9]{9})?Z$/
 
-// The two segments of the recordings: 1..340 and 919..961
-export const FIRST_END = 340
+// The two segments of the recordings: 1..918 (blocks 341..918 are empty) and 919..961
+export const FIRST_END = 918
 export const SECOND_START = 919
 export const LAST = 961
 

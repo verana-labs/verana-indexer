@@ -110,10 +110,7 @@ export async function expectSnapshot(
       const expected = await getObject(fx, path, key, height)
       expect(body[field].find((x: any) => x.id === id)).toEqual(expected)
     }
-    for (const x of body[field]) {
-      expect(x).not.toHaveProperty('trust_data')
-      expect(x).not.toHaveProperty('resolved_names')
-    }
+    for (const x of body[field]) expect(x).not.toHaveProperty('trust_data')
   }
   expect(body.participations.length).toBe(links.participations.length)
   body.participations.forEach((p: any, i: number) => {
@@ -300,7 +297,7 @@ export function indexerSnapshotSuite(fx: () => Fx): void {
     for (const q of bad) expectProblem(await getAt(fx(), `/v5/indexer/snapshot?${q}`), 400)
   })
 
-  it('the trust parameters are refused and the response carries no trust field (resolver hold)', async () => {
+  it('the snapshot takes no trust parameter and adds no trust_data', async () => {
     for (const q of ['trusted=true', 'q=a', 'trust_data=summary']) {
       expectProblem(await getAt(fx(), `/v5/indexer/snapshot?vs_id=1&${q}`), 400)
     }
@@ -308,9 +305,10 @@ export function indexerSnapshotSuite(fx: () => Fx): void {
       await getAt(fx(), `/v5/indexer/snapshot?vs_id=${chooseEntries(fx(), fx().o.lastHeight, 1)[0]}`)
     )
     expect(body).not.toHaveProperty('trust_data')
-    for (const key of ['verifiable_services', 'corporations', 'ecosystems', 'credential_schemas', 'accreditations']) {
-      for (const x of body[key]) expect(x).not.toHaveProperty('resolved_names')
+    for (const key of ['verifiable_services', 'corporations', 'ecosystems', 'accreditations']) {
+      for (const x of body[key]) expect(x).toHaveProperty('resolved_names')
     }
+    for (const x of body.credential_schemas) expect(x).not.toHaveProperty('resolved_names')
   })
 
   it('the budget of each embedded entry is the node answer at the evaluation height, null on a failure (N8)', async () => {

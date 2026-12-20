@@ -91,10 +91,11 @@ describe('council scenario', () => {
       expect(json.memberships).toEqual([])
     })
 
-    test('account is required and must be a bech32 account; the trust parameters are of a later version', async () => {
+    test('account is required and must be a bech32 account; trust_data is served', async () => {
       expect((await api.get('/v5/group/corporations-by-member')).status).toBe(400)
       expect((await api.get('/v5/group/corporations-by-member?account=nope')).status).toBe(400)
-      expect((await api.get(`/v5/group/corporations-by-member?account=${A}&trust_data=summary`)).status).toBe(400)
+      expect((await api.get(`/v5/group/corporations-by-member?account=${A}&trust_data=summary`)).status).toBe(200)
+      expect((await api.get(`/v5/group/corporations-by-member?account=${A}&trust_sections=services`)).status).toBe(400)
     })
 
     test('Q29 min_id and max_id bound corporation_id', async () => {

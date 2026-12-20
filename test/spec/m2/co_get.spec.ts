@@ -44,9 +44,8 @@ describe('Q15 L1822 get by id', () => {
       ])
     const c = expectOk(await byId(4)).corporation
     expect(c.trust_deposit).toBeNull()
-    for (const later of ['resolved_names', 'trust_data']) {
-      expect(Object.hasOwn(c, later)).toBe(false)
-    }
+    expect(Object.hasOwn(c, 'resolved_names')).toBe(true)
+    expect(Object.hasOwn(c, 'trust_data')).toBe(false)
   })
 
   it('E7 the id fields are decimal strings and the counters are numbers', async () => {
@@ -176,13 +175,15 @@ describe('Q15 and Q41 errors', () => {
     expectProblem(await byId(1, 'include_deleted=true'), 400)
   })
 
-  it('A11 the trust parameters answer 400 naming the parameter', async () => {
+  it('A11 the trust parameters are accepted, trust_sections needs trust_data', async () => {
     expectOk(await byId(1))
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const res = await byId(1, q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ]) {
+      expectOk(await byId(1, q))
     }
+    expectProblem(await byId(1, 'trust_sections=services'), 400)
   })
 
   it('400 for an At-Block-Height above the last processed block', async () => {

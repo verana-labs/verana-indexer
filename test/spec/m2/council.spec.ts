@@ -176,13 +176,15 @@ describe('COUNCIL-QRY-1 Council', () => {
     expectProblem(await council('', 962), 400)
   })
 
-  it('A11 the trust parameters answer 400 naming the parameter; unknown parameters are 400', async () => {
+  it('A11 the trust parameters are accepted, trust_sections needs trust_data; unknown parameters are 400', async () => {
     expectOk(await council())
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const res = await council(q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ]) {
+      expectOk(await council(q))
     }
+    expectProblem(await council('trust_sections=services'), 400)
     expectProblem(await council('foo=1'), 400)
     expectProblem(await council('limit=1'), 400)
   })
@@ -299,13 +301,15 @@ describe('COUNCIL-QRY-2 validators', () => {
     expectProblem(await validators('', 962), 400)
   })
 
-  it('A11 the trust parameters answer 400 naming the parameter; unknown parameters are 400', async () => {
+  it('A11 the trust parameters are accepted, trust_sections needs trust_data; unknown parameters are 400', async () => {
     expectOk(await validators())
-    for (const q of ['trust_data=summary', 'trust_sections=services', 'trust_service_types=LinkedDomains']) {
-      const res = await validators(q)
-      expectProblem(res, 400)
-      expect(res.json.detail).toBe(`parameter ${q.split('=')[0]} is not available in this version`)
+    for (const q of [
+      'trust_data=summary',
+      'trust_data=full&trust_sections=services&trust_service_types=LinkedDomains',
+    ]) {
+      expectOk(await validators(q))
     }
+    expectProblem(await validators('trust_sections=services'), 400)
     expectProblem(await validators('foo=1'), 400)
     expectProblem(await validators('include_deleted=true'), 400)
   })
