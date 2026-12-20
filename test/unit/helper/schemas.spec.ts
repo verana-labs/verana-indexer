@@ -3,7 +3,7 @@ import { formatErrors, loadSchemas, SCHEMA_FILES, schemaFilesOnDisk, schemas } f
 
 describe('pinned JSON schemas', () => {
   test('every schema file on disk is loaded', () => {
-    expect(schemaFilesOnDisk()).toEqual([...SCHEMA_FILES, 'trqp/profile.json'].sort())
+    expect(schemaFilesOnDisk()).toEqual([...SCHEMA_FILES].sort())
   })
 
   test('all files compile with ajv 2020 and ajv-formats, cross-file refs included', () => {
