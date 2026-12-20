@@ -309,7 +309,7 @@ describe('P1 P3 P4 P5 P7 a close', () => {
 
 describe('A17 the state at a restart', () => {
   const restart = async (td: Record<string, unknown>, closeFirst = true, genesis = at(20)) => {
-    const blocks = emptyBlocks(1, 3, T0)
+    const blocks = emptyBlocks(1, 9, T0)
     if (closeFirst)
       blocks[1] = endBlock(2, at(1), [close(0, '99.900000000000000000', { network_gas_price_native: GAS })])
     await run(blocks)

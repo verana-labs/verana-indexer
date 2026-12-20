@@ -24,8 +24,9 @@ describe('corporation routes', () => {
     expect(() => parseRequest(history, query(''), null, ['', 'v5', 'corporation', 'history', 'x'])).toThrow(/id/)
   })
 
-  test('A11 a parameter of a later milestone is named as not available', () => {
-    expect(() => parseRequest(list, query('trusted=true'), null)).toThrow(/trusted is not available/)
+  test('the trust parameters are parsed, trust_sections needs trust_data', () => {
+    expect(parseRequest(list, query('trusted=true&q=ab'), null).params).toMatchObject({ trusted: true, q: 'ab' })
+    expect(() => parseRequest(list, query('trust_sections=services'), null)).toThrow(/trust_data/)
     expect(parseRequest(list, query('sort=tu'), null).page).toMatchObject({ kind: 'sort' })
     expect(() => parseRequest(list, query('sort=vs_id'), null)).toThrow(/sort/)
     expect(() => parseRequest(list, query('min_accreditations=1'), null)).toThrow(/unknown parameter/)

@@ -488,7 +488,7 @@ describe('genesis', () => {
 
   test('D16 a restart keeps an equal live row without an item, ends one the export lacks with GENESIS_REMOVED', async () => {
     const first = exported([entry({ expires: iso(500) }), entry({ digest: D2, expires: iso(600) })])
-    await run(emptyBlocks(1, 3, T0), first)
+    await run(emptyBlocks(1, 9, T0), first)
     const before = (await diItems()).length
     const again = exported([entry({ expires: iso(500) })])
     const source = new MemorySource(genesisDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
@@ -509,7 +509,7 @@ describe('genesis', () => {
   })
 
   test('D16 a restart that changes a live row rewrites it with a GENESIS item', async () => {
-    await run(emptyBlocks(1, 3, T0), exported([entry({ expires: iso(500) })]))
+    await run(emptyBlocks(1, 9, T0), exported([entry({ expires: iso(500) })]))
     const again = exported([entry({ expires: iso(500), revoked: iso(-5) })])
     const source = new MemorySource(genesisDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
     await makeApplier(t, source, { registry: registry() }).run()
@@ -521,7 +521,7 @@ describe('genesis', () => {
 
   test('D16 M5a1 A9 an ended row is not live for the compare: the export row is a new row, the ended one stays', async () => {
     const first = exported([entry({ expires: iso(20) })])
-    await run(emptyBlocks(1, 30, T0), first)
+    await run(emptyBlocks(1, 39, T0), first)
     expect(await live(1)).toMatchObject({ deleted: true, end_reason: 'EXPIRED' })
     const source = new MemorySource(
       genesisDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])),
@@ -536,7 +536,7 @@ describe('genesis', () => {
   })
 
   test('D16 a digest the tick ended but the node still stores gets a GENESIS row; the later expire_digest lands on it, not on the old row', async () => {
-    await run(emptyBlocks(1, 30, T0), exported([entry({ expires: iso(20) })]))
+    await run(emptyBlocks(1, 39, T0), exported([entry({ expires: iso(20) })]))
     const blocks = emptyBlocks(40, 2, at(51), 'test-2')
     blocks[0] = blk(40, at(51), { endBlock: [expire(20)] }, 'test-2')
     const source = new MemorySource(genesisDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])), blocks)

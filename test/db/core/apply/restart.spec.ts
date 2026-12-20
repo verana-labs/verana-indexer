@@ -43,9 +43,10 @@ const exported = {
   },
 }
 
-// Segment 1: blocks 1-5 of test-1; the node then restarts as test-2 at height 10
-async function firstSegment(): Promise<void> {
-  await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(1, 5, T0))).run()
+// Segment 1: blocks 1-9 of test-1 (or fewer, to leave the earlier chain unfinished); the node then restarts as test-2 at
+// height 10
+async function firstSegment(blocks = 9): Promise<void> {
+  await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(1, blocks, T0))).run()
 }
 const restartSource = (over: { initial?: number; time?: bigint; app?: unknown } = {}) =>
   new MemorySource(
@@ -117,7 +118,7 @@ describe('restart from an exported genesis', () => {
     await firstSegment()
     await makeApplier(t, restartSource()).run()
     const tick = control.ticks.find((c) => c.height === 10)
-    expect(tick).toMatchObject({ source: 'fx_expiry', afterNs: at(4), timeNs: at(61) })
+    expect(tick).toMatchObject({ source: 'fx_expiry', afterNs: at(8), timeNs: at(61) })
     expect(await t.db('fx_time_v').where({ entry_id: 11 }).orderBy('valid_from')).toMatchObject([
       { valid_to: '10', deleted: false },
       { valid_from: '10', deleted: true, end_reason: 'EXPIRED' },
@@ -129,12 +130,12 @@ describe('restart from an exported genesis', () => {
     await makeApplier(t, restartSource()).run()
     const segs = await t.db('segments').orderBy('seq')
     expect(segs).toMatchObject([
-      { seq: 1, chain_id: 'test-1', kind: 'FIRST', initial_height: '1', last_height: '5', vpr_id: 'test-1' },
+      { seq: 1, chain_id: 'test-1', kind: 'FIRST', initial_height: '1', last_height: '9', vpr_id: 'test-1' },
       { seq: 2, chain_id: 'test-2', kind: 'EXPORTED', initial_height: '10', last_height: null, vpr_id: 'test-1' },
     ])
     expect(await state(t.db)).toMatchObject({ history_complete: true, vpr_id: 'test-1', processed_height: '12' })
     expect((await t.db('blocks').orderBy('height')).map((b) => [b.height, b.segment])).toEqual([
-      ...[1, 2, 3, 4, 5].map((h) => [String(h), 1]),
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((h) => [String(h), 1]),
       ...[10, 11, 12].map((h) => [String(h), 2]),
     ])
   })
@@ -146,7 +147,7 @@ describe('restart from an exported genesis', () => {
   })
 
   test('A7 an earlier chain node finishes block initial_height - 1 first', async () => {
-    await firstSegment()
+    await firstSegment(5)
     const previous = new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(6, 4, at(5)))
     const result = await makeApplier(t, restartSource(), { previousSource: previous }).run()
     expect(result.error).toBeNull()
@@ -155,12 +156,16 @@ describe('restart from an exported genesis', () => {
     expect((await t.db('blocks').where('segment', 1)).length).toBe(9)
   })
 
-  test('A7 an earlier chain node that cannot serve leaves a gap', async () => {
-    await firstSegment()
+  test('A7 an earlier chain that cannot be finished is refused, with or without a node of it', async () => {
+    await firstSegment(5)
     const previous = new MemorySource(genesisDoc('test-1', 1, G1, first), [])
-    const result = await makeApplier(t, restartSource(), { previousSource: previous }).run()
-    expect(result.status).toBe('done')
-    expect(await t.db('segments').where('seq', 1).first()).toMatchObject({ last_height: '5' })
+    for (const options of [{ previousSource: previous }, {}]) {
+      const result = await makeApplier(t, restartSource(), options).run()
+      expect(result.status).toBe('stopped')
+      expect(result.error?.message).toContain('the earlier chain is not finished')
+      expect(await t.db('segments')).toHaveLength(1)
+      expect(await state(t.db)).toMatchObject({ processed_height: '5' })
+    }
   })
 
   test('a restart onto a node that serves the genesis of an earlier segment is refused', async () => {
@@ -178,16 +183,16 @@ describe('restart step 1 refusals', () => {
     const result = await makeApplier(t, source, { vprId }).run()
     expect(result.status).toBe('stopped')
     expect(await t.db('segments')).toHaveLength(1)
-    expect(await t.db('blocks')).toHaveLength(5)
-    expect(await state(t.db)).toMatchObject({ is_crawling: false, processed_height: '5' })
+    expect(await t.db('blocks')).toHaveLength(9)
+    expect(await state(t.db)).toMatchObject({ is_crawling: false, processed_height: '9' })
     expect((await state(t.db)).last_error).toMatchObject({ service: 'apply' })
     expect(result.error?.message).toContain('genesis does not continue the indexed chain: start a separate index')
     return result.error?.message as string
   }
 
   test('L5487 initial_height not above the last processed block', async () => {
-    expect(await refused(restartSource({ initial: 5 }))).toContain(
-      'initial_height 5 is not above the last processed block 5'
+    expect(await refused(restartSource({ initial: 9 }))).toContain(
+      'initial_height 9 is not above the last processed block 9'
     )
   })
 
@@ -205,7 +210,7 @@ describe('restart step 1 refusals', () => {
   })
 
   test('the same vpr_id configured on both starts continues', async () => {
-    await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(1, 5, T0)), {
+    await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(1, 9, T0)), {
       vprId: 'vpr-a',
     }).run()
     const result = await makeApplier(t, restartSource(), { vprId: 'vpr-a' }).run()

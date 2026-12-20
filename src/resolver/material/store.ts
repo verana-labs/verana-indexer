@@ -1,0 +1,55 @@
+import { type DidEvaluation, type EvaluationResult, evaluateDid, type VtjscRecord } from './evaluate'
+import { type FetchFn, MaterialFetcher } from './fetcher'
+import { type FetchRecord, type InForce, inForce, type ResourceReader, type ResourceState } from './types'
+
+// What the resolver keeps of the material. The database implements it with the tables of the resolver migration.
+export interface MaterialStore {
+  // the fetches of a URL at or before a block, as their sum
+  resourceStateAt(url: string, height: number): Promise<ResourceState>
+  saveFetches(records: readonly FetchRecord[]): Promise<void>
+  // the own evaluation in force at a block
+  evaluationAt(did: string, height: number): Promise<DidEvaluation | null>
+  // a new version in force from `height`
+  saveEvaluation(height: number, evaluation: DidEvaluation): Promise<void>
+  vtjscRecordAt(url: string, height: number): Promise<VtjscRecord | null>
+  saveVtjscRecord(height: number, record: VtjscRecord): Promise<void>
+}
+
+// The material in force at a block, as stored
+export function storeReader(store: Pick<MaterialStore, 'resourceStateAt'>, height: number): ResourceReader {
+  return { inForce: async (url): Promise<InForce> => inForce(await store.resourceStateAt(url, height)) }
+}
+
+export interface BlockFetchSettings {
+  fetch: FetchFn
+  concurrency: number
+  perHost: number
+  didBudgetMs?: number
+  now?: () => number
+}
+
+// The fetcher of a block: a URL starts from what was stored before the block
+export function blockFetcher(store: Pick<MaterialStore, 'resourceStateAt'>, height: number, s: BlockFetchSettings) {
+  return new MaterialFetcher({
+    height,
+    fetch: s.fetch,
+    state: (url, drained) => store.resourceStateAt(url, drained ? height : height - 1),
+    concurrency: s.concurrency,
+    perHost: s.perHost,
+    didBudgetMs: s.didBudgetMs,
+    now: s.now,
+  })
+}
+
+// Re-evaluates a DID at a block from the material in force there and stores a new version only when it changed
+export async function reevaluate(
+  store: MaterialStore,
+  reader: ResourceReader,
+  did: string,
+  height: number
+): Promise<EvaluationResult> {
+  const previous = await store.evaluationAt(did, height)
+  const result = await evaluateDid(did, reader, previous)
+  if (result.changed) await store.saveEvaluation(height, result.evaluation)
+  return result
+}

@@ -807,7 +807,7 @@ describe('T18 E8 genesis and restart', () => {
   })
 
   test('the seeded deposit goes on from the export, and a restart leaves an equal one, seeds a changed one and ends an absent bar', async () => {
-    await run(emptyBlocks(1, 3, T0), exported())
+    await run(emptyBlocks(1, 9, T0), exported())
     const before = (await items(t.db)).length
     const next = exported()
     next.td.trust_deposits[0] = { ...next.td.trust_deposits[0], tu: '0.250000000000000000' }

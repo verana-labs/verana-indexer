@@ -149,6 +149,11 @@ export class ActivityItemWriter implements ItemWriter {
     this.buffer = []
   }
 
+  // the items not yet flushed, in id order
+  pending(): readonly ActivityItem[] {
+    return this.buffer
+  }
+
   async emit(
     context: ItemContext,
     def: EntityDef,

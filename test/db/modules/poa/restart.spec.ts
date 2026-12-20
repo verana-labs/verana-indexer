@@ -36,7 +36,7 @@ const staking = (...vs: { a: string; n: number; tokens?: string; jailed?: boolea
 async function firstSegment() {
   const result = await makeApplier(
     t,
-    new MemorySource(genesisDoc('test-1', 1, G1, staking({ a: A1, n: 1 }, { a: A2, n: 2 })), emptyBlocks(1, 5, T0))
+    new MemorySource(genesisDoc('test-1', 1, G1, staking({ a: A1, n: 1 }, { a: A2, n: 2 })), emptyBlocks(1, 9, T0))
   ).run()
   expect(result.error).toBeNull()
 }

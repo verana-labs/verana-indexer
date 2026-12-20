@@ -17,7 +17,7 @@ const vectors = JSON.parse(readFileSync(path.join(fixtures, 'jcs_vectors.json'),
   accepted: { chain_id: string; id: number; input: string; stored: string }[]
   refused: { input: string; node_error: string }[]
 }
-const ecsFile = (name: string): string => readFileSync(path.join(fixtures, 'ecs', name), 'utf8')
+const ecsFile = (name: string): string => readFileSync(path.join(fixtures, '..', 'v5', 'ecs', name), 'utf8')
 
 const ECS_FILES: Record<(typeof ECS_KINDS)[number], string> = {
   SERVICE: 'service.json',
@@ -104,6 +104,13 @@ describe('essential schemas (S15)', () => {
       expect(jsonSchemaDigestSri(stored)).toBe(ECS_DIGESTS[kind])
       expect(ecsKindOf(jsonSchemaDigestSri(stored))).toBe(kind)
     }
+  })
+
+  test('the Organization schema recorded on the chains before the VT pin is not essential: no digest but the five is', () => {
+    const recorded = jsonSchemaDigestSri(readFileSync(path.join(fixtures, 'ecs', 'org.json'), 'utf8'))
+    expect(recorded).toBe('sha384-zutvarFnZ75EyRUPBP6TBFQk11WjVy9dxuaK/dD8IhNQMlVsVghBdMAKEzIxrj0L')
+    expect(ecsKindOf(recorded)).toBeNull()
+    expect(ECS_DIGESTS.ORGANIZATION).not.toBe(recorded)
   })
 
   test('ecsKindOf is null for any other digest', () => {

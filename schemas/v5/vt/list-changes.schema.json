@@ -45,13 +45,15 @@
     "channels": {
       "type": "array",
       "uniqueItems": true,
+      "minItems": 1,
       "items": { "enum": ["trust", "identifiers", "credentials", "corporation", "accreditations", "ecosystems", "presentations", "services", "statistics", "service"] },
       "description": "Channel names; all when omitted."
     },
     "includeDepositChanges": {
-      "type": "boolean",
-      "default": false,
-      "description": "Applies to `corporation` and `accreditations`."
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["corporation", "accreditations"] },
+      "description": "The channels whose sub-flag `includeDepositChanges` of the `subscribe` message is `true`; none when omitted; a channel not in `channels` is ignored."
     },
     "limit": {
       "type": "integer",

@@ -1,0 +1,3 @@
+credo.json: documents signed by the Credo build the Verana VS Agent uses (eddsa-jcs-2022 Ed25519, ecdsa-jcs-2019 P-256 and P-384), as VC and VP.
+db-*.json: the same shape signed by an independent implementation (digitalbazaar jcs suites).
+ed2020-vc.json, rdfc-vc.json: a legacy Ed25519Signature2020 credential and an eddsa-rdfc-2022 one, both unsupported suites.

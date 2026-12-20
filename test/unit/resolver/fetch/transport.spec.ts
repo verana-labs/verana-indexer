@@ -53,6 +53,32 @@ describe('success', () => {
     expect(code(await fetchResource(`https://localhost:${s.port}/`, { allowPrivate: true, testing }))).toBe('ok')
   })
 
+  test('listed host names may be private, nothing else', async () => {
+    const s = await startServer((_, res) => body(res, 'x'))
+    const private4 = async () => [{ address: '127.0.0.1', family: 4 as const }]
+    const testing = { resolve: private4, ca: selfSigned().cert }
+    const exact = { allowPrivateHosts: ['a.example'], testing }
+    expect(code(await fetchResource(`https://a.example:${s.port}/`, exact))).toBe('ok')
+    expect(code(await fetchResource(`https://b.example:${s.port}/`, exact))).toBe('ADDRESS_NOT_ALLOWED')
+    const suffix = { allowPrivateHosts: ['.example'], testing }
+    expect(code(await fetchResource(`https://c.example:${s.port}/`, suffix))).toBe('ok')
+    expect(code(await fetchResource(`https://localhost:${s.port}/`, suffix))).toBe('ADDRESS_NOT_ALLOWED')
+    expect(code(await fetchResource(`https://127.0.0.1:${s.port}/`, suffix))).toBe('ADDRESS_NOT_ALLOWED')
+  })
+
+  test('a redirect from a listed host to an unlisted private name or address is refused', async () => {
+    let to = ''
+    const s = await startServer((_, res) => {
+      res.writeHead(302, { location: to }).end()
+    })
+    const testing = { resolve: async () => [{ address: '127.0.0.1', family: 4 as const }], ca: selfSigned().cert }
+    const allow = { allowPrivateHosts: ['.example'], testing }
+    to = `https://localhost:${s.port}/x`
+    expect(code(await fetchResource(`https://a.example:${s.port}/`, allow))).toBe('ADDRESS_NOT_ALLOWED')
+    to = 'https://169.254.169.254/latest/meta-data/'
+    expect(code(await fetchResource(`https://a.example:${s.port}/`, allow))).toBe('ADDRESS_NOT_ALLOWED')
+  })
+
   test('empty 204 body is empty bytes', async () => {
     const s = await startServer((_, res) => {
       res.writeHead(204)

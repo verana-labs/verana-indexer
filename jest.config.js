@@ -2,7 +2,7 @@ const project = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   transform: {
-    '^.+\\.ts$': [
+    '^.+\\.(ts|js)$': [
       'ts-jest',
       {
         tsconfig: 'tsconfig.json',
@@ -11,6 +11,8 @@ const project = {
       },
     ],
   },
+  // ES-module-only packages
+  transformIgnorePatterns: ['/node_modules/(?!(\\.pnpm/)?(@noble|canonicalize))'],
   extensionsToTreatAsEsm: ['.ts'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',

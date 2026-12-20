@@ -54,7 +54,7 @@ const app = (rates: unknown[], auths: unknown[]) => ({
 })
 
 const registry = () => buildRegistry([xr])
-const first = (state: unknown, blocks = emptyBlocks(1, 5, T0)) =>
+const first = (state: unknown, blocks = emptyBlocks(1, 9, T0)) =>
   makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, state), blocks), { registry: registry() }).run()
 const restart = (state: unknown, time = at(60)) =>
   makeApplier(t, new MemorySource(genesisDoc('test-2', 10, time, state), emptyBlocks(10, 3, time + SEC, 'test-2')), {

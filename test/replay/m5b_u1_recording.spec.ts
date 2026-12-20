@@ -225,10 +225,20 @@ m5a1('the state and flags across the synthetic restarts of m5a1', () => {
     const name = nameOf(`m5a1_${run.replace(/\W/g, '_')}`)
     const seen: Seen = { states: new Set(), barred: 0, excludedAbove: 0, renewals: 0, heights: [] }
     await syncRecording(name, path.join(M5A1, 'seg1.jsonl.gz'))
+    // the blocks of the skipped sweep keep the restart contiguous
+    if (run === 'restart-after-skip') await syncRecording(name, path.join(dir, 'blocks-expire-skipped.jsonl.gz'))
     await play(name, path.join(dir, `run-${run}.jsonl.gz`), [Number.MAX_SAFE_INTEGER], seen)
     await history(name, seen.heights)
     expect(seen.states.size).toBeGreaterThan(0)
     if (run === 'restart-removed') expect(seen.states.has('GENESIS_REMOVED')).toBe(true)
     if (run.startsWith('ac-due')) expect(seen.states.has('EXPIRED')).toBe(true)
+  }, 900000)
+
+  test('restart-after-skip without the blocks of the skipped sweep is refused: the earlier chain is not finished', async () => {
+    const name = nameOf('m5a1_restart_after_skip_gap')
+    await syncRecording(name, path.join(M5A1, 'seg1.jsonl.gz'))
+    await expect(syncRecording(name, path.join(dir, 'run-restart-after-skip.jsonl.gz'))).rejects.toThrow(
+      'the earlier chain is not finished: the last processed block 588 is below 590'
+    )
   }, 900000)
 })

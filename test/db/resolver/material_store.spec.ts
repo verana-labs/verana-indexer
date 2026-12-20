@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { DbMaterialStore } from '../../../src/resolver/material/db_store'
+import { evaluateDid, reverseIndexRows } from '../../../src/resolver/material/evaluate'
+import { blockFetcher, storeReader } from '../../../src/resolver/material/store'
+import { party, publishParty, publishVtjsc, selfVtc } from '../../helper/resolver/party'
+import { storeContract } from '../../helper/resolver/store_contract'
+import { World } from '../../helper/resolver/world'
+import { closeServers } from '../../unit/resolver/fetch/helpers'
+import { openTestDb } from '../core/harness'
+
+storeContract('database', async () => {
+  const t = await openTestDb()
+  return { store: new DbMaterialStore(t.db), close: () => t.close() }
+})
+
+describe('material store: reverse indexes', () => {
+  let t: Awaited<ReturnType<typeof openTestDb>>
+  let world: World
+  beforeEach(async () => {
+    t = await openTestDb()
+    world = await World.start()
+  })
+  afterEach(async () => {
+    await closeServers()
+    await t.close()
+  })
+
+  async function stored(height: number) {
+    const eco = party(world, 'e.example')
+    const a = party(world, 'a.example')
+    const jsc = publishVtjsc(world, eco, '/jsc.json')
+    const vtc = selfVtc(world, a, { schemaUrl: jsc })
+    publishParty(world, a, [{ fragment: 'vpr-schemas-service-vtc-vp', path: '/vp.json', credentials: [vtc] }])
+    const store = new DbMaterialStore(t.db)
+    const f = blockFetcher(store, height, { fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
+    await f.fetchDid(a.did)
+    await store.saveFetches(f.records())
+    const { evaluation } = await evaluateDid(a.did, storeReader(store, height))
+    await store.saveEvaluation(height, evaluation)
+    return { store, a, jsc, evaluation }
+  }
+
+  test('digests, VTJSC URLs and issuers of an evaluation are indexed by its version', async () => {
+    const { a, jsc, evaluation } = await stored(4)
+    const want = reverseIndexRows(evaluation)
+    const digests = await t.db('resolver_digest_did').where({ did: a.did, eval_from: '4' }).orderBy('algorithm')
+    expect(digests.map((r) => [r.algorithm, r.digest])).toEqual(
+      want.digests.map((d) => [d.algorithm, d.digest]).sort((x, y) => (x[0] < y[0] ? -1 : 1))
+    )
+    expect(digests[0].digest).toMatch(/^[A-Za-z0-9+/]+={0,2}$/)
+    expect((await t.db('resolver_vtjsc_did').where({ did: a.did })).map((r) => r.url)).toEqual([jsc])
+    expect((await t.db('resolver_issuer_did').where({ did: a.did })).map((r) => r.issuer_did)).toEqual([a.did])
+  })
+
+  test('the credentials a DID presents itself are indexed by their VTJSC URL, rewritten with the version', async () => {
+    const { store, a, jsc, evaluation } = await stored(4)
+    const rows = () => t.db('resolver_presented_vtjsc').where({ did: a.did }).select('url', 'eval_from')
+    expect(await rows()).toEqual([{ url: jsc, eval_from: '4' }])
+    await store.saveEvaluation(4, evaluation)
+    expect(await rows()).toEqual([{ url: jsc, eval_from: '4' }])
+    const elsewhere = {
+      ...evaluation,
+      presentations: evaluation.presentations.map((p) => ({ ...p, serviceId: `${a.did}#other-vtc-vp` })),
+    }
+    await store.saveEvaluation(5, elsewhere)
+    expect(await rows()).toEqual([{ url: jsc, eval_from: '4' }])
+  })
+
+  test('the columns of a stored credential and presentation carry what the readers query', async () => {
+    const { a } = await stored(4)
+    const [cred] = await t.db('did_credential').where({ did: a.did })
+    expect(cred).toMatchObject({
+      eval_from: '4',
+      ord: 0,
+      format: 'W3C_VTC',
+      issuer_did: a.did,
+      subject_id: a.did,
+      proof_valid: true,
+      proof_error: null,
+      proof_method: `${a.did}#key-1`,
+      linked_vp_ords: [0],
+    })
+    expect(cred.proof_key).toBe(a.key.multibase)
+    const [vp] = await t.db('did_linked_vp').where({ did: a.did })
+    expect(vp).toMatchObject({ fetched: true, signature_valid: true, error: null })
+    expect(vp.artifact_id).not.toBeNull()
+    const [version] = await t.db('did_evaluation_v').where({ did: a.did })
+    expect(version).toMatchObject({ valid_from: '4', valid_to: null, did_document_fetched_height: '4' })
+    expect(version.did_document_artifact_id).not.toBeNull()
+  })
+
+  test('a version closes at the block of the next one; saving a block again replaces its version', async () => {
+    const { store, a, evaluation } = await stored(4)
+    await store.saveEvaluation(9, { ...evaluation, services: [] })
+    await store.saveEvaluation(9, { ...evaluation, services: [{ id: `${a.did}#x`, type: 'T', serviceEndpoint: 'u' }] })
+    const rows = await t.db('did_evaluation_v').where({ did: a.did }).orderBy('valid_from')
+    expect(rows.map((r) => [r.valid_from, r.valid_to])).toEqual([
+      ['4', '9'],
+      ['9', null],
+    ])
+    expect((await store.evaluationAt(a.did, 9))?.services).toHaveLength(1)
+    expect(await t.db('did_credential').where({ did: a.did, eval_from: '9' })).toHaveLength(1)
+  })
+})

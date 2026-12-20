@@ -341,7 +341,7 @@ describe('genesis slots', () => {
     const first = {
       feegrant: { allowances: [allowance(GRANTER, GRANTEE), allowance(GRANTER, OTHER, at(500))] },
     }
-    const blocks = emptyBlocks(1, 5, T0)
+    const blocks = emptyBlocks(1, 9, T0)
     blocks[1] = blk(2, at(1), { txs: [grant(undefined, account(4), GRANTEE)] })
     await run(blocks, first)
     expect((await spans()).map(String).sort()).toEqual(['1,', '1,', '2,'])

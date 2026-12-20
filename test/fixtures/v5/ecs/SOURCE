@@ -1,2 +1,2 @@
-verana-labs/verifiable-trust-spec, c7a0f63, schemas/v5/{service,org,persona,ua,badge}.json, byte for byte.
+verana-labs/verifiable-trust-spec, b69e017, schemas/v5/{service,org,persona,ua,badge}.json, byte for byte.
 The ECS-EC digest of each is the SHA-384 of its JCS form without the $id property (see test/spec/m3a/_jcs.ts).

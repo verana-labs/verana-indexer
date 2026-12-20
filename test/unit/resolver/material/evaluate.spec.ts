@@ -1,0 +1,748 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of documents
+import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { sha256Hex } from '../../../../src/resolver/material/canonical'
+import { evaluateDid, reverseIndexRows, sameEvaluation, vtjscRecord } from '../../../../src/resolver/material/evaluate'
+import { blockFetcher, reevaluate, storeReader } from '../../../../src/resolver/material/store'
+import { MemoryStore } from '../../../helper/resolver/memory_store'
+import { type Party, party, publishParty, publishVtjsc, selfVtc } from '../../../helper/resolver/party'
+import { createKey, didDocument, digestOf, jcsOracle, signDocument, vp, vtc } from '../../../helper/resolver/signer'
+import { World } from '../../../helper/resolver/world'
+import { closeServers } from '../fetch/helpers'
+
+let world: World
+let store: MemoryStore
+beforeEach(async () => {
+  world = await World.start()
+  store = new MemoryStore()
+})
+afterEach(closeServers)
+
+// one block: the fetches of the DIDs, stored; the evaluations
+async function block(height: number, dids: string[], urls: string[] = []) {
+  const f = blockFetcher(store, height, { fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
+  await Promise.all(dids.map((d) => f.fetchDid(d)))
+  if (urls.length > 0) await f.fetchVtjscs(urls)
+  await store.saveFetches(f.records())
+  const reader = storeReader(store, height)
+  const out = []
+  for (const did of dids) out.push(await reevaluate(store, reader, did, height))
+  return out
+}
+const at = (height: number) => storeReader(store, height)
+const SERVICE = 'vpr-schemas-service-vtc-vp'
+const ORG = 'vpr-schemas-org-vtc-vp'
+
+function scenario() {
+  const eco = party(world, 'e.example')
+  const a = party(world, 'a.example')
+  const jsc = publishVtjsc(world, eco, '/jsc.json')
+  world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+  const service = selfVtc(world, a, {
+    id: 'urn:uuid:service',
+    schemaUrl: jsc,
+    claims: { name: 'Service A', countryCode: 'AR' },
+    validUntil: '2030-01-01T00:00:00Z',
+  })
+  const org = selfVtc(world, a, { id: 'urn:uuid:org', schemaUrl: jsc, claims: { legalName: 'A Corp' } })
+  publishParty(
+    world,
+    a,
+    [
+      { fragment: SERVICE, path: '/vp-service.json', credentials: [service] },
+      { fragment: ORG, path: '/vp-org.json', credentials: [org] },
+    ],
+    { services: [{ fragment: 'chat', type: 'DIDCommMessaging', endpoint: 'https://a.example/chat' }] }
+  )
+  return { eco, a, jsc, service, org }
+}
+
+describe('the own evaluation of a DID', () => {
+  test('document, services, presentations, credentials, digests and proof outcomes', async () => {
+    const { a, service, org, jsc, eco } = scenario()
+    const [{ evaluation: ev, changed }] = await block(7, [a.did])
+    expect(changed).toBe(true)
+    expect(ev.method).toBe('WEB')
+    expect(ev.didDocument).toEqual({
+      url: world.url('a.example', '/.well-known/did.json'),
+      fetchedHeight: 7,
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      error: null,
+    })
+    expect(ev.services).toEqual([
+      { id: `${a.did}#chat`, type: 'DIDCommMessaging', serviceEndpoint: ['https://a.example/chat'] },
+    ])
+    expect(ev.presentations).toEqual([
+      expect.objectContaining({
+        ord: 0,
+        serviceId: `${a.did}#${SERVICE}`,
+        endpoint: world.url('a.example', '/vp-service.json'),
+        fetched: true,
+        error: null,
+        signatureValid: true,
+        credentialIds: ['urn:uuid:service'],
+      }),
+      expect.objectContaining({
+        ord: 1,
+        serviceId: `${a.did}#${ORG}`,
+        fetched: true,
+        signatureValid: true,
+        credentialIds: ['urn:uuid:org'],
+      }),
+    ])
+    expect(ev.credentials).toHaveLength(2)
+    const [s, o] = ev.credentials
+    expect(s).toMatchObject({
+      identity: createHash('sha256').update(jcsOracle(service)).digest('hex'),
+      format: 'W3C_VTC',
+      id: 'urn:uuid:service',
+      issuerDid: a.did,
+      subjectId: a.did,
+      vtjscUrl: jsc,
+      validFrom: null,
+      validUntil: '2030-01-01T00:00:00Z',
+      validFromNs: null,
+      validUntilNs: 1893456000000000000n,
+      claims: { id: a.did, name: 'Service A', countryCode: 'AR' },
+      digestSha384: digestOf(service, 'sha384'),
+      digestSha512: digestOf(service, 'sha512'),
+      presentations: [0],
+    })
+    expect(s.proof).toEqual({
+      valid: true,
+      code: 'OK',
+      detail: null,
+      used: [
+        {
+          verificationMethod: a.vm,
+          cryptosuite: 'eddsa-jcs-2022',
+          keyType: 'Ed25519',
+          publicKeyMultibase: a.key.multibase,
+          keyText: a.key.multibase,
+        },
+      ],
+      signer: { url: ev.didDocument.url, fetchedHeight: 7, sha256: ev.didDocument.sha256 },
+    })
+    expect(o).toMatchObject({ id: 'urn:uuid:org', digestSha384: digestOf(org, 'sha384'), presentations: [1] })
+
+    const rec = await vtjscRecord(jsc, at(7), 'vna-test')
+    await block(7, [eco.did])
+    const rec2 = await vtjscRecord(jsc, at(7), 'vna-test')
+    expect(rec.resolves).toBe(true)
+    expect(rec).toMatchObject({
+      signerDid: eco.did,
+      vprRef: 'vpr:verana:vna-test:cs:1',
+      vprSchemaId: 1,
+      digestSri: 'sha384-AAAA',
+    })
+    // the signer's document was not fetched yet
+    expect(rec.proof).toEqual({ valid: false, code: 'DID_DOCUMENT_NOT_FETCHED', detail: null, used: [], signer: null })
+    expect(rec2.proof).toMatchObject({ valid: true, code: 'OK' })
+  })
+
+  test('a credential that several presentations carry is one credential', async () => {
+    const { a, jsc, service } = scenario()
+    publishParty(world, a, [
+      { fragment: SERVICE, path: '/vp-service.json', credentials: [service] },
+      {
+        fragment: ORG,
+        path: '/vp-org.json',
+        credentials: [service, selfVtc(world, a, { id: 'urn:uuid:other', schemaUrl: jsc })],
+      },
+    ])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.credentials.map((c) => [c.id, c.presentations])).toEqual([
+      ['urn:uuid:service', [0, 1]],
+      ['urn:uuid:other', [1]],
+    ])
+    expect(ev.presentations[1].credentialIdentities).toEqual([ev.credentials[0].identity, ev.credentials[1].identity])
+  })
+
+  test('only the entries named for credentials are read', async () => {
+    const { a, jsc } = scenario()
+    const other = selfVtc(world, a, { id: 'urn:uuid:x', schemaUrl: jsc })
+    publishParty(world, a, [
+      { fragment: 'vpr-schemas-x-vtjsc-vp', path: '/a.json', credentials: [other] },
+      { fragment: 'other-vtc-vp', path: '/b.json', credentials: [other] },
+      { fragment: 'vpr-schemas-x-vtc-vp-extra', path: '/c.json', credentials: [other] },
+      { fragment: 'vpr-schemas-y-vtc-vp', path: '/d.json', credentials: [other] },
+    ])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.presentations.map((p) => p.endpoint)).toEqual([world.url('a.example', '/d.json')])
+    expect(
+      world.hitsOf('a.example', '/a.json') + world.hitsOf('a.example', '/b.json') + world.hitsOf('a.example', '/c.json')
+    ).toBe(0)
+  })
+
+  test('a presentation not signed by the controller is ignored and reported', async () => {
+    const { a, eco, jsc } = scenario()
+    publishParty(world, a, [
+      {
+        fragment: SERVICE,
+        path: '/vp-service.json',
+        credentials: [selfVtc(world, a, { id: 'urn:uuid:s', schemaUrl: jsc })],
+        signer: eco,
+      },
+      { fragment: ORG, path: '/vp-org.json', credentials: [selfVtc(world, a, { id: 'urn:uuid:o', schemaUrl: jsc })] },
+    ])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.presentations[0]).toMatchObject({
+      fetched: true,
+      signatureValid: false,
+      signature: { code: 'KEY_NOT_FOUND' },
+      credentialIds: ['urn:uuid:s'],
+      credentialIdentities: [],
+    })
+    expect(ev.presentations[1].signatureValid).toBe(true)
+    expect(ev.credentials.map((c) => c.id)).toEqual(['urn:uuid:o'])
+  })
+
+  test('a presentation with no proof, a bad one, one signed with a key of another purpose', async () => {
+    const { a, jsc } = scenario()
+    const c = selfVtc(world, a, { id: 'urn:uuid:c', schemaUrl: jsc })
+    const common = {
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      type: ['VerifiablePresentation'],
+      holder: a.did,
+      verifiableCredential: [c],
+    }
+    const sign = { key: a.key, verificationMethod: a.vm }
+    world.set('a.example', '/vp-service.json', common)
+    world.set(
+      'a.example',
+      '/vp-org.json',
+      vp({ holder: a.did, credentials: [c], sign: { ...sign, tamper: { badSignature: true } } })
+    )
+    world.set('a.example', '/vp-third.json', signDocument(common, { ...sign, purpose: 'assertionMethod' }))
+    world.set('a.example', '/vp-fourth.json', signDocument(common, { ...sign, purpose: 'keyAgreement' }))
+    world.setDid(
+      'a.example',
+      didDocument({
+        did: a.did,
+        keys: [{ fragment: 'key-1', key: a.key }],
+        services: [SERVICE, ORG, 'vpr-schemas-3-vtc-vp', 'vpr-schemas-4-vtc-vp'].map((f, i) => ({
+          fragment: f,
+          endpoint: world.url(
+            'a.example',
+            ['/vp-service.json', '/vp-org.json', '/vp-third.json', '/vp-fourth.json'][i]
+          ),
+        })),
+      })
+    )
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.presentations.map((p) => [p.signatureValid, p.signature?.code])).toEqual([
+      [false, 'NO_PROOF'],
+      [false, 'SIGNATURE_INVALID'],
+      [true, 'OK'],
+      [false, 'PURPOSE_INVALID'],
+    ])
+    expect(ev.credentials).toHaveLength(1)
+    expect(ev.credentials[0].presentations).toEqual([2])
+  })
+
+  test('a credential with a bad proof stays in the evaluation with its digests', async () => {
+    const { a, jsc } = scenario()
+    const bad = vtc({
+      id: 'urn:uuid:bad',
+      issuer: a.did,
+      schemaUrl: jsc,
+      sign: { key: a.key, verificationMethod: a.vm, tamper: { badSignature: true } },
+    })
+    const changed = { ...selfVtc(world, a, { id: 'urn:uuid:changed', schemaUrl: jsc }) } as any
+    changed.credentialSubject = { ...changed.credentialSubject, name: 'other' }
+    const noProof = vtc({
+      id: 'urn:uuid:none',
+      issuer: a.did,
+      schemaUrl: jsc,
+      sign: { key: a.key, verificationMethod: a.vm, tamper: { noProof: true } },
+    })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [bad, changed, noProof] }])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.credentials.map((c) => [c.id, c.proof?.code, c.digestSha384 !== null])).toEqual([
+      ['urn:uuid:bad', 'SIGNATURE_INVALID', true],
+      ['urn:uuid:changed', 'SIGNATURE_INVALID', true],
+      ['urn:uuid:none', 'NO_PROOF', true],
+    ])
+    expect(ev.credentials[0].proof?.valid).toBe(false)
+  })
+
+  test('a credential of another issuer is verified against that issuer, once its document is there', async () => {
+    const { a, eco, jsc } = scenario()
+    const issued = vtc({
+      id: 'urn:uuid:by-eco',
+      issuer: eco.did,
+      subject: a.did,
+      schemaUrl: jsc,
+      sign: { key: eco.key, verificationMethod: eco.vm },
+    })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [issued] }])
+    // the issuer's document is not fetched at this block
+    const [first] = await block(1, [a.did])
+    expect(first.evaluation.credentials[0].proof).toEqual({
+      valid: false,
+      code: 'DID_DOCUMENT_NOT_FETCHED',
+      detail: null,
+      used: [],
+      signer: null,
+    })
+    expect(first.verified).toBe(1)
+
+    // fetching the issuer is no trigger for a: its evaluation is unchanged until it is re-evaluated
+    await block(2, [eco.did])
+    expect((await store.evaluationAt(a.did, 2))?.credentials[0].proof?.code).toBe('DID_DOCUMENT_NOT_FETCHED')
+    const second = await reevaluate(store, at(3), a.did, 3)
+    expect(second.evaluation.credentials[0].proof).toMatchObject({
+      valid: true,
+      code: 'OK',
+      used: [{ verificationMethod: eco.vm, keyType: 'Ed25519' }],
+      signer: { fetchedHeight: 2 },
+    })
+    expect(second.changed).toBe(true)
+    expect(second.verified).toBe(1)
+    expect(second.reused).toBe(1)
+  })
+
+  test('a proof is verified again only when the signer document changed', async () => {
+    const { a, eco, jsc } = scenario()
+    const issued = vtc({
+      id: 'urn:uuid:by-eco',
+      issuer: eco.did,
+      subject: a.did,
+      schemaUrl: jsc,
+      sign: { key: eco.key, verificationMethod: eco.vm },
+    })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [issued] }])
+    await block(1, [a.did, eco.did])
+    const base = await evaluateDid(a.did, at(1), await store.evaluationAt(a.did, 1))
+    expect(base.changed).toBe(false)
+    expect(base.verified).toBe(0)
+    expect(base.reused).toBe(2)
+    expect(base.evaluation).toEqual(await store.evaluationAt(a.did, 1))
+
+    // the same bytes fetched again: same signer document
+    await block(2, [eco.did])
+    const same = await reevaluate(store, at(2), a.did, 2)
+    expect(same.changed).toBe(false)
+    expect(same.verified).toBe(0)
+    expect(store.evaluations.get(a.did)).toHaveLength(1)
+
+    // the issuer's document with another key: the credential is verified again and fails
+    world.setDid(
+      'e.example',
+      didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: createKey('ed25519', 'rotated') }] })
+    )
+    await block(3, [eco.did])
+    const rotated = await reevaluate(store, at(3), a.did, 3)
+    expect(rotated.verified).toBe(1)
+    expect(rotated.reused).toBe(1)
+    expect(rotated.changed).toBe(true)
+    expect(rotated.evaluation.credentials[0].proof).toMatchObject({ valid: false, code: 'SIGNATURE_INVALID' })
+    expect(store.evaluations.get(a.did)).toHaveLength(2)
+
+    // the key is gone from the issuer's document
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [] }))
+    await block(4, [eco.did])
+    expect((await reevaluate(store, at(4), a.did, 4)).evaluation.credentials[0].proof).toMatchObject({
+      code: 'KEY_NOT_FOUND',
+      valid: false,
+    })
+
+    // the key is back: a proof that failed is not verified again until the holder's re-evaluation, which this is
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    await block(5, [eco.did])
+    expect((await store.evaluationAt(a.did, 5))?.credentials[0].proof?.code).toBe('KEY_NOT_FOUND')
+    expect((await reevaluate(store, at(5), a.did, 5)).evaluation.credentials[0].proof?.code).toBe('OK')
+  })
+
+  test('another container than a W3C VTC is identified by its bytes and has no digest', async () => {
+    const { a, jsc } = scenario()
+    const sdJwt = 'eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6d2ViOmEifQ.c2ln~WyJzYWx0Il0~'
+    const enveloped = {
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      id: 'data:application/vc+sd-jwt,abc',
+      type: 'EnvelopedVerifiableCredential',
+    }
+    const plainVc = signDocument(
+      {
+        '@context': ['https://www.w3.org/ns/credentials/v2'],
+        id: 'urn:uuid:plain',
+        type: ['VerifiableCredential'],
+        issuer: a.did,
+        credentialSubject: { id: a.did },
+        credentialSchema: { id: jsc, type: 'JsonSchemaCredential' },
+      },
+      { key: a.key, verificationMethod: a.vm }
+    )
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [sdJwt, enveloped, plainVc] }])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.credentials.map((c) => c.format)).toEqual(['OTHER', 'OTHER', 'OTHER'])
+    expect(ev.credentials[0].identity).toBe(sha256Hex(Buffer.from(sdJwt)))
+    expect(ev.credentials[1].identity).toBe(createHash('sha256').update(jcsOracle(enveloped)).digest('hex'))
+    expect(ev.credentials[1].id).toBe('data:application/vc+sd-jwt,abc')
+    for (const c of ev.credentials) {
+      expect(c).toMatchObject({
+        digestSha384: null,
+        digestSha512: null,
+        proof: null,
+        issuerDid: null,
+        subjectId: null,
+        vtjscUrl: null,
+        claims: null,
+      })
+    }
+    // the VTJSC of a credential of another container is not fetched
+    expect(world.hitsOf('e.example', '/jsc.json')).toBe(0)
+  })
+
+  test('a credential with no subject id, issuer as an object, a list of schemas', async () => {
+    const { a, jsc } = scenario()
+    const c = vtc({
+      id: 'urn:uuid:ns',
+      issuer: a.did,
+      subject: null,
+      schemaUrl: jsc,
+      claims: { name: 'x' },
+      sign: { key: a.key, verificationMethod: a.vm },
+      extra: { issuer: { id: a.did, name: 'A' }, credentialSchema: [{ id: jsc, type: 'JsonSchemaCredential' }] },
+    })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [c] }])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.credentials[0]).toMatchObject({ subjectId: null, issuerDid: a.did, vtjscUrl: jsc, claims: { name: 'x' } })
+  })
+
+  test('a credential that has no canonical form is identified by its text and not digested', async () => {
+    const { a } = scenario()
+    const text = JSON.stringify({
+      '@context': 'https://www.w3.org/ns/credentials/v2',
+      type: ['VerifiablePresentation'],
+      verifiableCredential: [
+        {
+          id: 'urn:uuid:bad',
+          type: ['VerifiableCredential', 'VerifiableTrustCredential'],
+          issuer: a.did,
+          credentialSubject: { id: a.did, name: 'PLACEHOLDER' },
+        },
+      ],
+    }).replace('PLACEHOLDER', '\\ud800')
+    world.set('a.example', '/vp-service.json', { body: text })
+    world.setDid(
+      'a.example',
+      didDocument({
+        did: a.did,
+        keys: [{ fragment: 'key-1', key: a.key }],
+        services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
+      })
+    )
+    // the presentation is not signed, so it is ignored whatever it carries; the reading of it must not throw
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.presentations[0]).toMatchObject({ fetched: true, signatureValid: false })
+  })
+
+  test('a signed presentation of a credential with no canonical form', async () => {
+    const { a } = scenario()
+    const signed = vp({
+      holder: a.did,
+      credentials: [
+        {
+          id: 'urn:uuid:bad',
+          type: ['VerifiableCredential', 'VerifiableTrustCredential'],
+          issuer: a.did,
+          credentialSubject: { id: a.did, name: 'x' },
+        },
+      ],
+      sign: { key: a.key, verificationMethod: a.vm },
+    })
+    // the bad string is only in the credential, not in the signed data
+    const text = JSON.stringify(signed).replace('"name":"x"', '"name":"\\ud800"')
+    world.set('a.example', '/vp-service.json', { body: text })
+    world.setDid(
+      'a.example',
+      didDocument({
+        did: a.did,
+        keys: [{ fragment: 'key-1', key: a.key }],
+        services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
+      })
+    )
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    // the signature does not hold (and its data has no canonical form either): nothing is carried
+    expect(ev.presentations[0].signatureValid).toBe(false)
+    expect(ev.credentials).toEqual([])
+  })
+
+  test('key forms of the signer: Multikey, JsonWebKey2020 on P-256', async () => {
+    const eco = party(world, 'e.example')
+    const a = party(world, 'a.example')
+    const p256 = createKey('p256')
+    const jsc = publishVtjsc(world, eco, '/jsc.json')
+    const issued = vtc({
+      id: 'urn:uuid:p',
+      issuer: a.did,
+      schemaUrl: jsc,
+      sign: { key: p256, verificationMethod: `${a.did}#p`, purpose: 'assertionMethod' },
+    })
+    const holderVp = vp({ holder: a.did, credentials: [issued], sign: { key: a.key, verificationMethod: a.vm } })
+    world.set('a.example', '/vp-service.json', holderVp)
+    world.setDid(
+      'a.example',
+      didDocument({
+        did: a.did,
+        keys: [
+          { fragment: 'key-1', key: a.key },
+          { fragment: 'p', key: p256, format: 'JsonWebKey2020' },
+        ],
+        services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
+      })
+    )
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.credentials[0].proof).toMatchObject({
+      valid: true,
+      used: [
+        {
+          cryptosuite: 'ecdsa-jcs-2019',
+          keyType: 'P-256',
+          publicKeyMultibase: null,
+          keyText: expect.stringMatching(/^jwk:EC:P-256:/),
+        },
+      ],
+    })
+  })
+})
+
+describe('what is not a DID with a document', () => {
+  test('another method, not a DID, a DID that maps to nothing', async () => {
+    for (const [did, method, error] of [
+      ['did:example:abc', 'UNSUPPORTED', 'UNREACHABLE'],
+      ['did:key:z6Mk', 'UNSUPPORTED', 'UNREACHABLE'],
+      ['vpr:verana:x:cs:1', 'NOT_A_DID', null],
+      ['did:web:a.example:..:x', 'UNSUPPORTED', 'UNREACHABLE'],
+    ] as const) {
+      const r = await evaluateDid(did, at(1))
+      expect(r.evaluation).toEqual({
+        did,
+        method,
+        didDocument: { url: null, fetchedHeight: null, sha256: null, error },
+        services: [],
+        presentations: [],
+        credentials: [],
+      })
+    }
+    expect(world.totalHits).toBe(0)
+  })
+
+  test('a DID with no document in force', async () => {
+    const a = party(world, 'a.example')
+    const [r] = await block(3, [a.did])
+    expect(r.evaluation.method).toBe('WEB')
+    expect(r.evaluation.didDocument).toEqual({
+      url: world.url('a.example', '/.well-known/did.json'),
+      fetchedHeight: null,
+      sha256: null,
+      error: 'UNREACHABLE',
+    })
+    expect(r.evaluation.presentations).toEqual([])
+    expect(r.changed).toBe(true)
+  })
+
+  test('a DID never fetched has an evaluation of nothing', async () => {
+    const a = party(world, 'a.example')
+    const r = await evaluateDid(a.did, at(3))
+    expect(r.evaluation.didDocument).toEqual({
+      url: world.url('a.example', '/.well-known/did.json'),
+      fetchedHeight: null,
+      sha256: null,
+      error: null,
+    })
+  })
+})
+
+describe('failed fetches in the evaluation (FETCH-8)', () => {
+  test('a presentation that fails keeps its copy for one fetch, then goes', async () => {
+    const { a } = scenario()
+    const [{ evaluation: one }] = await block(1, [a.did])
+    expect(one.credentials).toHaveLength(2)
+    world.set('a.example', '/vp-org.json', { body: {}, status: 502 })
+
+    const [{ evaluation: two, changed }] = await block(2, [a.did])
+    expect(changed).toBe(true)
+    expect(two.presentations[1]).toMatchObject({ fetched: true, error: 'UNREACHABLE', signatureValid: true })
+    expect(two.presentations[1].artifact?.fetchedHeight).toBe(1)
+    expect(two.credentials.map((c) => c.id)).toEqual(['urn:uuid:service', 'urn:uuid:org'])
+
+    const [{ evaluation: three }] = await block(3, [a.did])
+    expect(three.presentations[1]).toMatchObject({
+      fetched: false,
+      error: 'UNREACHABLE',
+      signatureValid: null,
+      artifact: null,
+      credentialIds: [],
+    })
+    expect(three.credentials.map((c) => c.id)).toEqual(['urn:uuid:service'])
+  })
+
+  test('a DID Document that fails keeps its copy, with the error', async () => {
+    const { a } = scenario()
+    await block(1, [a.did])
+    world.set('a.example', '/.well-known/did.json', { body: '', status: 500 })
+    const [{ evaluation: two }] = await block(2, [a.did])
+    expect(two.didDocument).toMatchObject({ fetchedHeight: 1, error: 'UNREACHABLE' })
+    expect(two.credentials).toHaveLength(2)
+    const [{ evaluation: three }] = await block(3, [a.did])
+    expect(three.didDocument).toMatchObject({ fetchedHeight: null, sha256: null, error: 'UNREACHABLE' })
+    expect(three.presentations).toEqual([])
+    expect(three.credentials).toEqual([])
+  })
+
+  test('a presentation the new document no longer names is dropped at once', async () => {
+    const { a, service } = scenario()
+    await block(1, [a.did])
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [service] }])
+    const [{ evaluation: two }] = await block(2, [a.did])
+    expect(two.presentations).toHaveLength(1)
+    expect(two.credentials.map((c) => c.id)).toEqual(['urn:uuid:service'])
+  })
+})
+
+describe('the VTJSC record', () => {
+  test('a bare credential and a presentation that carries it', async () => {
+    const eco = party(world, 'e.example')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const url = publishVtjsc(world, eco, '/jsc.json', { vprRef: 'vpr:verana:vna-test:cs:12', digestSri: 'sha384-XYZ' })
+    const carried = (world.docs.get('e.example/jsc.json')?.body ?? {}) as any
+    world.set(
+      'e.example',
+      '/jsc-vp.json',
+      vp({ holder: eco.did, credentials: [carried], sign: { key: eco.key, verificationMethod: eco.vm } })
+    )
+    const vpUrl = world.url('e.example', '/jsc-vp.json')
+    await block(1, [eco.did], [url, vpUrl])
+    const bare = await vtjscRecord(url, at(1), 'vna-test')
+    expect(bare).toMatchObject({
+      resolves: true,
+      fetchedHeight: 1,
+      error: null,
+      signerDid: eco.did,
+      vprRef: 'vpr:verana:vna-test:cs:12',
+      vprSchemaId: 12,
+      digestSri: 'sha384-XYZ',
+    })
+    expect(bare.proof).toMatchObject({ valid: true, code: 'OK', used: [{ verificationMethod: eco.vm }] })
+    const wrapped = await vtjscRecord(vpUrl, at(1), 'vna-test')
+    expect(wrapped).toMatchObject({ resolves: true, signerDid: eco.did, vprSchemaId: 12 })
+    expect(wrapped.proof?.valid).toBe(true)
+  })
+
+  test('the reference names a schema only of the indexed VPR', async () => {
+    const eco = party(world, 'e.example')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const refs: [string, number | null][] = [
+      ['vpr:verana:vna-test:cs:5', 5],
+      ['vpr:verana:other:cs:5', null],
+      ['vpr:verana:vna-test:cs:x', null],
+      ['vpr:verana:vna-test:cs:5:more', null],
+      ['https://example.org/schema', null],
+      ['vpr:verana:vna-test:cs:99999999999999999999', null],
+    ]
+    const urls: string[] = []
+    for (const [i, [ref]] of refs.entries()) urls.push(publishVtjsc(world, eco, `/j${i}.json`, { vprRef: ref }))
+    await block(1, [eco.did], urls)
+    for (const [i, [ref, id]] of refs.entries()) {
+      const rec = await vtjscRecord(urls[i], at(1), 'vna-test')
+      expect([ref, rec.vprRef, rec.vprSchemaId, rec.resolves]).toEqual([ref, ref, id, true])
+    }
+  })
+
+  test('not resolved: not fetched, and every body that is no JSON Schema Credential is a fetch failure', async () => {
+    const eco = party(world, 'e.example')
+    world.set('e.example', '/array.json', '[1]')
+    world.set('e.example', '/other.json', { type: ['VerifiableCredential'], issuer: eco.did })
+    world.set('e.example', '/vp-two.json', {
+      type: ['VerifiablePresentation'],
+      verifiableCredential: [
+        { type: ['VerifiableCredential', 'JsonSchemaCredential'], id: 'a' },
+        { type: ['VerifiableCredential', 'JsonSchemaCredential'], id: 'b' },
+      ],
+    })
+    world.set('e.example', '/500.json', { body: {}, status: 500 })
+    const urls = ['/missing.json', '/array.json', '/other.json', '/vp-two.json', '/500.json'].map((p) =>
+      world.url('e.example', p)
+    )
+    await block(1, [], urls)
+    const records = []
+    for (const u of urls) records.push(await vtjscRecord(u, at(1), 'vna-test'))
+    expect(records.map((r) => r.resolves)).toEqual([false, false, false, false, false])
+    expect(records.map((r) => r.error)).toEqual(Array(5).fill('UNREACHABLE'))
+    expect(records.map((r) => r.proof)).toEqual([null, null, null, null, null])
+    // never fetched
+    const never = await vtjscRecord(world.url('e.example', '/never.json'), at(1), 'vna-test')
+    expect(never).toMatchObject({ resolves: false, error: null, fetchedHeight: null })
+  })
+
+  test('a body that is JSON but no JSON Schema Credential keeps the earlier copy in force', async () => {
+    const eco = party(world, 'e.example')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const url = publishVtjsc(world, eco, '/jsc.json')
+    const good = world.docs.get('e.example/jsc.json')?.body
+    await block(1, [eco.did], [url])
+    world.set('e.example', '/jsc.json', { type: ['VerifiableCredential'], issuer: eco.did })
+    await block(2, [], [url])
+    expect(await vtjscRecord(url, at(2), 'vna-test')).toMatchObject({ resolves: true, fetchedHeight: 1 })
+    await block(3, [], [url])
+    expect(await vtjscRecord(url, at(3), 'vna-test')).toMatchObject({ resolves: false, error: 'UNREACHABLE' })
+    world.set('e.example', '/jsc.json', good as never)
+    await block(4, [], [url])
+    expect(await vtjscRecord(url, at(4), 'vna-test')).toMatchObject({ resolves: true, fetchedHeight: 4 })
+  })
+
+  test('a VTJSC with a bad proof, and one signed by a key its signer does not list', async () => {
+    const eco = party(world, 'e.example')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    world.set('e.example', '/bad.json', vtjscDoc(eco, { tamper: { badSignature: true } }))
+    world.set('e.example', '/unlisted.json', vtjscDoc(eco, { verificationMethod: `${eco.did}#other` }))
+    const urls = ['/bad.json', '/unlisted.json'].map((p) => world.url('e.example', p))
+    await block(1, [eco.did], urls)
+    expect((await vtjscRecord(urls[0], at(1), 'v')).proof).toMatchObject({ valid: false, code: 'SIGNATURE_INVALID' })
+    expect((await vtjscRecord(urls[1], at(1), 'v')).proof).toMatchObject({ valid: false, code: 'KEY_NOT_FOUND' })
+  })
+})
+
+function vtjscDoc(eco: Party, o: { tamper?: { badSignature?: boolean }; verificationMethod?: string }) {
+  return signDocument(
+    {
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      id: 'https://e.example/x.json',
+      type: ['VerifiableCredential', 'JsonSchemaCredential'],
+      issuer: eco.did,
+      credentialSubject: { id: 'vpr:verana:v:cs:1', jsonSchema: { $ref: 'vpr:verana:v:cs:1' }, digestSRI: 'sha384-A' },
+    },
+    { key: eco.key, verificationMethod: o.verificationMethod ?? eco.vm, tamper: o.tamper }
+  )
+}
+
+describe('equality of evaluations', () => {
+  test('bigint and key order do not matter', async () => {
+    const { a } = scenario()
+    const [{ evaluation }] = await block(1, [a.did])
+    const copy = structuredClone(evaluation)
+    expect(sameEvaluation(evaluation, copy)).toBe(true)
+    copy.credentials[0].validUntilNs = 1n
+    expect(sameEvaluation(evaluation, copy)).toBe(false)
+  })
+})
+
+describe('reverse index rows', () => {
+  test('digests under both algorithms, VTJSC URLs and issuers', async () => {
+    const { a, jsc, service, org } = scenario()
+    const [{ evaluation }] = await block(1, [a.did])
+    expect(reverseIndexRows(evaluation)).toEqual({
+      digests: [
+        { digest: digestOf(service, 'sha384'), algorithm: 'sha384' },
+        { digest: digestOf(service, 'sha512'), algorithm: 'sha512' },
+        { digest: digestOf(org, 'sha384'), algorithm: 'sha384' },
+        { digest: digestOf(org, 'sha512'), algorithm: 'sha512' },
+      ],
+      vtjscUrls: [jsc],
+      issuerDids: [a.did],
+    })
+  })
+})

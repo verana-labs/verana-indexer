@@ -138,7 +138,7 @@ describe('TD-QRY-4 to TD-QRY-6 parameters', () => {
     }
   })
 
-  test('for_corporation_id is served, the trust parameters of later versions answer 400 with the standard text', () => {
+  test('for_corporation_id is served, the trust parameters are served on the list only', () => {
     expect(failure(get, 'vs_id=1&schema_id=2&role=ISSUER&for_corporation_id=3')).toBeNull()
     expect(failure(get, 'vs_id=1&schema_id=2&role=ISSUER&for_corporation_id=-1')?.status).toBe(400)
     // TD-QRY-4 lists no trust parameter and TD-QRY-6 no parameter beyond the key
@@ -148,12 +148,9 @@ describe('TD-QRY-4 to TD-QRY-6 parameters', () => {
     for (const name of ['for_corporation_id', 'trust_data', 'trust_sections', 'trust_service_types']) {
       expect(failure(history, `vs_id=1&schema_id=2&role=ISSUER&${name}=3`)?.detail).toBe(`unknown parameter "${name}"`)
     }
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types']) {
-      expect(failure(list, `${name}=x`)).toEqual({
-        status: 400,
-        detail: `parameter ${name} is not available in this version`,
-      })
-    }
+    expect(failure(list, 'trust_data=summary')).toBeNull()
+    expect(failure(list, 'trust_data=x')?.status).toBe(400)
+    expect(failure(list, 'trust_sections=services')?.status).toBe(400)
   })
 
   test('the filters are typed, and a repeated or unknown parameter is refused', () => {

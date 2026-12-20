@@ -38,11 +38,13 @@ const withDeposit = (value: string): AppState => ({
   vs: { ...base.vs, params: { ...base.vs.params, vs_registration_deposit: value } },
 })
 
-// Segment 1: block 2 changes vs_registration_deposit from 0 to 777; then a restart at height 10 under another chain id
+// Segment 1: block 2 changes vs_registration_deposit from 0 to 777, blocks 3 to 9 follow; then a restart at height 10 under
+// another chain id
 async function run(exported: AppState): Promise<void> {
   const first = new MemorySource(genesisDoc('test-1', 1, G1, withDeposit('0')), [
     blk(1, T0),
     blk(2, at(1), { txs: [tx([vev('update_module_parameters', { module: 'vs', msg_index: '0' })], {}, [update])] }),
+    ...emptyBlocks(3, 7, at(2)),
   ])
   expect((await makeApplier(t, first, { registry }).run()).error).toBeNull()
   const second = new MemorySource(genesisDoc('test-2', 10, at(60), exported), emptyBlocks(10, 2, at(61), 'test-2'))

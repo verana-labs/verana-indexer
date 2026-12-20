@@ -9,10 +9,11 @@
     "maxSize": 10000000,
     "includes": [
       "**",
-      "!**/test/fixtures/v5/schemas",
+      "!**/schemas/v5",
       "!**/test/fixtures/v5/ecs",
       "!**/test/fixtures/recordings",
-      "!**/src/gen"
+      "!**/src/gen",
+      "!**/src/trqp/schemas"
     ]
   },
   "formatter": {

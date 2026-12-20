@@ -7,6 +7,9 @@ import { applierSettings } from '../../core/apply/settings'
 import { RpcSource } from '../../core/fetch/rpc_source'
 import { loadRegistry } from '../../core/registry'
 import type { Logger } from '../../core/types'
+import { materialHooks, materialSettings } from '../../resolver/hooks'
+import { ResolverRunner } from '../../resolver/runner'
+import { resolverSettings } from '../../resolver/settings'
 
 @Service({ name: 'applier' })
 export default class ApplierService extends BaseService {
@@ -19,6 +22,7 @@ export default class ApplierService extends BaseService {
 
   async started() {
     const settings = applierSettings()
+    const resolver = resolverSettings()
     if (!settings.chainRpc && !settings.genesisFile) {
       this.logger.warn('CHAIN_RPC is not set: the applier does not start')
       return
@@ -42,6 +46,9 @@ export default class ApplierService extends BaseService {
       prefetch: { maxBytes: settings.prefetchBytes },
       blockIntervalMs: settings.blockIntervalMs,
       follow: true,
+      phase2: new ResolverRunner(knex, materialHooks(materialSettings(resolver))),
+      resolverWork: true,
+      ecsWhitelist: resolver.ecsWhitelist,
       onProcessed: (height) => {
         void this.broker.emit('indexer.block.processed', { height })
       },

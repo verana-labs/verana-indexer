@@ -1,4 +1,6 @@
 import type { Knex } from 'knex'
+import { syncEcsWhitelist } from '../../resolver/whitelist'
+import { classifyBlock, hasStreamSource, streamRow, writeWork } from '../../resolver/work'
 import { ActivityItemWriter, type ItemWriterOptions } from '../activity/item_writer'
 import { splitBlockWithProposals } from '../batch/split'
 import { type Codecs, createCodecs, decodeBlock } from '../decode'
@@ -18,6 +20,7 @@ import { VersionStore } from '../store/store'
 import { type Batch, type BlockCtx, type DecodedBlock, type Logger, type Segment, type Trx } from '../types'
 import { BlockRows, SkipCounter } from './buffers'
 import { moduleOfEvent, VPR_MODULES, withModule } from './event_key'
+import type { Phase2 } from './phase2'
 import { ProposalCache } from './proposals'
 import { TickSchedule } from './schedule'
 import { blockTime, closeSegment, type IndexerState, insertSegment, readSegments, readState } from './state'
@@ -55,8 +58,12 @@ export interface ApplierOptions {
   codecs?: Codecs
   decode?: (raw: RawBlock, chainId: string) => DecodedBlock
   items?: ItemWriterOptions
-  // phase 2 of a block with resolver work (empty until the resolver exists)
-  phase2?: (trx: Trx, height: number) => Promise<void>
+  // phase 2 of a block with resolver work
+  phase2?: Phase2
+  // write the resolver work the events of each block ask for (needs phase2 to run it)
+  resolverWork?: boolean
+  // WL-ECS list in the configuration; a different one opens a new version at the next block
+  ecsWhitelist?: readonly string[]
   sleep?: (ms: number) => Promise<void>
   now?: () => number
   // called after a commit that moved processed_height
@@ -90,6 +97,9 @@ interface Run {
   skips: SkipCounter
   scheduled: boolean
   resolverWork: boolean
+  bootstrapped: boolean
+  // blocks whose only resolver work is recording their envelopes, done by the commit of the batch
+  streams: number[]
 }
 
 export class BlockError extends Error {
@@ -140,6 +150,12 @@ export class Applier {
   private attempt = 0
   private blocksApplied = 0
   private commits = 0
+  // node latest height of the range being synced: blocks within one of it are at the tip
+  private tipHeight = Number.POSITIVE_INFINITY
+  // the start bootstrap has run: every block fetches at its triggers from then on
+  private bootstrapped = false
+  private materialStored = false
+  private firstHeight: number | null = null
 
   constructor(private readonly opts: ApplierOptions) {
     this.db = opts.db
@@ -224,6 +240,7 @@ export class Applier {
     } else {
       await this.plan(parseGenesis(await loadGenesis(this.opts.source, this.opts.genesisFile)))
     }
+    if (this.opts.ecsWhitelist) await syncEcsWhitelist(this.db, this.opts.ecsWhitelist, this.nextHeight())
     for (;;) {
       if (this.aborted) return
       const next = this.nextHeight()
@@ -233,7 +250,9 @@ export class Applier {
         await this.sleep(this.blockIntervalMs)
         continue
       }
+      this.tipHeight = latest
       await this.syncRange(this.opts.source, next, latest)
+      this.tipHeight = Number.POSITIVE_INFINITY
     }
   }
 
@@ -275,13 +294,19 @@ export class Applier {
     if (applied <= processedHeight) return
     const time = await blockTime(this.db, applied)
     if (time === null) throw new Error(`block ${applied} is applied but has no stored time`)
+    const started = await this.db('resolver_work')
+      .where({ height: String(applied), kind: 'BOOTSTRAP' })
+      .first('id')
     await this.finishPhase2(applied, time)
+    if (started !== undefined) this.bootstrapped = true
   }
 
   private async finishPhase2(height: number, timeNs: bigint): Promise<void> {
+    const phase2 = this.opts.phase2
+    const prepared = phase2 ? await phase2.prepare(height) : undefined
     const trx = await this.db.transaction()
     try {
-      await this.opts.phase2?.(trx, height)
+      await phase2?.commit(trx, height, prepared)
       await trx('indexer_state')
         .where('id', 1)
         .update({
@@ -322,12 +347,13 @@ export class Applier {
     const stored = this.state.vprId ?? this.segments[0].vprId ?? this.segments[0].chainId
     const vprId = resolveVprId(genesis.appState, this.opts.vprId, stored)
 
+    // the earlier chain is finished up to its last block, else the index is separate
     if (this.opts.previousSource && this.state.processedHeight < genesis.initialHeight - 1) {
       try {
         await this.syncRange(this.opts.previousSource, this.state.processedHeight + 1, genesis.initialHeight - 1)
       } catch (error) {
         if (!(error instanceof HeightNotFound)) throw error
-        this.log.warn('the earlier chain cannot be finished, a gap stays', { height: error.height })
+        this.log.warn('the earlier chain cannot be finished', { height: error.height })
       }
     }
     const failed = continuityFailures({
@@ -416,6 +442,8 @@ export class Applier {
       skips: new SkipCounter(),
       scheduled: false,
       resolverWork: false,
+      bootstrapped: false,
+      streams: [],
     }
   }
 
@@ -449,6 +477,7 @@ export class Applier {
           heartbeat_at_ns: processedAt(this.now()),
           ...runningStatus,
         })
+      if (run.streams.length > 0) await this.opts.phase2?.recordStream?.(run.trx, run.streams)
       await run.trx.commit()
     } catch (error) {
       await this.rollback(run)
@@ -456,6 +485,7 @@ export class Applier {
     }
     this.commits++
     this.attempt = 0
+    if (run.bootstrapped) this.bootstrapped = true
     const priorProcessed = this.state.processedHeight
     this.state = {
       ...this.state,
@@ -506,6 +536,7 @@ export class Applier {
         touched = true
       }
       if (afterNs === null) throw new Error('no previous block time for the trigger window')
+      this.firstHeight ??= block.height
       if (block.timeNs < afterNs) throw new Error(`block time ${block.timeNs} is before the previous time ${afterNs}`)
 
       await this.cache.load(run.trx, block)
@@ -516,6 +547,7 @@ export class Applier {
       if (handled > 0) touched = true
       if (await this.tick(run, ctx, afterNs)) touched = true
 
+      if (this.opts.resolverWork && (await this.classify(run, block))) run.resolverWork = true
       await this.items.flush(run.trx)
       await this.metrics.flush(run.trx, block.height, block.timeNs)
       run.rows.add(block, (run.segment as Segment).seq, this.step)
@@ -527,6 +559,39 @@ export class Applier {
     } catch (error) {
       throw error instanceof BlockError ? error : new BlockError(raw.height, error)
     }
+  }
+
+  // The resolver work of the block's events, written inside the block's transaction; true when phase 2 has work
+  private async classify(run: Run, block: DecodedBlock): Promise<boolean> {
+    const items = this.items.pending()
+    const atTip = this.bootstrapped || run.bootstrapped || block.height >= this.tipHeight - 1
+    const bootstrap = !this.bootstrapped && !run.bootstrapped && block.height >= this.tipHeight - 1
+    if (items.length === 0 && !bootstrap) return false
+    const replayed = this.firstHeight !== null && block.height > this.firstHeight
+    const rows = await classifyBlock(run.trx, {
+      height: block.height,
+      items,
+      fetch: atTip,
+      bootstrap,
+      replayed,
+    })
+    const source = hasStreamSource(items)
+    if (rows.length === 0 && !source) return false
+    // a replay with no stored material has nothing for phase 2 to do, but the envelopes of the block are still recorded
+    const live = atTip || (await this.hasMaterial(run.trx))
+    await writeWork(run.trx, rows, !live)
+    if (bootstrap) run.bootstrapped = true
+    if (live && rows.length > 0) return true
+    if (source) {
+      await writeWork(run.trx, [streamRow(block.height, atTip)], true)
+      run.streams.push(block.height)
+    }
+    return false
+  }
+
+  private async hasMaterial(trx: Trx): Promise<boolean> {
+    if (!this.materialStored) this.materialStored = (await trx('resolver_artifact').first('id')) !== undefined
+    return this.materialStored
   }
 
   // Seeds a first genesis, or compares an exported one with the state after the last block of the earlier chain

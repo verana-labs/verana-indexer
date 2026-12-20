@@ -1,2 +1,5 @@
 genesis.json
 genesis.json.backup
+node_modules
+dist
+.git

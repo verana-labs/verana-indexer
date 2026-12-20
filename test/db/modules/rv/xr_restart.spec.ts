@@ -43,7 +43,7 @@ const app = (rates: unknown[]) => ({
 })
 const registry = () => buildRegistry([xr])
 const first = (state: unknown) =>
-  makeApplier(t, new MemorySource(genesisDoc('test-1', 1, at(-5), state), emptyBlocks(1, 5, T0)), {
+  makeApplier(t, new MemorySource(genesisDoc('test-1', 1, at(-5), state), emptyBlocks(1, 9, T0)), {
     registry: registry(),
   }).run()
 const restart = (state: unknown, time = at(60)) =>
@@ -53,7 +53,7 @@ const restart = (state: unknown, time = at(60)) =>
 
 describe('RV restart: a rate whose expires falls between the segments', () => {
   test('the same value reached at the restart gives the same outcome whether or not the export changed the rate', async () => {
-    // both rates expire at(30): after the last block of segment 1 (at(4)), before the genesis of segment 2 (at(60))
+    // both rates expire at(30): after the last block of segment 1 (at(8)), before the genesis of segment 2 (at(60))
     const base = [rate(1, { expires: iso(at(30)) }), rate(2, { expires: iso(at(30)) })]
     await first(app(base))
     expect(await items(t.db).then((r) => r.filter((i) => i.origin === 'END_BLOCK'))).toEqual([])

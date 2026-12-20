@@ -26,6 +26,8 @@ export type NameResolver = (hostname: string) => Promise<ResolvedAddress[]>
 export interface FetchOptions {
   // Local test network only.
   allowPrivate?: boolean
+  // Local test network only: names (or suffixes with a leading dot) that may resolve to private addresses.
+  allowPrivateHosts?: string[]
   // Unit tests only.
   testing?: { resolve?: NameResolver; timeoutMs?: number; ca?: string | Buffer; connectTo?: string }
 }
@@ -66,6 +68,9 @@ function decoders(header: string | string[] | undefined) {
 
 export async function fetchResource(url: string, opts: FetchOptions = {}): Promise<FetchResult> {
   const allowPrivate = opts.allowPrivate === true
+  const privateHosts = (opts.allowPrivateHosts ?? []).map((h) => h.toLowerCase())
+  const privateName = (name: string) =>
+    privateHosts.some((h) => (h.startsWith('.') ? name.toLowerCase().endsWith(h) : name.toLowerCase() === h))
   const resolve = opts.testing?.resolve ?? systemResolver
   const timeoutMs = opts.testing?.timeoutMs ?? FETCH_TIMEOUT_MS
   const abort = new AbortController()
@@ -90,7 +95,7 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
             const list = family ? found.filter((f) => f.family === family) : found
             if (list.length === 0)
               return cb(Object.assign(new Error(`no address for ${hostname}`), { code: 'ENOTFOUND' }), '', 4)
-            if (!allowPrivate && list.some((f) => isRefusedAddress(f.address))) {
+            if (!allowPrivate && !privateName(hostname) && list.some((f) => isRefusedAddress(f.address))) {
               fail('ADDRESS_NOT_ALLOWED')
               return cb(Object.assign(new Error('address not allowed'), { code: 'ADDRESS_NOT_ALLOWED' }), '', 4)
             }

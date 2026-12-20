@@ -15,9 +15,12 @@ const applier = new Applier({
   decode,
   partitionStep: 1000,
   commitBlocks: 2,
-  phase2: async (_trx, height) => {
-    process.stdout.write(`PHASE2 ${height}\n`)
-    await new Promise<void>(() => undefined)
+  phase2: {
+    prepare: async () => undefined,
+    commit: async (_trx, height) => {
+      process.stdout.write(`PHASE2 ${height}\n`)
+      await new Promise<void>(() => undefined)
+    },
   },
 })
 await applier.run()

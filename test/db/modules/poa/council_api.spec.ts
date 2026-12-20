@@ -217,12 +217,11 @@ describe('COUNCIL-QRY-2 List Validators (N17 Q39 Q40)', () => {
     expect(await ids(`account=${A1}&corporation_id=2`)).toEqual([])
   })
 
-  test('Q39 a malformed filter value is 400, as is an unknown parameter; M8b parameters say not available', async () => {
+  test('Q39 a malformed filter value is 400, as is an unknown parameter; trust_data is served', async () => {
     for (const q of ['account=nope', 'corporation_id=0', 'corporation_id=x', 'status=bonded', 'jailed=yes', 'extra=1'])
       expect((await get(`/v5/council/validators?${q}`)).status).toBe(400)
-    const later = await get('/v5/council/validators?trust_data=summary')
-    expect(later.status).toBe(400)
-    expect(later.json.detail).toMatch(/trust_data is not available in this version/)
+    expect((await get('/v5/council/validators?trust_data=summary')).status).toBe(200)
+    expect((await get('/v5/council/validators?trust_sections=services')).status).toBe(400)
   })
 
   test('pagination on the row id: limit, min_id, max_id, sort', async () => {
@@ -366,11 +365,11 @@ describe('COUNCIL-QRY-1 Get Council (K1-K6 Q38)', () => {
     })
   })
 
-  test('Q38 a parameter is 400, the M8b ones say not available; no council indexed is 404', async () => {
+  test('Q38 a parameter is 400, trust_sections needs trust_data; no council indexed is 404', async () => {
     await chain()
     await serve()
     expect((await get('/v5/council/get?x=1')).status).toBe(400)
-    expect((await get('/v5/council/get?trust_sections=services')).json.detail).toMatch(/not available/)
+    expect((await get('/v5/council/get?trust_sections=services')).status).toBe(400)
     expect((await get('/v5/council/get')).status).toBe(404)
   })
 })

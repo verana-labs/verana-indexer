@@ -325,7 +325,7 @@ describe('tu of a genesis seed and a restart', () => {
 
   test('a restart writes the change of a deposit that differs, the whole of a new one and the negative of one dropped', async () => {
     const first = exported([deposit(P, '1.500000000000000000'), deposit(Q, '0.250000000000000000')])
-    expect((await run(emptyBlocks(1, 3, T0), first)).error).toBeNull()
+    expect((await run(emptyBlocks(1, 9, T0), first)).error).toBeNull()
     const next = exported([
       deposit(P, '1.000000000000000000'),
       deposit({ vs_id: '9', schema_id: '4', role: 'ISSUER' }, '2.000000000000000000'),
@@ -346,7 +346,7 @@ describe('tu of a genesis seed and a restart', () => {
 
   test('a restart with an equal export writes no metric row', async () => {
     const same = exported([deposit(P, '1.500000000000000000')])
-    expect((await run(emptyBlocks(1, 3, T0), same)).error).toBeNull()
+    expect((await run(emptyBlocks(1, 9, T0), same)).error).toBeNull()
     const before = Number(((await t.db('entity_metric_changes').count('* as n').first()) as { n: string }).n)
     const source = new MemorySource(genesisDoc('test-2', 10, at(60), same), emptyBlocks(10, 2, at(61), 'test-2'))
     expect((await makeApplier(t, source, options as never).run()).error).toBeNull()

@@ -111,7 +111,6 @@ describe('core tables', () => {
       'entity_metric_current',
       'group_proposal_messages',
       'resolver_work',
-      'resolver_schedule',
       'indexer_state',
     ]
     for (const table of wanted) expect(await t.db.schema.hasTable(table)).toBe(true)

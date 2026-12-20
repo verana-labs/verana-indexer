@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import type { Knex } from 'knex'
@@ -8,6 +9,7 @@ import { applyMigrations, openEmptyDb } from './core/harness'
 
 const dir = path.join(process.cwd(), 'src', 'migrations')
 const BASELINE = 'v5_core_001_baseline'
+const RESOLVER = 'v5_core_002_resolver'
 
 const TABLES = [
   'accreditation_ancestors',
@@ -70,7 +72,6 @@ const TABLES = [
   'participation_trust_deposit_v',
   'poa_settings',
   'policy_map',
-  'resolver_schedule',
   'resolver_work',
   'segments',
   'sponsor_failure_v',
@@ -123,9 +124,51 @@ const shape = async (): Promise<unknown> => {
 }
 
 describe('the v5 baseline migration', () => {
-  test('it is the only migration and its name is valid', () => {
-    expect(listMigrationFiles(dir, '.ts')).toEqual([`${BASELINE}.ts`])
+  test('the baseline and the resolver migration are the migrations and their names are valid', () => {
+    expect(listMigrationFiles(dir, '.ts')).toEqual([`${BASELINE}.ts`, `${RESOLVER}.ts`])
     expect(MIGRATION_NAME.test(BASELINE)).toBe(true)
+    expect(MIGRATION_NAME.test(RESOLVER)).toBe(true)
+  })
+
+  test('the resolver migration adds its tables and down removes exactly them', async () => {
+    const baseline = await import(path.join(dir, BASELINE))
+    const resolver = await import(path.join(dir, RESOLVER))
+    await baseline.up(t.db)
+    const before = await tables()
+    await resolver.up(t.db)
+    const added = (await tables()).filter((name) => !before.includes(name))
+    expect(added).toEqual([
+      'did_credential',
+      'did_evaluation_v',
+      'did_linked_vp',
+      'ecs_whitelist_version',
+      'resolver_artifact',
+      'resolver_blob',
+      'resolver_digest_did',
+      'resolver_envelope',
+      'resolver_envelope_corp',
+      'resolver_issuer_did',
+      'resolver_presented_vtjsc',
+      'resolver_vtjsc_did',
+      'vtjsc_record_v',
+    ])
+    await resolver.down(t.db)
+    expect(await tables()).toEqual(before)
+    await resolver.up(t.db)
+    expect(await tables()).toEqual([...before, ...added].sort())
+  })
+
+  test('a fetch is a blob or an error, never both and never neither', async () => {
+    await applyMigrations(t.db)
+    await t.db('resolver_blob').insert({ sha256: 'aa', bytes: Buffer.from('x'), size: 1 })
+    const row = { url: 'https://a/', kind: 'DID_DOCUMENT', fetched_height: '1' }
+    await t.db('resolver_artifact').insert({ ...row, blob_sha256: 'aa' })
+    await t.db('resolver_artifact').insert({ ...row, fetched_height: '2', error: 'TIMEOUT' })
+    await expect(t.db('resolver_artifact').insert({ ...row, fetched_height: '3' })).rejects.toThrow()
+    await expect(
+      t.db('resolver_artifact').insert({ ...row, fetched_height: '4', blob_sha256: 'aa', error: 'TIMEOUT' })
+    ).rejects.toThrow()
+    await expect(t.db('resolver_artifact').insert({ ...row, blob_sha256: 'aa' })).rejects.toThrow()
   })
 
   test('up creates every table, down removes exactly them, and up again restores the shape', async () => {

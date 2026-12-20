@@ -1,0 +1,346 @@
+import { Buffer } from 'node:buffer'
+import { cleanText } from '../../core/encode'
+import type { Db } from '../../core/types'
+import { toRowNumber } from '../../core/types'
+import type { FetchErrorCode } from '../fetch/transport'
+import { writePresentedIndex } from '../presented_index'
+import { text } from '../values'
+import { documentUrl } from './did_web'
+import {
+  type ArtifactRef,
+  type CredentialRecord,
+  type DidEvaluation,
+  type PresentationRecord,
+  type ProofOutcome,
+  reverseIndexRows,
+  type VtjscRecord,
+} from './evaluate'
+import type { MaterialStore } from './store'
+import { EMPTY_STATE, type FetchedCopy, type FetchRecord, type ResourceKind, type ResourceState } from './types'
+
+type Row = Record<string, unknown>
+
+const INT8_MAX = 9223372036854775807n
+const CHUNK = 500
+
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : toRowNumber(v as string | number))
+const json = (v: unknown): unknown => (typeof v === 'string' ? JSON.parse(v) : v)
+// Nanosecond dates beyond int8 are kept clamped in the column; `detail` holds the exact value
+const ns = (v: bigint | null): string | null => (v === null ? null : (v > INT8_MAX ? INT8_MAX : v).toString())
+
+const methodOf = (did: string): DidEvaluation['method'] => {
+  const status = documentUrl(did).status
+  return status === 'URL' ? 'WEB' : status === 'NOT_A_DID' ? 'NOT_A_DID' : 'UNSUPPORTED'
+}
+
+const proofColumns = (p: ProofOutcome | null) => ({
+  proof_valid: p === null ? null : p.valid,
+  proof_error: p === null || p.valid ? null : p.code,
+  proof_method: p?.used[0]?.verificationMethod ?? null,
+  proof_key: p?.used[0]?.keyText ?? null,
+  proof_keys:
+    p && p.used.length > 0
+      ? JSON.stringify(p.used.map((u) => ({ verificationMethod: u.verificationMethod, key: u.keyText })))
+      : null,
+})
+
+// The material store over the tables of the resolver migration. `db` is a transaction in the commit of phase 2.
+export class DbMaterialStore implements MaterialStore {
+  constructor(private readonly db: Db) {}
+
+  async resourceStateAt(url: string, height: number): Promise<ResourceState> {
+    const copyRow = (await this.db('resolver_artifact as a')
+      .join('resolver_blob as b', 'b.sha256', 'a.blob_sha256')
+      .where('a.url', url)
+      .where('a.fetched_height', '<=', String(height))
+      .orderBy('a.fetched_height', 'desc')
+      .first('a.kind', 'a.fetched_height', 'a.final_url', 'a.content_type', 'a.blob_sha256', 'b.bytes')) as
+      | Row
+      | undefined
+    const copyHeight = copyRow ? toRowNumber(copyRow.fetched_height as string) : -1
+    const failures = (await this.db('resolver_artifact')
+      .where('url', url)
+      .where('fetched_height', '>', String(copyHeight))
+      .where('fetched_height', '<=', String(height))
+      .whereNotNull('error')
+      .orderBy('fetched_height', 'desc')
+      .select('error')) as { error: string }[]
+    if (!copyRow && failures.length === 0) return EMPTY_STATE
+    const copy: FetchedCopy | null = copyRow
+      ? {
+          ok: true,
+          url,
+          kind: copyRow.kind as ResourceKind,
+          height: copyHeight,
+          finalUrl: (copyRow.final_url as string | null) ?? url,
+          contentType: text(copyRow.content_type),
+          bytes: Buffer.from(copyRow.bytes as Buffer),
+          sha256: copyRow.blob_sha256 as string,
+        }
+      : null
+    return {
+      copy,
+      failuresSince: failures.length,
+      lastError: failures.length === 0 ? null : (failures[0].error as FetchErrorCode),
+    }
+  }
+
+  // `replace`: a fetch of the same URL at the same block is overwritten, for a wave run again after a crash
+  async saveFetches(records: readonly FetchRecord[], replace = false): Promise<void> {
+    for (let at = 0; at < records.length; at += CHUNK) {
+      const part = records.slice(at, at + CHUNK)
+      const blobs = new Map<string, { sha256: string; bytes: Buffer; size: number }>()
+      for (const r of part) if (r.ok) blobs.set(r.sha256, { sha256: r.sha256, bytes: r.bytes, size: r.bytes.length })
+      if (blobs.size > 0)
+        await this.db('resolver_blob')
+          .insert([...blobs.values()])
+          .onConflict('sha256')
+          .ignore()
+      const insert = this.db('resolver_artifact').insert(
+        part.map((r) => ({
+          url: r.url,
+          kind: r.kind,
+          fetched_height: String(r.height),
+          final_url: r.ok ? r.finalUrl : null,
+          content_type: r.ok ? r.contentType : null,
+          blob_sha256: r.ok ? r.sha256 : null,
+          error: r.ok ? null : r.error,
+        }))
+      )
+      await (replace ? insert.onConflict(['url', 'fetched_height']).merge() : insert)
+    }
+  }
+
+  private async artifactId(ref: { url: string; fetchedHeight: number | null } | null): Promise<string | null> {
+    if (ref === null || ref.fetchedHeight === null) return null
+    const row = (await this.db('resolver_artifact')
+      .where({ url: ref.url, fetched_height: String(ref.fetchedHeight) })
+      .first('id')) as Row | undefined
+    return row ? String(row.id) : null
+  }
+
+  async evaluationAt(did: string, height: number): Promise<DidEvaluation | null> {
+    const row = (await this.db('did_evaluation_v as e')
+      .leftJoin('resolver_artifact as a', 'a.id', 'e.did_document_artifact_id')
+      .where('e.did', did)
+      .where('e.valid_from', '<=', String(height))
+      .where((q) => q.whereNull('e.valid_to').orWhere('e.valid_to', '>', String(height)))
+      .orderBy('e.valid_from', 'desc')
+      .first(
+        'e.valid_from',
+        'e.did_document_fetched_height',
+        'e.did_document_error',
+        'e.services',
+        'a.blob_sha256 as document_sha256'
+      )) as Row | undefined
+    if (!row) return null
+    const from = String(row.valid_from)
+    const mapped = documentUrl(did)
+    const [vps, creds] = await Promise.all([
+      this.db('did_linked_vp').where({ did, eval_from: from }).orderBy('ord'),
+      this.db('did_credential').where({ did, eval_from: from }).orderBy('ord'),
+    ])
+    return {
+      did,
+      method: methodOf(did),
+      didDocument: {
+        url: mapped.status === 'URL' ? mapped.url : null,
+        fetchedHeight: num(row.did_document_fetched_height),
+        sha256: text(row.document_sha256),
+        error: text(row.did_document_error) as FetchErrorCode | null,
+      },
+      services: json(row.services) as DidEvaluation['services'],
+      presentations: (vps as Row[]).map(presentationOf),
+      credentials: (creds as Row[]).map(credentialOf),
+    }
+  }
+
+  async saveEvaluation(height: number, evaluation: DidEvaluation): Promise<void> {
+    const did = evaluation.did
+    const h = String(height)
+    for (const table of ['resolver_digest_did', 'resolver_vtjsc_did', 'resolver_issuer_did'])
+      await this.db(table).where({ did, eval_from: h }).delete()
+    await this.db('did_evaluation_v').where({ did, valid_from: h }).delete()
+    await this.db('did_evaluation_v')
+      .where({ did })
+      .whereNull('valid_to')
+      .where('valid_from', '<', h)
+      .update({ valid_to: h })
+    const d = evaluation.didDocument
+    await this.db('did_evaluation_v').insert({
+      did,
+      valid_from: h,
+      valid_to: null,
+      did_document_fetched_height: d.fetchedHeight === null ? null : String(d.fetchedHeight),
+      did_document_artifact_id:
+        d.url === null ? null : await this.artifactId({ url: d.url, fetchedHeight: d.fetchedHeight }),
+      did_document_error: d.error,
+      services: JSON.stringify(evaluation.services),
+    })
+    if (evaluation.presentations.length > 0) {
+      const rows = []
+      for (const p of evaluation.presentations)
+        rows.push({
+          did,
+          eval_from: h,
+          ord: p.ord,
+          service_id: p.serviceId,
+          endpoint: p.endpoint,
+          artifact_id: await this.artifactId(
+            p.artifact ? { url: p.artifact.url, fetchedHeight: p.artifact.fetchedHeight } : null
+          ),
+          fetched: p.fetched,
+          signature_valid: p.signatureValid,
+          error: p.error,
+          detail: JSON.stringify({
+            signature: p.signature,
+            artifact: p.artifact,
+            credentialIds: p.credentialIds,
+            credentialIdentities: p.credentialIdentities,
+          }),
+        })
+      await this.db('did_linked_vp').insert(rows)
+    }
+    const credentials = evaluation.credentials
+    for (let at = 0; at < credentials.length; at += CHUNK) {
+      await this.db('did_credential').insert(
+        credentials.slice(at, at + CHUNK).map((c, i) => ({
+          did,
+          eval_from: h,
+          ord: at + i,
+          identity_sha256: c.identity,
+          credential_id: c.id,
+          format: c.format,
+          issuer_did: c.issuerDid,
+          subject_id: c.subjectId,
+          vtjsc_url: c.vtjscUrl,
+          valid_from_ns: ns(c.validFromNs),
+          valid_until_ns: ns(c.validUntilNs),
+          claims: c.claims === null ? null : JSON.stringify(c.claims),
+          digest_sha384: c.digestSha384,
+          digest_sha512: c.digestSha512,
+          linked_vp_ords: c.presentations,
+          ...proofColumns(c.proof),
+          detail: JSON.stringify({
+            validFrom: c.validFrom,
+            validUntil: c.validUntil,
+            validFromNs: c.validFromNs?.toString() ?? null,
+            validUntilNs: c.validUntilNs?.toString() ?? null,
+            proof: c.proof,
+            document: c.document,
+          }),
+        }))
+      )
+    }
+    const rows = reverseIndexRows(evaluation)
+    const digests = new Map(rows.digests.map((r) => [`${r.algorithm}/${r.digest}`, r]))
+    if (digests.size > 0)
+      await this.db('resolver_digest_did').insert(
+        [...digests.values()].map((r) => ({ digest: r.digest, algorithm: r.algorithm, did, eval_from: h }))
+      )
+    if (rows.vtjscUrls.length > 0)
+      await this.db('resolver_vtjsc_did').insert(rows.vtjscUrls.map((url) => ({ url, did, eval_from: h })))
+    if (rows.issuerDids.length > 0)
+      await this.db('resolver_issuer_did').insert(
+        rows.issuerDids.map((issuer_did) => ({ issuer_did: cleanText(issuer_did), did, eval_from: h }))
+      )
+    await writePresentedIndex(this.db, height, evaluation)
+  }
+
+  async vtjscRecordAt(url: string, height: number): Promise<VtjscRecord | null> {
+    const row = (await this.db('vtjsc_record_v as r')
+      .leftJoin('resolver_artifact as a', 'a.id', 'r.artifact_id')
+      .where('r.url', url)
+      .where('r.valid_from', '<=', String(height))
+      .where((q) => q.whereNull('r.valid_to').orWhere('r.valid_to', '>', String(height)))
+      .orderBy('r.valid_from', 'desc')
+      .first('r.*', 'a.fetched_height as artifact_height', 'a.blob_sha256 as artifact_sha256')) as Row | undefined
+    if (!row) return null
+    return {
+      url,
+      fetchedHeight: num(row.artifact_height),
+      sha256: text(row.artifact_sha256),
+      error: text(row.error) as FetchErrorCode | null,
+      resolves: row.resolves as boolean,
+      signerDid: text(row.signer_did),
+      vprRef: text(row.vpr_ref),
+      vprSchemaId: num(row.vpr_schema_id),
+      digestSri: text(row.digest_sri),
+      proof: ((json(row.detail) as { proof?: ProofOutcome | null }).proof ?? null) as ProofOutcome | null,
+    }
+  }
+
+  async saveVtjscRecord(height: number, record: VtjscRecord): Promise<void> {
+    const h = String(height)
+    await this.db('vtjsc_record_v').where({ url: record.url, valid_from: h }).delete()
+    await this.db('vtjsc_record_v')
+      .where({ url: record.url })
+      .whereNull('valid_to')
+      .where('valid_from', '<', h)
+      .update({ valid_to: h })
+    await this.db('vtjsc_record_v').insert({
+      url: record.url,
+      valid_from: h,
+      valid_to: null,
+      artifact_id: await this.artifactId({ url: record.url, fetchedHeight: record.fetchedHeight }),
+      resolves: record.resolves,
+      error: record.error,
+      vpr_ref: record.vprRef,
+      vpr_schema_id: record.vprSchemaId === null ? null : String(record.vprSchemaId),
+      digest_sri: record.digestSri,
+      signer_did: record.signerDid,
+      ...proofColumns(record.proof),
+      detail: JSON.stringify({ proof: record.proof }),
+    })
+  }
+}
+
+function presentationOf(r: Row): PresentationRecord {
+  const d = json(r.detail) as {
+    signature: PresentationRecord['signature']
+    artifact: ArtifactRef | null
+    credentialIds: (string | null)[]
+    credentialIdentities: string[]
+  }
+  return {
+    ord: r.ord as number,
+    serviceId: r.service_id as string,
+    endpoint: r.endpoint as string,
+    fetched: r.fetched as boolean,
+    error: text(r.error) as FetchErrorCode | null,
+    signatureValid: (r.signature_valid as boolean | null) ?? null,
+    signature: d.signature,
+    artifact: d.artifact,
+    credentialIds: d.credentialIds,
+    credentialIdentities: d.credentialIdentities,
+  }
+}
+
+function credentialOf(r: Row): CredentialRecord {
+  const d = json(r.detail) as {
+    validFrom: string | null
+    validUntil: string | null
+    validFromNs: string | null
+    validUntilNs: string | null
+    proof: ProofOutcome | null
+    document?: Record<string, unknown> | null
+  }
+  return {
+    identity: r.identity_sha256 as string,
+    format: r.format as CredentialRecord['format'],
+    id: text(r.credential_id),
+    issuerDid: text(r.issuer_did),
+    subjectId: text(r.subject_id),
+    vtjscUrl: text(r.vtjsc_url),
+    validFrom: d.validFrom,
+    validUntil: d.validUntil,
+    validFromNs: d.validFromNs === null ? null : BigInt(d.validFromNs),
+    validUntilNs: d.validUntilNs === null ? null : BigInt(d.validUntilNs),
+    claims: json(r.claims) as Record<string, unknown> | null,
+    document: d.document ?? null,
+    digestSha384: text(r.digest_sha384),
+    digestSha512: text(r.digest_sha512),
+    presentations: r.linked_vp_ords as number[],
+    proof: d.proof,
+  }
+}

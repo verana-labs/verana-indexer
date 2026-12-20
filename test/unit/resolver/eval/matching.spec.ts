@@ -1,0 +1,99 @@
+import {
+  anchoredRule,
+  chooseEntry,
+  groupByEntry,
+  lastHolder,
+  lookup,
+  noDigestRule,
+} from '../../../../src/resolver/eval/matching'
+import type { IdentifierRow } from '../../../../src/resolver/eval/types'
+
+const ns = (s: number): bigint => BigInt(s) * BigInt(1_000_000_000)
+
+const row = (over: Partial<IdentifierRow> & { vsId: string; acquired: number }): IdentifierRow => ({
+  corporationId: '1',
+  vid: 'did:web:x.test',
+  currentVid: 'did:web:cur.test',
+  acquiredAt: ns(over.acquired),
+  acquiredHeight: over.acquired,
+  replacedAt: null,
+  replacedHeight: null,
+  replacedOrder: null,
+  transitionUntil: null,
+  ...over,
+})
+
+const closed = (vsId: string, acquired: number, replaced: number, until: number, order = BigInt(replaced)) =>
+  row({
+    vsId,
+    acquired,
+    replacedAt: ns(replaced),
+    replacedHeight: replaced,
+    replacedOrder: order,
+    transitionUntil: ns(until),
+  })
+
+describe('lookup at T', () => {
+  it('an open row is CURRENT, a replaced row is FORMER while T is before its transition end', () => {
+    const rows = [row({ vsId: '1', acquired: 1 }), closed('2', 1, 10, 100)]
+    expect(lookup(rows, ns(50)).map((m) => [m.row.vsId, m.role])).toEqual([
+      ['1', 'CURRENT'],
+      ['2', 'FORMER'],
+    ])
+  })
+
+  it('a window that ends at T has closed', () => {
+    expect(lookup([closed('2', 1, 10, 100)], ns(100))).toEqual([])
+  })
+
+  it('a replaced row with no transition end matches nothing', () => {
+    expect(lookup([{ ...closed('2', 1, 10, 100), transitionUntil: null }], ns(50))).toEqual([])
+  })
+})
+
+describe('anchored rule', () => {
+  const rows = [closed('1', 5, 20, 100), row({ vsId: '2', acquired: 30 })]
+  const all = lookup(rows, ns(50))
+  it('a FORMER row matches before its replacement, a CURRENT row from its acquisition', () => {
+    expect(anchoredRule(all, ns(10)).map((m) => m.row.vsId)).toEqual(['1'])
+    expect(anchoredRule(all, ns(25)).map((m) => m.row.vsId)).toEqual([])
+    expect(anchoredRule(all, ns(30)).map((m) => m.row.vsId)).toEqual(['2'])
+  })
+  it('the instant of replacement is not before it', () => {
+    expect(anchoredRule(all, ns(20))).toEqual([])
+  })
+})
+
+describe('NO_DIGEST rule', () => {
+  it('a row acquired while another entry window was open matches only once it closed', () => {
+    const rows = [closed('1', 1, 10, 100), row({ vsId: '2', acquired: 20 })]
+    expect(noDigestRule(rows, lookup(rows, ns(50)), ns(50)).map((m) => m.row.vsId)).toEqual(['1'])
+    expect(noDigestRule(rows, lookup(rows, ns(100)), ns(100)).map((m) => m.row.vsId)).toEqual(['2'])
+  })
+  it('rows of the same entry never hold each other back', () => {
+    const rows = [closed('1', 1, 10, 100), row({ vsId: '1', acquired: 20 })]
+    expect(noDigestRule(rows, lookup(rows, ns(50)), ns(50))).toHaveLength(2)
+  })
+})
+
+describe('entry choice', () => {
+  it('prefers a CURRENT entry, the lowest id among several', () => {
+    const rows = [row({ vsId: '10', acquired: 1 }), row({ vsId: '9', acquired: 1 }), closed('2', 1, 5, 100)]
+    expect(chooseEntry(groupByEntry(lookup(rows, ns(50))))?.vsId).toBe('9')
+  })
+  it('else the FORMER entry replaced first, a tie broken by event order', () => {
+    const rows = [closed('3', 1, 20, 100, BigInt(2)), closed('4', 1, 20, 100, BigInt(1)), closed('5', 1, 30, 100)]
+    expect(chooseEntry(groupByEntry(lookup(rows, ns(50))))?.vsId).toBe('4')
+  })
+  it('a FORMER entry reports the latest end of its windows', () => {
+    const rows = [closed('3', 1, 20, 100), closed('3', 25, 30, 120)]
+    const [e] = groupByEntry(lookup(rows, ns(50)))
+    expect(e.role).toBe('FORMER')
+    expect(e.transitionUntil).toBe(ns(120))
+  })
+  it('names the last holder when nothing matches', () => {
+    const rows = [closed('3', 1, 20, 30), closed('4', 1, 25, 30)]
+    expect(lookup(rows, ns(50))).toEqual([])
+    expect(lastHolder(rows)?.vsId).toBe('4')
+  })
+})

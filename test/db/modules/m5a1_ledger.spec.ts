@@ -437,7 +437,7 @@ describe('P11 genesis', () => {
   })
 
   test('a deposit that the export lacks ends GENESIS_REMOVED, one that changed is seeded again, an equal one is left', async () => {
-    await run(emptyBlocks(1, 3, T0), exported())
+    await run(emptyBlocks(1, 9, T0), exported())
     const before = (await items(t.db)).length
     const next = exported()
     next.td.participation_trust_deposits.pop()

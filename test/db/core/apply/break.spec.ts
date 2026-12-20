@@ -341,9 +341,12 @@ describe('kill -9 between phase 1 and phase 2 while the API reads', () => {
     const phases: number[] = []
     const result = await makeApplier(t, killSource(), {
       commitBlocks: 2,
-      phase2: async (trx, height) => {
-        phases.push(height)
-        await trx('resolver_work').update({ done: true })
+      phase2: {
+        prepare: async () => undefined,
+        commit: async (trx, height) => {
+          phases.push(height)
+          await trx('resolver_work').update({ done: true })
+        },
       },
     }).run()
     expect(result.status).toBe('done')
@@ -359,7 +362,10 @@ describe('kill -9 between phase 1 and phase 2 while the API reads', () => {
     try {
       await makeApplier(clean, killSource(), {
         commitBlocks: 2,
-        phase2: async (trx) => void (await trx('resolver_work').update({ done: true })),
+        phase2: {
+          prepare: async () => undefined,
+          commit: async (trx) => void (await trx('resolver_work').update({ done: true })),
+        },
       }).run()
       expect(await snapshot(t.db)).toEqual(await snapshot(clean.db))
     } finally {

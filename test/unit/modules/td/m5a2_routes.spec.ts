@@ -20,7 +20,6 @@ const failure = (r: Route, query: string, segments?: string[]): { status: number
     return { status: (e as ApiError).status, detail: (e as ApiError).detail }
   }
 }
-const notAvailable = (name: string) => ({ status: 400, detail: `parameter ${name} is not available in this version` })
 
 describe('TD-QRY-1, -3 paths', () => {
   test('X1 the corporation id is a positive uint64 path parameter', () => {
@@ -47,9 +46,10 @@ describe('TD-QRY-5 completions', () => {
       expect([bad, failure(list, bad)?.status]).toEqual([bad, 400])
   })
 
-  test('Q4 the trust parameters stay held seams on the list', () => {
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types'])
-      expect(failure(list, `${name}=x`)).toEqual(notAvailable(name))
+  test('Q4 the trust parameters are served on the list', () => {
+    expect(failure(list, 'trust_data=summary')).toBeNull()
+    expect(failure(list, 'trust_data=x')?.status).toBe(400)
+    expect(failure(list, 'trust_sections=services')?.status).toBe(400)
   })
 
   test('AV19 for_corporation_id is a uint64 on the list', () => {
@@ -154,7 +154,7 @@ describe('TD-QRY-12 and -13', () => {
 
 describe('ES-QRY-4 participants', () => {
   const participants = route(ecRoutes as Route[], '/v5/ecosystem/participants')
-  test('X12 ecosystem_id is required, the filters are typed, trust parameters are held', () => {
+  test('X12 ecosystem_id is required, the filters are typed, trust_data is served', () => {
     expect(
       failure(participants, 'ecosystem_id=1&schema_id=2&role=HOLDER&barred=true&excluded=false&acceptance_pending=true')
     ).toBeNull()
@@ -166,8 +166,8 @@ describe('ES-QRY-4 participants', () => {
       'ecosystem_id=1&nope=1',
     ])
       expect([bad, failure(participants, bad)?.status]).toEqual([bad, 400])
-    for (const name of ['trust_data', 'trust_sections', 'trust_service_types'])
-      expect(failure(participants, `ecosystem_id=1&${name}=x`)).toEqual(notAvailable(name))
+    expect(failure(participants, 'ecosystem_id=1&trust_data=summary')).toBeNull()
+    expect(failure(participants, 'ecosystem_id=1&trust_data=x')?.status).toBe(400)
   })
 
   test('X12 the response is { participants, block_height } and pages on the corporation id, newest first', () => {

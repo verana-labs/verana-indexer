@@ -26,9 +26,9 @@ describe('ecosystem routes', () => {
     expect(() => parseRequest(history, query(''), null, path('history', 'x'))).toThrow(/id/)
   })
 
-  test('A11 a parameter of a later module is named as not available', () => {
-    expect(() => parseRequest(list, query('q=a'), null)).toThrow(/q is not available/)
-    expect(() => parseRequest(list, query('trusted=true'), null)).toThrow(/trusted is not available/)
+  test('the trust parameters are parsed, q is 2 to 64 characters', () => {
+    expect(() => parseRequest(list, query('q=a'), null)).toThrow(/q/)
+    expect(parseRequest(list, query('trusted=true&q=ab'), null).params).toMatchObject({ trusted: true, q: 'ab' })
   })
 
   test('C20 the counter bounds and sort=tu are served', () => {

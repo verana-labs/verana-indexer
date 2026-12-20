@@ -22,6 +22,10 @@ export function continuityFailures(input: ContinuityInput): string[] {
   const failed: string[] = []
   if (input.initialHeight <= input.lastHeight)
     failed.push(`initial_height ${input.initialHeight} is not above the last processed block ${input.lastHeight}`)
+  else if (input.lastHeight < input.initialHeight - 1)
+    failed.push(
+      `the earlier chain is not finished: the last processed block ${input.lastHeight} is below ${input.initialHeight - 1}`
+    )
   if (input.lastTimeNs !== null && input.genesisTimeNs < input.lastTimeNs)
     failed.push('genesis_time is before the time of the last processed block')
   if (input.storedVprId !== null && input.vprId !== input.storedVprId)

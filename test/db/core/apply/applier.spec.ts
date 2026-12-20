@@ -312,8 +312,11 @@ describe('commits', () => {
     blocks[2] = blk(3, T0 + 2n * SEC, { txs: [tx([vev('fx_work', { id: '1' })])] })
     const result = await makeApplier(t, new MemorySource(doc, blocks), {
       commitBlocks: 100,
-      phase2: async (trx, height) => {
-        seen.push({ height, ...(await trx('indexer_state').where('id', 1).first()) })
+      phase2: {
+        prepare: async () => undefined,
+        commit: async (trx, height) => {
+          seen.push({ height, ...(await trx('indexer_state').where('id', 1).first()) })
+        },
       },
     }).run()
     expect(result.commits).toBe(2)
@@ -327,14 +330,17 @@ describe('commits', () => {
     blocks[1] = blk(2, T0 + SEC, { txs: [tx([vev('fx_work', { id: '1' })])] })
     const phases: number[] = []
     const first = await makeApplier(t, new MemorySource(doc, blocks), {
-      phase2: async () => {
-        throw new Error('phase 2 died')
+      phase2: {
+        prepare: async () => undefined,
+        commit: async () => {
+          throw new Error('phase 2 died')
+        },
       },
     }).run()
     expect(first.status).toBe('stopped')
     expect(await state(t.db)).toMatchObject({ chain_applied_height: '2', processed_height: '0' })
     const second = await makeApplier(t, new MemorySource(doc, blocks), {
-      phase2: async (_trx, height) => void phases.push(height),
+      phase2: { prepare: async () => undefined, commit: async (_trx, height) => void phases.push(height) },
     }).run()
     expect(second.status).toBe('done')
     expect(phases).toEqual([2])

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verana.io/schemas/v5/vt/changes.schema.json",
   "title": "ChangeStreamMessage",
-  "description": "Server-side payloads of the resolver change stream: the WebSocket `ready`, `subscribed`, `error` and `block` messages of IDX-VT-SUB-1 and the IDX-VT-QRY-2 List Changes response. All carry per-DID change envelopes (`$defs/ChangeEnvelope`).",
+  "description": "Server-side payloads of the resolver change stream: the WebSocket `ready`, `subscribed`, `error` and `block` messages of IDX-VT-SUB-1 and the IDX-VT-QRY-2 List Changes response. The `block` message and the List Changes response carry the per-DID change envelopes (`$defs/ChangeEnvelope`).",
 
   "oneOf": [
     { "$ref": "#/$defs/ReadyMessage" },
@@ -94,7 +94,7 @@
       "required": ["currentBlock", "fromBlock", "blocks", "nextFromBlock"],
       "description": "Response of `GET` and `POST /v5/verifiable-trust/changes`, the catch-up of the change envelopes, whose `dids`, `corporationId`, `vsAccounts`, `schemaIds` and `includeIssuers` parameters select the DIDs as the `subscribe` message does. Blocks with no matching change are omitted.",
       "properties": {
-        "currentBlock": { "$ref": "#/$defs/Height", "description": "Last processed block when the response was built." },
+        "currentBlock": { "$ref": "#/$defs/Height", "description": "Last processed block when the response was built, or the `At-Block-Height` given, which bounds the scan." },
         "fromBlock": { "$ref": "#/$defs/Height", "description": "Echo of the `fromBlock` parameter." },
         "blocks": { "type": "array", "items": { "$ref": "#/$defs/BlockEntry" } },
         "nextFromBlock": {
@@ -108,7 +108,6 @@
       "type": "object",
       "required": ["did", "vsId", "triggers"],
       "description": "At most one per (DID, entry) pair of the subscribed set (`dids`, `corporationId`, `vsAccounts`, `schemaIds`, `includeIssuers`) per block, emitted when a subscribed channel is set: a source of the channel for the pair occurs at the block, and the channel's content for the pair at the end of the block differs from its content at the end of the block before (for `statistics` and `service`, the entry's content, whatever its identifier). A channel field is present only when subscribed; its value tells whether it is set.",
-      "unevaluatedProperties": false,
       "properties": {
         "did": { "$ref": "#/$defs/Did" },
         "vsId": { "$ref": "#/$defs/Id", "description": "The entry the DID is evaluated for." },
@@ -147,9 +146,8 @@
     "Trigger": {
       "type": "object",
       "required": ["kind", "event", "txHash", "did"],
-      "unevaluatedProperties": false,
       "properties": {
-        "kind": { "enum": ["EVENT", "FETCH"] },
+        "kind": { "enum": ["EVENT", "FETCH", "GENESIS"], "description": "GENESIS: the items of a genesis at block initial_height (Genesis and restarts); `event`, `txHash` and `did` are null." },
         "event": {
           "oneOf": [
             {
@@ -165,8 +163,13 @@
           "description": "EVENT: the (module, type) of the node event, as emitted."
         },
         "txHash": { "oneOf": [{ "$ref": "#/$defs/TxHash" }, { "type": "null" }], "description": "EVENT: the transaction; null for end-block events." },
-        "did": { "oneOf": [{ "$ref": "#/$defs/Did" }, { "type": "null" }], "description": "FETCH: the DID whose material was fetched: at a trigger, or, for a DID with no fetched material, when the indexer starts or a replay reaches the latest block of the node (IDX-OPS-2). Null for EVENT." }
-      }
+        "did": { "oneOf": [{ "$ref": "#/$defs/Did" }, { "type": "null" }], "description": "FETCH: the DID whose material was fetched: at a trigger, or, for a DID with no fetched material, when the indexer starts or a replay reaches the latest block of the node (IDX-OPS-2). Null for EVENT and GENESIS." }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "EVENT" } } }, "then": { "properties": { "event": { "type": "object" }, "did": { "type": "null" } } } },
+        { "if": { "properties": { "kind": { "const": "FETCH" } } }, "then": { "properties": { "event": { "type": "null" }, "txHash": { "type": "null" }, "did": { "type": "string" } } } },
+        { "if": { "properties": { "kind": { "const": "GENESIS" } } }, "then": { "properties": { "event": { "type": "null" }, "txHash": { "type": "null" }, "did": { "type": "null" } } } }
+      ]
     },
 
     "TrustChange": {
@@ -177,7 +180,6 @@
         { "$ref": "response.schema.json#/$defs/MatchPairing" },
         { "$ref": "response.schema.json#/$defs/TrustedHasNoFailure" }
       ],
-      "unevaluatedProperties": false,
       "properties": {
         "trusted": { "type": "boolean" },
         "evaluatedAtTime": { "$ref": "#/$defs/Timestamp" },
@@ -186,7 +188,7 @@
         "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its eight codes, or null." },
         "vsId": { "$ref": "#/$defs/Id" },
         "corporationId": { "$ref": "#/$defs/Id" },
-        "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the DID matches no entry at the block's time." },
+        "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the DID matches no entry at the block's time, as the former identifier of a rotation with a zero transition does at the block of the rotation, where `includeIssuers` still follows it from the block before." },
         "transitionUntil": { "$ref": "#/$defs/Timestamp", "description": "With `match` FORMER only: the end of the transition window." }
       }
     },
@@ -213,7 +215,6 @@
     "StatisticsChange": {
       "type": "object",
       "required": ["accreditations", "participations", "ecosystems", "credentialSchemas"],
-      "unevaluatedProperties": false,
       "description": "Totals at the end of the envelope's block, for the entry of the envelope, only for the items that changed: the four arrays are always present, empty when none of their items changed; `service` and `corporation` are absent when unchanged. Carried by the current identifier's envelope only.",
       "properties": {
         "service": { "$ref": "#/$defs/Counters", "description": "The entry's own `issued` and `verified`; absent when unchanged." },
@@ -248,7 +249,6 @@
     "ServiceChange": {
       "type": "object",
       "required": ["vsAccount", "msgTypes", "period", "spendLimit", "feeSpendLimit"],
-      "unevaluatedProperties": false,
       "description": "The VS account terms of the entry at the end of the envelope's block, all five, as Get Verifiable Service returns them (`vs_account`, `msg_types`, `period`, `spend_limit`, `fee_spend_limit`).",
       "properties": {
         "vsAccount": { "type": "string", "description": "`\"\"` when none." },
