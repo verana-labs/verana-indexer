@@ -51,6 +51,12 @@ describe('L1945 Get', () => {
     expect(fx.node.calls.filter((x) => x.route === 'bank_all' && x.key === policy('4')).length).toBe(23)
   })
 
+  it('a denom the node lists with a zero amount is left out, unlike the funding account of Check VS Account Message', async () => {
+    fx.node.setBalance(policy('4'), { uvna: '0', uatom: '5' })
+    const c = expectOk(await getAt(fx, `${CO}/get/4`)).corporation
+    expect(c.spendable_balance).toEqual([{ denom: 'uatom', amount: '5' }])
+  })
+
   it('an account the node knows with no balance is [], not null', async () => {
     const c = expectOk(await getAt(fx, `${CO}/get/5`)).corporation
     expect(c.spendable_balance).toEqual([])

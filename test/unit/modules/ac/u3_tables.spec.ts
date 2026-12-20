@@ -230,8 +230,8 @@ describe('AV21-AV24 the reasons of unavailable actions', () => {
         reasons: [
           'EGF_REQUIRED',
           'BARRED_IN_ECOSYSTEM',
-          'COUNTERPARTY_BARRED',
           'VALIDATOR_NOT_ACTIVE',
+          'COUNTERPARTY_BARRED',
           'ONBOARDING_PENDING',
         ],
       },

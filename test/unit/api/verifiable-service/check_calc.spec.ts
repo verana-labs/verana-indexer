@@ -11,6 +11,7 @@ import {
   scaledOf,
   settle,
 } from '../../../../src/api/verifiable-service/check_calc'
+import { ELIGIBILITY_REASONS, REASON_CODES } from '../../../../src/modules/ac/derived'
 
 const dec = (s: string): bigint => scaledOf(s)
 const coin = (denom: string, amount: number) => ({ denom, amount: BigInt(amount) })
@@ -19,12 +20,12 @@ const native = { type: 'COIN', asset: 'uvna' }
 describe('reasons come in the order of the table, whatever the order they are found in', () => {
   test('the table has 19 codes in the specified order', () => {
     expect(REASONS).toEqual([
+      'WRONG_STATE',
       'NGF_BLOCKED',
       'EGF_REQUIRED',
       'BARRED_IN_ECOSYSTEM',
       'PARTICIPATION_BARRED',
       'CORPORATION_BARRED',
-      'WRONG_STATE',
       'VALIDATOR_NOT_ACTIVE',
       'COUNTERPARTY_BARRED',
       'NO_ACCREDITATION',
@@ -38,6 +39,29 @@ describe('reasons come in the order of the table, whatever the order they are fo
       'PRESENTATION_DIGEST_REQUIRED',
       'REFERENCE_MISMATCH',
       'DIGEST_NOT_FOUND',
+    ])
+  })
+
+  test('the codes shared by the three reason tables come in one order (L1887)', () => {
+    const shared = (list: readonly string[], of: readonly string[]): string[] => list.filter((c) => of.includes(c))
+    const tables = [REASONS, REASON_CODES, ELIGIBILITY_REASONS]
+    for (const a of tables) for (const b of tables) expect(shared(a, b)).toEqual(shared(b, a))
+    expect(shared(REASONS, REASON_CODES)).toEqual([
+      'WRONG_STATE',
+      'NGF_BLOCKED',
+      'EGF_REQUIRED',
+      'BARRED_IN_ECOSYSTEM',
+      'VALIDATOR_NOT_ACTIVE',
+      'COUNTERPARTY_BARRED',
+    ])
+    expect(shared(REASONS, ELIGIBILITY_REASONS)).toEqual([
+      'NGF_BLOCKED',
+      'EGF_REQUIRED',
+      'BARRED_IN_ECOSYSTEM',
+      'PARTICIPATION_BARRED',
+      'CORPORATION_BARRED',
+      'VALIDATOR_NOT_ACTIVE',
+      'COUNTERPARTY_BARRED',
     ])
   })
 

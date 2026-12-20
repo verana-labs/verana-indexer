@@ -344,9 +344,18 @@ describe('Validation (L1859-1861): WRONG_STATE, VALIDATOR_NOT_ACTIVE, COUNTERPAR
     ])
   })
 
-  it('a validated applicant is WRONG_STATE and nothing else of the three', async () => {
+  it('a validated applicant is WRONG_STATE, and the other codes of the checks are still given (L1865)', async () => {
     await slashCorporation(VERIFIER_CORP)
     await expire('7')
+    expect((await run(val)).reasons).toEqual([
+      'WRONG_STATE',
+      'VALIDATOR_NOT_ACTIVE',
+      'COUNTERPARTY_BARRED',
+      'VS_ACCOUNT_NOT_AUTHORIZED',
+    ])
+  })
+
+  it('a validated applicant with no bar and an active validator is WRONG_STATE alone', async () => {
     expect((await run(val)).reasons).toEqual(['WRONG_STATE', 'VS_ACCOUNT_NOT_AUTHORIZED'])
   })
 })
@@ -379,9 +388,10 @@ describe('Trigger (L1862): Path 1 and Path 3', () => {
     expect((await run(trig(VERIFIER_VS, E.verifierAcc))).reasons).toContain('NO_ACCREDITATION')
   })
 
-  it('a deleted entry id', async () => {
+  it('a deleted entry id names no live entry: 404 (L1887)', async () => {
     await seeds.patch('accreditation_v', entry(E.verifierAcc), { deleted: true, end_reason: 'REVOKED' })
-    expect((await run(trig(VERIFIER_VS, E.verifierAcc))).reasons).toContain('NO_ACCREDITATION')
+    await fresh(fx)
+    expect((await check(fx, trig(VERIFIER_VS, E.verifierAcc), H)).status).toBe(404)
   })
 })
 
@@ -957,6 +967,66 @@ describe('the fee allowance and the fee payer (L1811, L1865, L3824-3828)', () =>
       expect((await run(msg)).fee_payer).toMatchObject({ kind: 'SPONSOR' })
     })
 
+    describe('a sponsor that cannot be judged (L1827)', () => {
+      const fee = FEE.toString()
+      const covered = async (): Promise<void> => {
+        await cover()
+        fx.node.setBalance(sponsoredAddress(), { uvna: '1000000000000' })
+      }
+      const undecided: [string, () => void][] = [
+        ['the balance of the sponsor is unknown', () => fx.node.bankMode.set(sponsorAddress(), 'error')],
+        [
+          'the allowance of the fee grant is unknown',
+          () => fx.node.allowances.delete(`${sponsorAddress()}|${sponsoredAddress().toLowerCase()}`),
+        ],
+      ]
+
+      it.each(
+        undecided
+      )('%s: the payer is co.policy_address with its balance, nothing is listed when it covers the fee', async (_n, script) => {
+        await covered()
+        script()
+        const b = await run(msg)
+        expect(b.fee_payer).toEqual({
+          address: sponsoredAddress(),
+          kind: 'CORPORATION',
+          spendable_balance: { denom: 'uvna', amount: '1000000000000' },
+        })
+        expect(b.reasons).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+        expect(b.unevaluated).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+      })
+
+      it.each(
+        undecided
+      )('%s: FEE_PAYER_INSUFFICIENT_FUNDS is unevaluated, not failed, when co.policy_address is short', async (_n, script) => {
+        await covered()
+        script()
+        fx.node.setBalance(sponsoredAddress(), { uvna: (FEE - 1n).toString() })
+        const b = await run(msg)
+        expect(b.fee_payer).toMatchObject({ address: sponsoredAddress(), kind: 'CORPORATION' })
+        expect(b.fee_payer.spendable_balance).toEqual({ denom: 'uvna', amount: (FEE - 1n).toString() })
+        expect(b.reasons).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+        expect(b.unevaluated).toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+      })
+
+      it('co.policy_address exactly at the fee covers it', async () => {
+        await covered()
+        fx.node.bankMode.set(sponsorAddress(), 'error')
+        fx.node.setBalance(sponsoredAddress(), { uvna: fee })
+        const b = await run(msg)
+        expect(b.unevaluated).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+      })
+
+      it('a sponsor that is judged and falls short leaves the corporation as a decided payer: the code fails', async () => {
+        await cover()
+        fx.node.setBalance(sponsorAddress(), { uvna: (FEE - 1n).toString() })
+        fx.node.setBalance(sponsoredAddress(), { uvna: (FEE - 1n).toString() })
+        const b = await run(msg)
+        expect(b.reasons).toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+        expect(b.unevaluated).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+      })
+    })
+
     it('without fee_granted the VS account pays, whatever the sponsor offers', async () => {
       await cover()
       expect((await run({ ...msg, fee_granted: false })).fee_payer).toMatchObject({ kind: 'VS_ACCOUNT' })
@@ -985,5 +1055,195 @@ describe('a VS account with an account but no message types (L1863)', () => {
       expect(b.reasons).toContain('VS_ACCOUNT_NOT_AUTHORIZED')
       expect(b.fee_payer).toMatchObject({ kind: 'VS_ACCOUNT', address: acct })
     }
+  })
+})
+
+describe('fees null and the rates (L1818)', () => {
+  const FIAT_ISS: P = { vs_id: '17', msg_type: MSG.ISS, schema_id: '2', issuer_vs_id: '17' }
+  const refused = () =>
+    (fx.node.rule = () => ({ status: 500, body: { code: 13, message: 'internal error', details: [] } }))
+  const rateRow = { base_asset_type: 'FIAT', base_asset: 'USD', valid_to: null }
+  const xrgRow = async () => {
+    const params = await seeds.db('module_params_td_v').whereNull('valid_to').first('main_fiat_currency')
+    return {
+      base_asset_type: 'FIAT',
+      base_asset: params.main_fiat_currency,
+      quote_asset_type: 'COIN',
+      quote_asset: 'uvna',
+    }
+  }
+
+  it.each([
+    ['Issuance', ISS],
+    ['Presentation', PRES],
+  ])('%s: BUDGET_EXCEEDED and INSUFFICIENT_FUNDS are unevaluated and funding is co.policy_address', async (_n, p) => {
+    refused()
+    const b = await run(p)
+    expect(b.fees).toBeNull()
+    expect(b.unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS'])
+    expect(b.funding_account).toMatchObject({ address: policy(corpOf(p.vs_id as string)), kind: 'CORPORATION' })
+  })
+
+  it.each([
+    ['Store', { vs_id: '5', msg_type: MSG.STORE }],
+    ['Revoke', { vs_id: '5', msg_type: MSG.REVOKE, digest: 'A'.repeat(64) }],
+    ['Trigger', { vs_id: VERIFIER_VS, msg_type: MSG.TRIG, id: E.verifierAcc }],
+    ['Validation', { vs_id: E.validatorVs, msg_type: MSG.VAL, id: E.applicant }],
+  ])('%s: fees is always null and nothing is unevaluated', async (_n, p) => {
+    refused()
+    const b = await run(p as P)
+    expect(b.fees).toBeNull()
+    expect(b.unevaluated).toEqual([])
+  })
+
+  it('native pricing with the genesis rate in force: NO_EXCHANGE_RATE is not listed', async () => {
+    refused()
+    expect((await run(ISS)).unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS'])
+  })
+
+  it('native pricing with the genesis rate disabled or expired: NO_EXCHANGE_RATE is unevaluated', async () => {
+    refused()
+    await seeds.patch('exchange_rate_v', { ...(await xrgRow()), valid_to: null }, { state: false })
+    expect((await run(ISS)).unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS', 'NO_EXCHANGE_RATE'])
+    await seeds.reset()
+    await seeds.patch('exchange_rate_v', { ...(await xrgRow()), valid_to: null }, { expires: PAST })
+    expect((await run(ISS)).unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS', 'NO_EXCHANGE_RATE'])
+  })
+
+  it('a foreign pricing with every rate in force: not listed', async () => {
+    refused()
+    expect((await run(FIAT_ISS)).unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS'])
+  })
+
+  it('a foreign pricing whose rate to uvna is disabled or expired: listed, never failed', async () => {
+    refused()
+    await seeds.patch('exchange_rate_v', rateRow, { state: false })
+    const off = await run(FIAT_ISS)
+    expect(off.unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS', 'NO_EXCHANGE_RATE'])
+    expect(off.reasons).not.toContain('NO_EXCHANGE_RATE')
+    await seeds.reset()
+    await seeds.patch('exchange_rate_v', rateRow, { expires: PAST })
+    expect((await run(FIAT_ISS)).unevaluated).toEqual(['BUDGET_EXCEEDED', 'INSUFFICIENT_FUNDS', 'NO_EXCHANGE_RATE'])
+  })
+
+  it('a foreign pricing whose genesis rate is disabled: listed', async () => {
+    refused()
+    await seeds.patch('exchange_rate_v', { ...(await xrgRow()), valid_to: null }, { state: false })
+    expect((await run(FIAT_ISS)).unevaluated).toContain('NO_EXCHANGE_RATE')
+  })
+})
+
+describe('FUND-CHECK step 1 undecided (L1827)', () => {
+  const CORP = '10'
+  const SPONSOR_CORP = '12'
+  const iss: P = { vs_id: '17', msg_type: MSG.ISS, schema_id: '3', issuer_vs_id: '17' }
+  const known = (remaining = [{ denom: 'uvna', amount: '50000000' }]) =>
+    fx.node.sponsorships.set(`${SPONSOR_CORP}/${CORP}`, {
+      sponsor_corporation_id: SPONSOR_CORP,
+      sponsored_corporation_id: CORP,
+      remaining_spend: remaining,
+      expiration: null,
+    })
+
+  beforeEach(() => beneficiaries(fx, [w.ac.get('6')]))
+
+  it('the sponsorship available_spend is null while its spend_limit is set: INSUFFICIENT_FUNDS is unevaluated when co is short', async () => {
+    fx.node.setBalance(policy(CORP), { uvna: '1' })
+    const b = await run(iss)
+    expect(b.reasons).not.toContain('INSUFFICIENT_FUNDS')
+    expect(b.unevaluated).toEqual(['INSUFFICIENT_FUNDS'])
+    expect(b.funding_account).toMatchObject({ address: policy(CORP), corporation_id: CORP, kind: 'CORPORATION' })
+  })
+
+  it('... and not listed when step 2 qualifies: co covers the debit', async () => {
+    const b = await run(iss)
+    expect(b.reasons).not.toContain('INSUFFICIENT_FUNDS')
+    expect(b.unevaluated).not.toContain('INSUFFICIENT_FUNDS')
+    expect(b.funding_account).toMatchObject({ address: policy(CORP), kind: 'CORPORATION' })
+  })
+
+  it('the sponsor balance is null: step 1 is undecided, co.policy_address is named', async () => {
+    known()
+    fx.node.bankMode.set(policy(SPONSOR_CORP), 'error')
+    fx.node.setBalance(policy(CORP), { uvna: '1' })
+    const b = await run(iss)
+    expect(b.reasons).not.toContain('INSUFFICIENT_FUNDS')
+    expect(b.unevaluated).toEqual(['INSUFFICIENT_FUNDS'])
+    expect(b.funding_account).toMatchObject({ address: policy(CORP), kind: 'CORPORATION' })
+    fx.node.setBalance(policy(CORP), { uvna: '1000000000000' })
+    const covered = await run(iss)
+    expect(covered.unevaluated).toEqual([])
+    expect(covered.funding_account).toMatchObject({ address: policy(CORP), kind: 'CORPORATION' })
+  })
+
+  it('a value that is known decides: the sponsor that cannot pay and a short co fail the code', async () => {
+    known()
+    fx.node.setBalance(policy(SPONSOR_CORP), { uvna: '1' })
+    fx.node.setBalance(policy(CORP), { uvna: '1' })
+    const b = await run(iss)
+    expect(b.reasons).toEqual(['INSUFFICIENT_FUNDS'])
+    expect(b.unevaluated).toEqual([])
+  })
+})
+
+describe('fee_payer is null only with gas_limit and an empty vs_account (L1854)', () => {
+  const NO_ACCOUNT = E.noAccountVs
+  const store = (extra: P = {}): P => ({ vs_id: NO_ACCOUNT, msg_type: MSG.STORE, ...extra })
+
+  it('with gas_limit, the VS account as payer and no account: null, VS_ACCOUNT_NOT_AUTHORIZED, no funds code', async () => {
+    const b = await run(store({ gas_limit: 100000 }))
+    expect(b.fee_payer).toBeNull()
+    expect(b.reasons).toContain('VS_ACCOUNT_NOT_AUTHORIZED')
+    expect(b.reasons).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+    expect(b.unevaluated).not.toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+  })
+
+  it('without gas_limit: null, with or without fee_granted', async () => {
+    expect((await run(store())).fee_payer).toBeNull()
+    expect((await run(store({ fee_granted: true }))).fee_payer).toBeNull()
+  })
+
+  it('with gas_limit and fee_granted the corporation is the payer, not null, and its funds are checked', async () => {
+    const co = policy(corpOf(NO_ACCOUNT))
+    fx.node.setBalance(co, { uvna: '1' })
+    const b = await run(store({ gas_limit: 100000, fee_granted: true }))
+    expect(b.fee_payer).toEqual({ address: co, kind: 'CORPORATION', spendable_balance: { denom: 'uvna', amount: '1' } })
+    expect(b.reasons).toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
+  })
+})
+
+describe('spendable_balance keeps zero amounts (L1853, L1855)', () => {
+  it('funding_account: one Coin in uvna for an empty debit, zero kept', async () => {
+    fx.node.setBalance(policy(corpOf('5')), {})
+    const b = await run({ vs_id: '5', msg_type: MSG.STORE })
+    expect(b.funding_account.spendable_balance).toEqual([{ denom: 'uvna', amount: '0' }])
+  })
+
+  it('funding_account: one Coin per denom of the debit, zero kept', async () => {
+    await seeds.patch('credential_schema_v', { entry_id: SCHEMA, valid_to: null }, { pricing_asset: 'uatom' })
+    const usd = await seeds
+      .db('exchange_rate_v')
+      .where({ base_asset_type: 'FIAT', base_asset: 'USD', valid_to: null })
+      .first()
+    await seeds.insert(
+      'exchange_rate_v',
+      { ...usd, entry_id: '990100', id: '990100', base_asset_type: 'COIN', base_asset: 'uatom' },
+      ['entry_id', 'valid_from']
+    )
+    fx.node.setBalance(policy(ISSUER_CORP), { uvna: '7' })
+    const b = await run(ISS)
+    const denoms = b.fees.debit.map((c: any) => c.denom)
+    expect(denoms).toEqual(['uatom', 'uvna'])
+    expect(b.funding_account.spendable_balance).toEqual([
+      { denom: 'uatom', amount: '0' },
+      { denom: 'uvna', amount: '7' },
+    ])
+  })
+
+  it('fee_payer: a zero balance is a Coin of amount 0', async () => {
+    fx.node.setBalance(w.vs.get('5').vs_account, {})
+    const b = await run({ vs_id: '5', msg_type: MSG.STORE, gas_limit: 100000 })
+    expect(b.fee_payer.spendable_balance).toEqual({ denom: 'uvna', amount: '0' })
+    expect(b.reasons).toContain('FEE_PAYER_INSUFFICIENT_FUNDS')
   })
 })

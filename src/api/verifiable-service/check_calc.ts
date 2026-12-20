@@ -24,12 +24,12 @@ export const not3 = (v: Tri): Tri => (v === null ? null : !v)
 
 // The reasons in the order of the table
 export const REASONS = [
+  'WRONG_STATE',
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
   'PARTICIPATION_BARRED',
   'CORPORATION_BARRED',
-  'WRONG_STATE',
   'VALIDATOR_NOT_ACTIVE',
   'COUNTERPARTY_BARRED',
   'NO_ACCREDITATION',

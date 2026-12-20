@@ -26,12 +26,12 @@ export const URL_OF: Record<string, string> = {
 
 // The order of the reason table
 export const ORDER = [
+  'WRONG_STATE',
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
   'PARTICIPATION_BARRED',
   'CORPORATION_BARRED',
-  'WRONG_STATE',
   'VALIDATOR_NOT_ACTIVE',
   'COUNTERPARTY_BARRED',
   'NO_ACCREDITATION',

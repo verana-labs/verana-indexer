@@ -18,14 +18,17 @@ export const ACTION_MSG_TYPES = [
 ] as const
 export type ActionMsgType = (typeof ACTION_MSG_TYPES)[number]
 
+// The reasons shared by the tables of Unavailable action reasons, Onboarding eligibility and Check VS Account Message come
+// in one order
+
 // Unavailable action reasons, in table order
 export const REASON_CODES = [
   'WRONG_STATE',
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
-  'COUNTERPARTY_BARRED',
   'VALIDATOR_NOT_ACTIVE',
+  'COUNTERPARTY_BARRED',
   'ONBOARDING_PENDING',
   'NO_TRUST_UNITS',
   'OWNER_NETWORK_DEBT',
@@ -37,8 +40,8 @@ export const ELIGIBILITY_REASONS = [
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
-  'CORPORATION_BARRED',
   'PARTICIPATION_BARRED',
+  'CORPORATION_BARRED',
   'VALIDATOR_NOT_ACTIVE',
   'COUNTERPARTY_BARRED',
   'ONBOARDING_PENDING',

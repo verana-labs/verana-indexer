@@ -4,6 +4,7 @@
 // node is scripted.
 import {
   beneficiaries,
+  check,
   checkOk,
   E,
   MSG,
@@ -206,9 +207,14 @@ describe('VS_ACCOUNT_NOT_AUTHORIZED, and the fee payer of an entry without an ac
     )
   })
 
-  it('Trigger of an entry that is not active is NO_ACCREDITATION, listed before the authorization code', async () => {
-    const b = await run({ vs_id: E.verifierVs, msg_type: MSG.TRIG, id: '99999' })
+  it('Trigger of an entry that serves no entry of vs_id is NO_ACCREDITATION, listed before the authorization code', async () => {
+    const b = await run({ vs_id: E.issuerVs, msg_type: MSG.TRIG, id: E.verifierAcc })
     expect(b.reasons).toEqual(['NO_ACCREDITATION', 'VS_ACCOUNT_NOT_AUTHORIZED'])
+  })
+
+  it('Trigger with an id that names no live entry at H is 404 (L1887)', async () => {
+    expect((await check(fx, { vs_id: E.verifierVs, msg_type: MSG.TRIG, id: '99999' })).status).toBe(404)
+    expect((await check(fx, { vs_id: E.verifierVs, msg_type: MSG.TRIG, id: '18446744073709551615' })).status).toBe(404)
   })
 })
 

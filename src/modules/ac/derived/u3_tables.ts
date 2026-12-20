@@ -115,6 +115,10 @@ export function ownerTable(f: EntryFacts, owner: Party, validator: Party | null)
   return t
 }
 
+// Neither the participation of E nor its owner is barred, and bar_ok(owner)
+export const oClear = (f: Pick<EntryFacts, 'participationBarred' | 'ownerBarred'>, owner: Party): boolean =>
+  !(f.participationBarred || f.ownerBarred || !owner.barOk)
+
 // Validator table; empty when E is deleted or has no live validator
 export function validatorTable(f: EntryFacts, validator: Party | null, owner: Party): Table {
   if (f.deleted || validator === null) return new Map()
@@ -124,7 +128,7 @@ export function validatorTable(f: EntryFacts, validator: Party | null, owner: Pa
   const inactive: ReasonCode[] = f.validatorActive ? [] : ['VALIDATOR_NOT_ACTIVE']
   const validate = (): ReasonCode[] => [
     ...inactive,
-    ...(f.participationBarred || f.ownerBarred || !owner.barOk ? (['COUNTERPARTY_BARRED'] as const) : []),
+    ...(oClear(f, owner) ? [] : (['COUNTERPARTY_BARRED'] as const)),
     ...ecoCodes(validator),
   ]
   const plain = (): ReasonCode[] => [...inactive, ...ecoCodes(validator)]

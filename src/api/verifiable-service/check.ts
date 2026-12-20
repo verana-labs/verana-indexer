@@ -4,7 +4,7 @@ import type { Json } from '../../core/types'
 import { readParams } from '../../modules/_params/params_route'
 import { wholeSecondsNs } from '../../modules/_values'
 import { ActionReads } from '../../modules/ac/derived/u3_reads'
-import { type EntryFacts, type Party, VALIDATE, validatorTable } from '../../modules/ac/derived/u3_tables'
+import { type EntryFacts, oClear, type Party, VALIDATE, validatorTable } from '../../modules/ac/derived/u3_tables'
 import { TD_PARAMS_ENTITY } from '../../modules/td/params'
 import { participationKey } from '../../modules/td/participation'
 import { genesisRateAt } from '../../modules/td/repay'
@@ -234,6 +234,12 @@ async function readReferences(ctx: RouteCtx): Promise<Inputs> {
   if (type === ISSUANCE) reference('issuer', 'issuer_accreditation_id')
   if (type === PRESENTATION) reference('verifier', 'verifier_accreditation_id')
   if (type === REVOKE) reference('context', 'accreditation_id')
+
+  // Trigger, id form: the entry must be live
+  if (type === TRIGGER && p.id !== undefined) {
+    const entry = named.id === null ? undefined : accs.get(named.id)
+    if (!entry || entry.deleted) throw notFound(`no live accreditation ${p.id} at this block`)
+  }
 
   // Validation: the applicant entry and its validator entry
   const applicant = type === VALIDATION && named.id !== null ? accs.get(named.id) : undefined
@@ -513,11 +519,10 @@ async function validationChecks(run: Run, applicant: AccRow, applicantSchema: Sc
   const self: Party = run.coParty ?? { id: co.id, ngfOk: true, gfOk: true, barOk: true }
   const owner: Party = run.ownerParty ?? { id: applicantOwner ?? -1, ngfOk: true, gfOk: true, barOk: true }
   const cell = validatorTable(facts, self, owner).get(VALIDATE)
+  // the other codes do not depend on the cell
   findings.set('WRONG_STATE', !cell?.offered)
-  if (cell?.offered) {
-    findings.set('VALIDATOR_NOT_ACTIVE', cell.conditions.includes('VALIDATOR_NOT_ACTIVE'))
-    findings.set('COUNTERPARTY_BARRED', cell.conditions.includes('COUNTERPARTY_BARRED'))
-  }
+  findings.set('VALIDATOR_NOT_ACTIVE', !facts.validatorActive)
+  findings.set('COUNTERPARTY_BARRED', !oClear(facts, owner))
   // the escrow mints trust units to both sides
   let validatorBound: bigint
   let applicantBound: bigint
@@ -532,9 +537,8 @@ async function validationChecks(run: Run, applicant: AccRow, applicantSchema: Sc
 }
 
 async function triggerChecks(run: Run): Promise<void> {
-  const { ctx, reads, accs, named, vsId, p, findings } = run
+  const { ctx, reads, accs, named, vsId, findings } = run
   if (named.id !== null) findings.set('NO_ACCREDITATION', !(await triggerServes(ctx, reads, accs, named.id, vsId)))
-  else if (p.id !== undefined) findings.set('NO_ACCREDITATION', true)
 }
 
 async function revokeChecks(run: Run): Promise<void> {
@@ -617,26 +621,27 @@ async function readNodeFacts(run: Run): Promise<NodeFacts> {
   }
 }
 
-// The fee payer: the VS account, or with `fee_granted` the corporation, or its sponsor when the sponsorship covers fees
+// The fee payer: the VS account, or with `fee_granted` the corporation, or its sponsor when the sponsorship covers fees.
+// A sponsor that cannot be judged leaves the corporation named and `known` false
 async function feePayer(run: Run, nf: NodeFacts): Promise<Payer | null> {
   const { fee, sponsor, sponsorship, now } = nf
   const { co, own, ctx, node, url } = run
-  if (fee === null || own.vsAccount === '') return null
-  let payer: Payer = { kind: 'VS_ACCOUNT', address: own.vsAccount, known: true }
-  if (run.p.fee_granted === true) {
-    payer = { kind: 'CORPORATION', address: co.policyAddress, known: true }
-    if (nf.sponsorOpen && sponsorship?.covers_fees === true && sponsor) {
-      const grant = await sponsorFeeGrant(ctx, sponsor.id, co.policyAddress)
-      const balance = await node.balance(sponsor.policyAddress, NATIVE)
-      const accepted = and3(
-        grant?.allowance_present === true,
-        strings(grant?.allowed_msg_type_urls).includes(url),
-        grant === null ? false : acceptsFee(grant.allowance ?? null, fee, now),
-        balance === null ? null : balance >= fee
-      )
-      if (accepted === true) payer = { kind: 'SPONSOR', address: sponsor.policyAddress, known: true }
-      else if (accepted === null) payer.known = false
-    }
+  if (fee === null) return null
+  // no account signs when the VS account is the payer and it is empty
+  if (run.p.fee_granted !== true)
+    return own.vsAccount === '' ? null : { kind: 'VS_ACCOUNT', address: own.vsAccount, known: true }
+  const payer: Payer = { kind: 'CORPORATION', address: co.policyAddress, known: true }
+  if (nf.sponsorOpen && sponsorship?.covers_fees === true && sponsor) {
+    const grant = await sponsorFeeGrant(ctx, sponsor.id, co.policyAddress)
+    const balance = await node.balance(sponsor.policyAddress, NATIVE)
+    const accepted = and3(
+      grant?.allowance_present === true,
+      strings(grant?.allowed_msg_type_urls).includes(url),
+      grant === null ? false : acceptsFee(grant.allowance ?? null, fee, now),
+      balance === null ? null : balance >= fee
+    )
+    if (accepted === true) return { kind: 'SPONSOR', address: sponsor.policyAddress, known: true }
+    if (accepted === null) payer.known = false
   }
   return payer
 }
@@ -670,14 +675,13 @@ function allowanceChecks(run: Run, nf: NodeFacts): void {
   }
 }
 
-// FEE_PAYER_INSUFFICIENT_FUNDS; the payer's balance, null when it is not known
+// FEE_PAYER_INSUFFICIENT_FUNDS and the payer's balance. An undecided payer is the corporation: the code stays
+// unevaluated unless its balance covers the fee
 async function payerFunds(run: Run, nf: NodeFacts, payer: Payer | null): Promise<bigint | null> {
   if (payer === null) return null
-  const balance = payer.known ? await run.node.balance(payer.address, NATIVE) : null
-  run.findings.set(
-    'FEE_PAYER_INSUFFICIENT_FUNDS',
-    payer.known && balance !== null ? balance < (nf.fee as bigint) : null
-  )
+  const balance = await run.node.balance(payer.address, NATIVE)
+  const short = balance === null ? null : balance < (nf.fee as bigint)
+  run.findings.set('FEE_PAYER_INSUFFICIENT_FUNDS', payer.known ? short : short === false ? false : null)
   return balance
 }
 
@@ -780,9 +784,7 @@ function responseBody(
       spendable_balance: fundingBalance === null ? null : coinsOut(fundingBalance),
     },
     fee_payer:
-      payer === null
-        ? null
-        : { address: payer.address, kind: payer.kind, spendable_balance: payer.known ? coin(payerBalance) : null },
+      payer === null ? null : { address: payer.address, kind: payer.kind, spendable_balance: coin(payerBalance) },
     budget: nf.budget.kind === 'budget' ? (nf.budget.budget as Json) : null,
     fee_allowance: nf.allowance as Json,
   }

@@ -59,8 +59,8 @@ export const REASONS = [
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
-  'COUNTERPARTY_BARRED',
   'VALIDATOR_NOT_ACTIVE',
+  'COUNTERPARTY_BARRED',
   'ONBOARDING_PENDING',
   'NO_TRUST_UNITS',
   'OWNER_NETWORK_DEBT',
@@ -70,8 +70,8 @@ export const ELIGIBILITY_REASONS = [
   'NGF_BLOCKED',
   'EGF_REQUIRED',
   'BARRED_IN_ECOSYSTEM',
-  'CORPORATION_BARRED',
   'PARTICIPATION_BARRED',
+  'CORPORATION_BARRED',
   'VALIDATOR_NOT_ACTIVE',
   'COUNTERPARTY_BARRED',
   'ONBOARDING_PENDING',
@@ -795,8 +795,8 @@ export class Derived {
     if (ok === null) return undefined
     if (ok.includes('EGF_REQUIRED')) reasons.push('EGF_REQUIRED')
     if (!this.barOk(eco, A, C, h)) reasons.push('BARRED_IN_ECOSYSTEM')
-    if (this.cBarred(A, h)) reasons.push('CORPORATION_BARRED')
     if (this.pBarred(key, h)) reasons.push('PARTICIPATION_BARRED')
+    if (this.cBarred(A, h)) reasons.push('CORPORATION_BARRED')
     if (v.deleted || v.state !== 'ACTIVE') reasons.push('VALIDATOR_NOT_ACTIVE')
     if (!this.barOk(eco, v.corp, C, h)) reasons.push('COUNTERPARTY_BARRED')
     const by = this.byId(h)

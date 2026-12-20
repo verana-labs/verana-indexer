@@ -104,6 +104,8 @@ describe('IDX-VS-QRY-6: the 400 and 404 matrix', () => {
     ['a service above the id range', 'vs_id=18446744073709551615&msg_type=MSG_TYPE_STORE_DIGEST', 404],
     ['an unknown schema', `vs_id=10&msg_type=${ISS}&schema_id=99999&issuer_accreditation_id=2`, 404],
     ['an unknown entry to validate', 'vs_id=10&msg_type=MSG_TYPE_VALIDATE_ONBOARDING&id=99999', 404],
+    ['an unknown entry to trigger', 'vs_id=10&msg_type=MSG_TYPE_TRIGGER_RESOLVER&id=99999', 404],
+    ['a trigger entry above the id range', 'vs_id=10&msg_type=MSG_TYPE_TRIGGER_RESOLVER&id=18446744073709551615', 404],
   ])('%s', async (_, q, status) => {
     expect((await check(q)).status).toBe(status)
   })
