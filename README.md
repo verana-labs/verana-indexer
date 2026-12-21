@@ -95,7 +95,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
-| `ECS_WHITELIST` | Ecosystem DIDs of the WL-ECS list, comma or space separated; each change is kept as a version that is in force from the next block, and shown by Get Indexer Status | empty |
+| `ECS_WHITELIST` | Ecosystem ids of the WL-ECS list (decimal ids of the indexed VPR, not DIDs), comma or space separated; an entry that is not an id stops the start; each change is kept as a version that is in force from the next block, and shown by Get Indexer Status | empty |
 | `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses; a public network must leave it off | `false` |
 | `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | fetches in flight at once, and per host | `32`, `4` |
 

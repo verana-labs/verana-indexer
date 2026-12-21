@@ -165,7 +165,7 @@ async function whitelist(knex: Knex): Promise<void> {
   await knex.raw(`
     CREATE TABLE ecs_whitelist_version (
       from_height int8 PRIMARY KEY,
-      dids text[] NOT NULL
+      ecosystem_ids text[] NOT NULL
     )
   `)
 }

@@ -241,7 +241,7 @@ describe('evidence', () => {
     expect(res.json.evidence).toMatchObject({
       didDocumentFetchedAtBlock: '20',
       didDocumentError: null,
-      ecsWhitelist: [DID.ecs],
+      ecsWhitelist: ['1'],
     })
     expect(res.json.evidence.identifiers).toHaveLength(1)
     expect(res.json.evidence.identifiers[0]).toMatchObject({
@@ -274,7 +274,7 @@ describe('evidence', () => {
 
   it('evidence.ecsWhitelist reports the version in force at the block asked', async () => {
     const res = await resolve({ did: DID.a, evidence: true }, at(60))
-    expect(res.json.evidence.ecsWhitelist).toEqual([DID.ecs])
+    expect(res.json.evidence.ecsWhitelist).toEqual(['1'])
   })
 })
 

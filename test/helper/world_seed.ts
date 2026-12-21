@@ -167,7 +167,7 @@ export async function seedWorld(db: Knex, timeline: Timeline): Promise<SeedRepor
     seen.add(s.state.ecsWhitelistFromHeight)
     await db('ecs_whitelist_version').insert({
       from_height: String(s.state.ecsWhitelistFromHeight),
-      dids: [...s.state.ecsWhitelist],
+      ecosystem_ids: [...s.state.ecsWhitelist],
     })
   }
   let peg: string | null = null

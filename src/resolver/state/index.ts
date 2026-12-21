@@ -41,7 +41,7 @@ export async function evalContextAt(db: Db, point: StatePoint): Promise<EvalCont
     vprId: state.vprId ?? '',
     height: point.height,
     time: point.timeNs,
-    ecsWhitelist: version?.dids ?? [],
+    ecsWhitelist: version?.ecosystemIds ?? [],
     historyComplete: state.historyComplete,
   }
 }

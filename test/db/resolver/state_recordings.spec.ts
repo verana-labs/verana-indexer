@@ -668,17 +668,17 @@ describe.each([
 
   test('the context carries the indexed VPR, the history flag and the whitelist version in force at the block', async () => {
     await t.db('indexer_state').update({ vpr_id: '7', history_complete: true })
-    await syncEcsWhitelist(t.db, ['did:web:eco.test'], first)
-    await syncEcsWhitelist(t.db, ['did:web:eco.test', 'did:web:other.test'], last)
+    await syncEcsWhitelist(t.db, ['1'], first)
+    await syncEcsWhitelist(t.db, ['1', '2'], last)
     const early = await evalContextAt(t.db, await statePointAt(t.db, first))
     expect(early).toEqual({
       vprId: '7',
       height: first,
       time: await blockTimeNs(t.db, first),
-      ecsWhitelist: ['did:web:eco.test'],
+      ecsWhitelist: ['1'],
       historyComplete: true,
     })
-    expect((await openState(t.db)).context.ecsWhitelist).toEqual(['did:web:eco.test', 'did:web:other.test'])
+    expect((await openState(t.db)).context.ecsWhitelist).toEqual(['1', '2'])
     await t.db('ecs_whitelist_version').delete()
     await t.db('indexer_state').update({ vpr_id: null, history_complete: false })
     const bare = (await openState(t.db)).context

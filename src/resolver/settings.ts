@@ -1,7 +1,7 @@
 import { parseEcsWhitelist } from './whitelist'
 
 export interface ResolverSettings {
-  // Ecosystem DIDs of the WL-ECS list
+  // Ecosystem ids of the WL-ECS list
   ecsWhitelist: string[]
   // local test network only: private addresses may be fetched
   allowPrivate: boolean

@@ -301,7 +301,7 @@
         "identifiers": { "type": "array", "items": { "$ref": "#/$defs/IdentifierMatch" }, "description": "Every entry the DID matches at the evaluated time." },
         "didDocumentFetchedAtBlock": { "oneOf": [{ "$ref": "#/$defs/Height" }, { "type": "null" }], "description": "Block of the fetch of the DID Document in force; null when no DID Document of the DID is in force." },
         "didDocumentError": { "oneOf": [{ "$ref": "#/$defs/FetchError" }, { "type": "null" }], "description": "The failure of the last fetch of the DID Document (IDX-VT-FETCH-1); with `didDocumentFetchedAtBlock` set, the earlier copy is in force (IDX-VT-FETCH-8). null after a successful fetch." },
-        "ecsWhitelist": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Did" }, "description": "The Ecosystem DIDs of the resolver's WL-ECS list applied for TR-7, in its version in force at the response block (IDX-VT-EVAL-1)." }
+        "ecsWhitelist": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Id" }, "description": "The Ecosystem ids of the resolver's WL-ECS list applied for TR-7, in its version in force at the response block (IDX-VT-EVAL-1)." }
       }
     },
 

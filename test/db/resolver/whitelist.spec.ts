@@ -19,27 +19,27 @@ describe('ECS whitelist versions', () => {
   })
 
   test('the version in force at a height is the last one that started at or before it', async () => {
-    expect(await syncEcsWhitelist(t.db, ['did:web:a'], 1)).toBe(true)
-    expect(await syncEcsWhitelist(t.db, ['did:web:a'], 5)).toBe(false)
-    expect(await syncEcsWhitelist(t.db, ['did:web:b', 'did:web:a'], 8)).toBe(true)
-    expect(await ecsWhitelistAt(t.db, 7)).toEqual({ dids: ['did:web:a'], fromHeight: 1 })
-    expect(await ecsWhitelistAt(t.db, 8)).toEqual({ dids: ['did:web:a', 'did:web:b'], fromHeight: 8 })
-    expect(await ecsWhitelistAt(t.db, 99)).toEqual({ dids: ['did:web:a', 'did:web:b'], fromHeight: 8 })
+    expect(await syncEcsWhitelist(t.db, ['1'], 1)).toBe(true)
+    expect(await syncEcsWhitelist(t.db, ['1'], 5)).toBe(false)
+    expect(await syncEcsWhitelist(t.db, ['10', '1'], 8)).toBe(true)
+    expect(await ecsWhitelistAt(t.db, 7)).toEqual({ ecosystemIds: ['1'], fromHeight: 1 })
+    expect(await ecsWhitelistAt(t.db, 8)).toEqual({ ecosystemIds: ['1', '10'], fromHeight: 8 })
+    expect(await ecsWhitelistAt(t.db, 99)).toEqual({ ecosystemIds: ['1', '10'], fromHeight: 8 })
   })
 
   test('a start that processed no block with the previous version replaces it', async () => {
-    await syncEcsWhitelist(t.db, ['did:web:a'], 1)
-    await syncEcsWhitelist(t.db, ['did:web:b'], 6)
-    await syncEcsWhitelist(t.db, ['did:web:c'], 6)
-    expect(await t.db('ecs_whitelist_version').orderBy('from_height').select('from_height', 'dids')).toEqual([
-      { from_height: '1', dids: ['did:web:a'] },
-      { from_height: '6', dids: ['did:web:c'] },
+    await syncEcsWhitelist(t.db, ['1'], 1)
+    await syncEcsWhitelist(t.db, ['2'], 6)
+    await syncEcsWhitelist(t.db, ['3'], 6)
+    expect(await t.db('ecs_whitelist_version').orderBy('from_height').select('from_height', 'ecosystem_ids')).toEqual([
+      { from_height: '1', ecosystem_ids: ['1'] },
+      { from_height: '6', ecosystem_ids: ['3'] },
     ])
   })
 
   test('the empty list is a version too', async () => {
-    await syncEcsWhitelist(t.db, ['did:web:a'], 1)
+    await syncEcsWhitelist(t.db, ['1'], 1)
     await syncEcsWhitelist(t.db, [], 4)
-    expect(await ecsWhitelistAt(t.db, 4)).toEqual({ dids: [], fromHeight: 4 })
+    expect(await ecsWhitelistAt(t.db, 4)).toEqual({ ecosystemIds: [], fromHeight: 4 })
   })
 })

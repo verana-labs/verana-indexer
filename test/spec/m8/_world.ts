@@ -332,7 +332,8 @@ export function baseline(): State {
       mkEvaluation(DID.c, [scC, ocC]),
     ],
     vtjsc: records,
-    ecsWhitelist: [DID.ecs],
+    // Ecosystem ids, not DIDs ([WL-ECS])
+    ecsWhitelist: ['1'],
     ecsWhitelistFromHeight: 1,
     historyComplete: true,
     tuPeg: '1.000000000000000000',

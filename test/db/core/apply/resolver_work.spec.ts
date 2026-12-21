@@ -353,16 +353,16 @@ describe('the ECS whitelist versions', () => {
   const versions = () => t.db('ecs_whitelist_version').orderBy('from_height')
 
   test('the first start opens a version at the first block it processes', async () => {
-    await run(['did:web:b', 'did:web:a'])
-    expect((await versions()).map((v) => [v.from_height, v.dids])).toEqual([['1', ['did:web:a', 'did:web:b']]])
+    await run(['2', '1'])
+    expect((await versions()).map((v) => [v.from_height, v.ecosystem_ids])).toEqual([['1', ['1', '2']]])
   })
 
   test('the same list opens nothing, another one opens a version at the next block', async () => {
-    await run(['did:web:a'])
-    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 6, T0)), { ecsWhitelist: ['did:web:a'] }).run()
+    await run(['1'])
+    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 6, T0)), { ecsWhitelist: ['1'] }).run()
     await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 9, T0)), { ecsWhitelist: [] }).run()
-    expect((await versions()).map((v) => [v.from_height, v.dids])).toEqual([
-      ['1', ['did:web:a']],
+    expect((await versions()).map((v) => [v.from_height, v.ecosystem_ids])).toEqual([
+      ['1', ['1']],
       ['7', []],
     ])
   })

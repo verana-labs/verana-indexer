@@ -389,7 +389,7 @@ describe('cache validation: every input kind that changes an answer is seen on t
     })
     expect(await trustedIds()).not.toContain('2')
     await step((s) => {
-      s.ecsWhitelist = [DID.ecs]
+      s.ecsWhitelist = ['1']
       s.ecsWhitelistFromHeight = h + 1
     })
     expect(await trustedIds()).toContain('2')

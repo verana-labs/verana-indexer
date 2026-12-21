@@ -1,3 +1,5 @@
 verana-labs/verana-spec commit c3584b5 (main 142756a + PR #156, branch docs/indexer-v5-followup)
 copied byte for byte from v5/verana-indexer/schemas/v5/vt:
   git show c3584b5:v5/verana-indexer/schemas/v5/vt/<file>
+
+deviation (verifiable-trust-spec#94): schemas/v5/vt/response.schema.json, DidEvidence.ecsWhitelist holds Ecosystem ids (`Id`), not DIDs (WL-ECS names Ecosystems by id); every other file is as copied

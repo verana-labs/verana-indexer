@@ -144,7 +144,7 @@ describe('EVAL-9: failure codes of the DID', () => {
 
   it('identity credentials of two ECS ecosystems are NOT_UNIQUE even when one ecosystem is not listed', async () => {
     const s = baseline()
-    s.ecsWhitelist = [DID.ecs]
+    s.ecsWhitelist = ['1']
     addCred(s, DID.a, mkCred({ key: 'pc-a', issuer: DID.a, subject: DID.a, schema: '3' }), '2', '3', 32)
     expect((await resolved(point(s), { did: DID.a })).failure.code).toBe('IDENTITY_CREDENTIAL_NOT_UNIQUE')
   })

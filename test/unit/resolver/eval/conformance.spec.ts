@@ -2,8 +2,7 @@ import {
   clearConformanceCache,
   conformanceStats,
   conforms,
-  draftOf,
-  toRe2Source,
+  declares2020,
 } from '../../../../src/resolver/eval/conformance'
 
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
@@ -29,7 +28,7 @@ describe('conforms', () => {
     expect(ok(schema({ properties: { a: {} } }), { a: 1, extra: 2 })).toBe(true)
   })
 
-  it('compiles once per schema and draft and serves the next call from the cache', () => {
+  it('compiles once per schema and serves the next call from the cache', () => {
     const text = schema({ required: ['a'] })
     conforms(text, { a: 1 })
     conforms(text, { b: 1 })
@@ -51,78 +50,74 @@ describe('conforms', () => {
   })
 })
 
-describe('the draft comes from $schema', () => {
-  const spellings: Array<[string, string]> = [
-    ['draft-04', 'http://json-schema.org/draft-04/schema#'],
-    ['draft-04', 'http://json-schema.org/draft-04/schema'],
-    ['draft-04', 'https://json-schema.org/draft-04/schema#'],
-    ['draft-04', 'https://json-schema.org/draft-04/schema'],
-    ['draft-06', 'http://json-schema.org/draft-06/schema#'],
-    ['draft-06', 'https://json-schema.org/draft-06/schema'],
-    ['draft-07', 'http://json-schema.org/draft-07/schema#'],
-    ['draft-07', 'https://json-schema.org/draft-07/schema'],
-    ['2019-09', 'https://json-schema.org/draft/2019-09/schema'],
-    ['2019-09', 'http://json-schema.org/draft/2019-09/schema#'],
-    ['2020-12', 'https://json-schema.org/draft/2020-12/schema'],
-    ['2020-12', 'http://json-schema.org/draft/2020-12/schema#'],
+describe('JSON Schema 2020-12 only', () => {
+  const spellings = [
+    'https://json-schema.org/draft/2020-12/schema',
+    'http://json-schema.org/draft/2020-12/schema',
+    'https://json-schema.org/draft/2020-12/schema#',
+    'http://json-schema.org/draft/2020-12/schema#',
   ]
-  it.each(spellings)('%s as %s', (draft, uri) => {
-    expect(draftOf({ $schema: uri })).toBe(draft)
+  it.each(spellings)('%s validates', (uri) => {
+    expect(declares2020({ $schema: uri })).toBe(true)
     expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }, uri), { a: 1 })).toBe(true)
     expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }, uri), { a: 'x' })).toBe(false)
   })
 
-  it('a $schema that is absent or names no supported draft names no draft: the check fails', () => {
-    expect(draftOf({})).toBeNull()
-    expect(draftOf({ $schema: 'https://json-schema.org/draft/2021-01/schema' })).toBeNull()
-    expect(draftOf({ $schema: 'https://example.test/draft-07/schema' })).toBeNull()
-    expect(draftOf({ $schema: 'http://json-schema.org/draft-03/schema#' })).toBeNull()
+  const others = [
+    'http://json-schema.org/draft-04/schema#',
+    'http://json-schema.org/draft-04/schema',
+    'http://json-schema.org/draft-06/schema#',
+    'https://json-schema.org/draft-06/schema',
+    'http://json-schema.org/draft-07/schema#',
+    'https://json-schema.org/draft-07/schema',
+    'https://json-schema.org/draft/2019-09/schema',
+    'http://json-schema.org/draft/2019-09/schema#',
+    'https://json-schema.org/draft/2021-01/schema',
+    'https://example.test/draft/2020-12/schema',
+    'https://json-schema.org/draft/2020-12/schema/',
+    'https://json-schema.org/draft/2020-12/schema##',
+    'HTTPS://json-schema.org/draft/2020-12/schema',
+  ]
+  it.each(others)('%s validates no credential', (uri) => {
+    expect(declares2020({ $schema: uri })).toBe(false)
+    // a schema every document meets under any draft still validates nothing
+    expect(ok(schema({}, uri), {})).toBe(false)
+    expect(ok(schema({ required: ['a'] }, uri), { a: 1 })).toBe(false)
+  })
+
+  it('an absent or non-string $schema names no draft: the check fails', () => {
+    expect(declares2020({})).toBe(false)
+    expect(declares2020(null)).toBe(false)
+    expect(declares2020([])).toBe(false)
     expect(ok(JSON.stringify({ type: 'object' }), {})).toBe(false)
-    expect(ok(schema({}, 'https://json-schema.org/draft/2021-01/schema'), {})).toBe(false)
+    expect(ok(JSON.stringify({}), {})).toBe(false)
     expect(ok(JSON.stringify({ $schema: 7 }), {})).toBe(false)
+    expect(ok(JSON.stringify({ $schema: null }), {})).toBe(false)
   })
 
-  it('draft-04 reads exclusiveMinimum as a boolean, later drafts as a number', () => {
-    const d4 = (min: unknown) =>
-      schema({ properties: { n: { minimum: 5, exclusiveMinimum: min } } }, 'http://json-schema.org/draft-04/schema#')
-    expect(ok(d4(true), { n: 5 })).toBe(false)
-    expect(ok(d4(true), { n: 6 })).toBe(true)
-    expect(ok(d4(false), { n: 5 })).toBe(true)
-    const d7 = schema({ properties: { n: { exclusiveMinimum: 5 } } }, 'http://json-schema.org/draft-07/schema#')
-    expect(ok(d7, { n: 5 })).toBe(false)
-    expect(ok(d7, { n: 6 })).toBe(true)
+  it('a schema of another draft is not compiled and not cached', () => {
+    conforms(schema({}, 'http://json-schema.org/draft-07/schema#'), {})
+    expect(conformanceStats).toEqual({ compiled: 0, hits: 0 })
   })
 
-  it('draft-06 has no if/then/else, draft-07 has', () => {
-    const body = { if: { required: ['a'] }, then: { required: ['b'] } }
-    expect(ok(schema(body, 'http://json-schema.org/draft-06/schema#'), { a: 1 })).toBe(true)
-    expect(ok(schema(body, 'http://json-schema.org/draft-07/schema#'), { a: 1 })).toBe(false)
-    expect(ok(schema(body, 'http://json-schema.org/draft-07/schema#'), { a: 1, b: 1 })).toBe(true)
+  it('2020-12 keywords apply', () => {
+    expect(ok(schema({ dependentRequired: { a: ['b'] } }), { a: 1 })).toBe(false)
+    expect(ok(schema({ dependentRequired: { a: ['b'] } }), { a: 1, b: 1 })).toBe(true)
+    const arr = JSON.stringify({ $schema: D2020, prefixItems: [{ type: 'integer' }] })
+    expect(ok(arr, ['x'])).toBe(false)
+    expect(ok(arr, [1])).toBe(true)
+    expect(ok(schema({ if: { required: ['a'] }, then: { required: ['b'] } }), { a: 1 })).toBe(false)
   })
 
-  it('only 2019-09 and 2020-12 know their own keywords', () => {
-    const dep = { dependentRequired: { a: ['b'] } }
-    expect(ok(schema(dep, 'https://json-schema.org/draft/2019-09/schema'), { a: 1 })).toBe(false)
-    expect(ok(schema(dep, 'https://json-schema.org/draft/2020-12/schema'), { a: 1, b: 1 })).toBe(true)
-    const prefix = { prefixItems: [{ type: 'integer' }] }
-    const arr = (uri: string) => JSON.stringify({ $schema: uri, ...prefix })
-    expect(ok(arr('https://json-schema.org/draft/2020-12/schema'), ['x'])).toBe(false)
-    expect(ok(arr('https://json-schema.org/draft/2019-09/schema'), ['x'])).toBe(true)
-  })
-
-  it('a schema invalid under its own draft does not compile', () => {
-    expect(ok(schema({ exclusiveMinimum: true }, 'http://json-schema.org/draft-07/schema#'), {})).toBe(false)
-    expect(ok(schema({ required: [] }, 'http://json-schema.org/draft-04/schema#'), {})).toBe(false)
+  it('a schema invalid under 2020-12 does not compile', () => {
+    expect(ok(schema({ exclusiveMinimum: true }), {})).toBe(false)
+    expect(ok(schema({ required: 'a' }), {})).toBe(false)
   })
 })
 
 describe('format is an annotation', () => {
-  it.each([
-    'http://json-schema.org/draft-07/schema#',
-    D2020,
-    'http://json-schema.org/draft-04/schema#',
-  ])('under %s', (uri) => {
-    const text = schema({ properties: { u: { type: 'string', format: 'uri' }, e: { format: 'email' } } }, uri)
+  it('a bad uri or email still conforms', () => {
+    const text = schema({ properties: { u: { type: 'string', format: 'uri' }, e: { format: 'email' } } })
     expect(ok(text, { u: 'not a uri', e: 'nope' })).toBe(true)
   })
 
@@ -146,19 +141,13 @@ describe('nothing is fetched: $ref outside the schema fails', () => {
   })
 
   it('a reference to a meta-schema is outside too', () => {
-    expect(ok(schema({ properties: { a: { $ref: 'http://json-schema.org/draft-07/schema#' } } }), {})).toBe(false)
+    expect(ok(schema({ properties: { a: { $ref: 'https://json-schema.org/draft/2020-12/schema' } } }), {})).toBe(false)
   })
 
   it('a $ref inside the schema resolves', () => {
     const text = schema({ $defs: { n: { type: 'integer' } }, properties: { a: { $ref: '#/$defs/n' } } })
     expect(ok(text, { a: 1 })).toBe(true)
     expect(ok(text, { a: 'x' })).toBe(false)
-    const d7 = schema(
-      { definitions: { n: { type: 'integer' } }, properties: { a: { $ref: '#/definitions/n' } } },
-      'http://json-schema.org/draft-07/schema#'
-    )
-    expect(ok(d7, { a: 1 })).toBe(true)
-    expect(ok(d7, { a: 'x' })).toBe(false)
   })
 
   it('a property named $ref is not a reference', () => {
@@ -176,13 +165,12 @@ describe('a schema that does not compile accepts nothing', () => {
     expect(ok('[]', {})).toBe(false)
     expect(ok('null', {})).toBe(false)
     expect(ok(schema({ type: 7 }), {})).toBe(false)
-    expect(ok(JSON.stringify({ $schema: 'https://json-schema.org/draft-07/schema#' }), {})).toBe(true)
+    expect(ok(JSON.stringify({ $schema: D2020 }), {})).toBe(true)
   })
 })
 
 describe('patterns run on a linear-time engine', () => {
-  const prop = (pattern: string, uri?: string) =>
-    schema({ properties: { a: { type: 'string', pattern } } }, uri ?? D2020)
+  const prop = (pattern: string) => schema({ properties: { a: { type: 'string', pattern } } })
   const matches = (pattern: string, value: string) => ok(prop(pattern), { a: value })
 
   it('a catastrophic pattern on a long input finishes fast', () => {
@@ -194,21 +182,12 @@ describe('patterns run on a linear-time engine', () => {
     expect(performance.now() - t0).toBeLessThan(100)
   })
 
-  it('patternProperties keys too, in every draft', () => {
-    const uris = [
-      'http://json-schema.org/draft-04/schema#',
-      'http://json-schema.org/draft-06/schema#',
-      'http://json-schema.org/draft-07/schema#',
-      'https://json-schema.org/draft/2019-09/schema',
-      D2020,
-    ]
-    for (const uri of uris) {
-      const text = schema({ patternProperties: { '^(a|aa)+$': { type: 'integer' } } }, uri)
-      const t0 = performance.now()
-      expect(ok(text, { [`${'a'.repeat(5000)}!`]: 'x' })).toBe(true)
-      expect(ok(text, { aaa: 'x' })).toBe(false)
-      expect(performance.now() - t0).toBeLessThan(100)
-    }
+  it('patternProperties keys too', () => {
+    const text = schema({ patternProperties: { '^(a|aa)+$': { type: 'integer' } } })
+    const t0 = performance.now()
+    expect(ok(text, { [`${'a'.repeat(5000)}!`]: 'x' })).toBe(true)
+    expect(ok(text, { aaa: 'x' })).toBe(false)
+    expect(performance.now() - t0).toBeLessThan(100)
   })
 
   it('a pattern is unanchored unless it anchors itself', () => {
@@ -292,7 +271,7 @@ describe('patterns run on a linear-time engine', () => {
     })
   })
 
-  describe('outside the subset the check fails', () => {
+  describe('the syntax limit: a backreference, a lookaround, or no ECMA-262 u pattern at all', () => {
     it.each([
       ['a backreference', '^(a)\\1$', 'aa'],
       ['a named backreference', '^(?<x>a)\\k<x>$', 'aa'],
@@ -300,15 +279,26 @@ describe('patterns run on a linear-time engine', () => {
       ['a negative lookahead', '^(?!y)x$', 'x'],
       ['a lookbehind', '(?<=a)b', 'ab'],
       ['a negative lookbehind', '(?<!a)b', 'cb'],
+      ['a lookahead deep inside a group', '^(?:a|(?:b(?=c)))$', 'a'],
       ['a syntax error', '^(a', 'a'],
       ['a lone quantifier', '*a', 'a'],
       ['an unknown property', '^\\p{Nope}$', 'a'],
-      ['script extensions', '^\\p{Script_Extensions=Greek}$', 'α'],
-      ['a count RE2 refuses', '^a{1001}$', 'a'],
-      ['a lone surrogate', '^\\uD800$', 'a'],
       ['an identity escape the u flag refuses', '^\\a$', 'a'],
-    ])('%s', (_name, pattern, value) => {
+    ])('%s fails', (_name, pattern, value) => {
       expect(matches(pattern, value)).toBe(false)
+    })
+
+    it.each([
+      ['a non-capturing group', '^(?:ab)+$', 'abab'],
+      ['\\S', '^\\S+$', 'ab'],
+      ['script extensions', '^\\p{Script_Extensions=Greek}$', 'α'],
+      ['a lone surrogate escape', '^\\uD800$', '\ud800'],
+      ['a count above 1000', '^a{1001}$', 'a'.repeat(1001)],
+      ['nested counts above 1000', '^(?:a{50}){50}$', 'a'.repeat(2500)],
+      ['a lazy quantifier', '^a+?$', 'aa'],
+      ['a property of no Unicode category', '^\\p{Emoji}$', '\u{1f600}'],
+    ])('%s does not fail', (_name, pattern, value) => {
+      expect(matches(pattern, value)).toBe(true)
     })
 
     it('in patternProperties keys as well', () => {
@@ -319,19 +309,6 @@ describe('patterns run on a linear-time engine', () => {
     it('a failing pattern fails the schema even when the document would not meet it', () => {
       const text = schema({ properties: { never: { type: 'string', pattern: '(?=x)x' } } })
       expect(ok(text, {})).toBe(false)
-    })
-  })
-
-  describe('toRe2Source', () => {
-    it('throws for what the subset leaves out', () => {
-      expect(() => toRe2Source('(a)\\1')).toThrow()
-      expect(() => toRe2Source('(?=a)')).toThrow()
-      expect(() => toRe2Source('(?<=a)')).toThrow()
-    })
-
-    it('keeps ECMA meaning of dot and space', () => {
-      expect(toRe2Source('.')).toContain('\\x{2028}')
-      expect(toRe2Source('\\s')).toContain('\\x{feff}')
     })
   })
 })

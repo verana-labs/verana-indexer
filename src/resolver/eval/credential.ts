@@ -307,13 +307,8 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     } else dates.push(sm.closedUntil)
   }
 
-  // the Ecosystem DID of an essential schema is in the whitelist
-  let whitelisted = true
-  if (schema?.ecsKind != null) {
-    const eco = await cx.ecosystem(schema.ecosystemId)
-    const ecoEntry = eco ? await cx.entry(eco.vsId) : null
-    whitelisted = ecoEntry !== null && cx.ctx.ecsWhitelist.includes(ecoEntry.currentVid)
-  }
+  // the Ecosystem of an essential schema is in the whitelist (by id, so a rotation of its DID does not matter)
+  const whitelisted = schema?.ecsKind == null || cx.ctx.ecsWhitelist.includes(schema.ecosystemId)
 
   // the digest the kept anchoring relied on
   let digestRow: DigestRow | null = null

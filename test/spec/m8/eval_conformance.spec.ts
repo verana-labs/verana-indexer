@@ -59,14 +59,27 @@ describe('check 3: a credential conforms to the json_schema of its schema', () =
     expect(p).toMatchObject({ trusted: true, failure: null })
   })
 
-  it('the draft comes from $schema: a draft-07 schema validates the credential it names', async () => {
-    const s = withProbe()
-    sch(s, '3').jsonSchema =
-      '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"credentialSubject":{"required":["nothing-of-this-name"]}}}'
-    expect(failureOf(await probe(s))).toEqual(NONCONFORMANT)
-    sch(s, '3').jsonSchema =
-      '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"credentialSubject":{"type":"object"}}}'
-    expect((await probe(s)).failure).toBeNull()
+  it('JSON Schema 2020-12 only ([TR-3], L2803): any other $schema, or none, validates no credential', async () => {
+    const body = '"type":"object","properties":{"credentialSubject":{"type":"object"}}'
+    for (const head of [
+      '"$schema":"https://json-schema.org/draft/2020-12/schema",',
+      '"$schema":"http://json-schema.org/draft/2020-12/schema#",',
+    ]) {
+      const s = withProbe()
+      sch(s, '3').jsonSchema = `{${head}${body}}`
+      expect((await probe(s)).failure).toBeNull()
+    }
+    for (const head of [
+      '"$schema":"http://json-schema.org/draft-07/schema#",',
+      '"$schema":"http://json-schema.org/draft-04/schema#",',
+      '"$schema":"http://json-schema.org/draft-06/schema#",',
+      '"$schema":"https://json-schema.org/draft/2019-09/schema",',
+      '',
+    ]) {
+      const s = withProbe()
+      sch(s, '3').jsonSchema = `{${head}${body}}`
+      expect(failureOf(await probe(s))).toEqual(NONCONFORMANT)
+    }
   })
 
   it('an organization credential without evidenceBasis, valid under the schema before the pin, now fails', async () => {
@@ -86,6 +99,7 @@ describe('check 3: a credential conforms to the json_schema of its schema', () =
       '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":7}',
       '{"$ref":"https://x.test/s.json"}',
       '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"a":{"pattern":"^(?=x)x$"}}}',
+      '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"a":{"pattern":"^(a)\\\\1$"}}}',
     ]) {
       const s = withProbe()
       sch(s, '3').jsonSchema = text

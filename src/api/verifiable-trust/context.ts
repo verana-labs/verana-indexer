@@ -16,7 +16,7 @@ export async function resolverAt(db: Db, state: ApiState, point: StatePoint, rea
     vprId: vprIdOf(state),
     height: point.height,
     time: point.timeNs,
-    ecsWhitelist: version?.dids ?? [],
+    ecsWhitelist: version?.ecosystemIds ?? [],
     historyComplete: state.historyComplete,
   })
 }

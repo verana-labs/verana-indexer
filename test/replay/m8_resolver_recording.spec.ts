@@ -16,8 +16,9 @@ import type { Api } from '../spec/m1b/_harness'
 // new WL-ECS version. Replayed with its stored artifacts and a transport that fails the test when it is used.
 const DIR = path.join(process.cwd(), 'test', 'fixtures', 'recordings', 'm8')
 const NAME = `${(getConfigForEnv('test').connection as { database: string }).database}_m8_resolver_replay`
-const ECS = ['did:web:h01.rts.test']
-const ECS_AFTER = ['did:web:h01.rts.test', 'did:web:h95.rts.test']
+// Ecosystem ids: 1 is controlled by the entry of h01.rts.test, 2 by that of h95.rts.test (export-1733.json)
+const ECS = ['1']
+const ECS_AFTER = ['1', '2']
 const RESTART = 1733
 const FIRST_AFTER = 1734
 const FULL = {

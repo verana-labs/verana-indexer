@@ -376,7 +376,6 @@ describe('check 4: the VTJSC signer', () => {
       { vid: 'did:web:ecs2.test', acquiredHeight: 80, replacedHeight: null, transitionUntil: null },
     ]
     s.evaluations.push({ ...ev(s, DID.ecs), did: 'did:web:ecs2.test', keys: ['did:web:ecs2.test#k1'] })
-    s.ecsWhitelist = [DID.ecs, 'did:web:ecs2.test']
     const p = await probe(s)
     expect(p).toMatchObject({ trusted: true, failure: null })
     expect(sameInstant(p.expiresAtTime, T(200))).toBe(true)
@@ -390,7 +389,6 @@ describe('check 4: the VTJSC signer', () => {
       { vid: DID.ecs, acquiredHeight: 10, replacedHeight: 80, transitionUntil: T(90) },
       { vid: 'did:web:ecs2.test', acquiredHeight: 80, replacedHeight: null, transitionUntil: null },
     ]
-    s.ecsWhitelist = [DID.ecs, 'did:web:ecs2.test']
     const p = await probe(s)
     expect(p.failure.code).toBe('VTJSC_ISSUER_MISMATCH')
     // the match ended when its window closed: the credential keeps the date of that window, a past date
@@ -409,7 +407,6 @@ describe('check 4: the VTJSC signer', () => {
       { vsId: '1', fromHeight: 5, untilHeight: 80, transitionUntil: T(200) },
       { vsId: '5', fromHeight: 80, untilHeight: null, transitionUntil: null },
     ]
-    s.ecsWhitelist = [DID.ecs, 'did:web:ecs5.test']
     const p = await probe(s)
     expect(p).toMatchObject({ trusted: true, failure: null })
     expect(sameInstant(p.expiresAtTime, T(200))).toBe(true)
@@ -431,6 +428,24 @@ describe('check 5: essential schemas and the WL-ECS version in force', () => {
       ecsKind: 'SERVICE',
       failure: { rule: 'TR-7', code: 'ECOSYSTEM_NOT_WHITELISTED' },
     })
+  })
+
+  it('the list names Ecosystems by id: the DID of the Ecosystem on it matches nothing ([WL-ECS], L2869)', async () => {
+    const s = baseline()
+    s.ecsWhitelist = [DID.ecs, 'did:web:ecs.test']
+    const r = await resolved(point(s), { did: DID.a })
+    expect(r).toMatchObject({ trusted: false, failure: null })
+    expect(resultOf(r, 'sc-a')).toMatchObject({ failure: { rule: 'TR-7', code: 'ECOSYSTEM_NOT_WHITELISTED' } })
+  })
+
+  it('another Ecosystem on the list does not whitelist this one; the id alone does, whatever its DID is', async () => {
+    const s = baseline()
+    s.ecsWhitelist = ['2', '10']
+    expect(resultOf(await resolved(point(s), { did: DID.a }), 'sc-a')).toMatchObject({
+      failure: { rule: 'TR-7', code: 'ECOSYSTEM_NOT_WHITELISTED' },
+    })
+    s.ecsWhitelist = ['2', '1']
+    expect(await resolved(point(s), { did: DID.a })).toMatchObject({ trusted: true, failure: null })
   })
 
   it('a schema that is not essential is not tested against the list', async () => {
@@ -464,10 +479,10 @@ describe('check 5: essential schemas and the WL-ECS version in force', () => {
 
   it('evidence reports the WL-ECS version in force', async () => {
     const s = baseline()
-    s.ecsWhitelist = [DID.ecs]
+    s.ecsWhitelist = ['1']
     s.ecsWhitelistFromHeight = 60
     const at = point(s, { height: 100 })
-    expect((await resolved(at, { did: DID.a, evidence: true })).evidence.ecsWhitelist).toEqual([DID.ecs])
+    expect((await resolved(at, { did: DID.a, evidence: true })).evidence.ecsWhitelist).toEqual(['1'])
   })
 })
 

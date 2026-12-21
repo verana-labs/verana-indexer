@@ -54,7 +54,7 @@ export interface EvalContext {
   vprId: string
   height: number
   time: Ns
-  // WL-ECS version in force at H
+  // WL-ECS version in force at H: Ecosystem ids
   ecsWhitelist: readonly string[]
   historyComplete: boolean
 }

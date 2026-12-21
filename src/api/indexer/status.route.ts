@@ -75,7 +75,7 @@ export default defineRoute({
         last_height: height(s.lastHeight),
       })),
       vpr_whitelist: [`vpr:verana:${vprId}`],
-      ecs_whitelist: ecs?.dids ?? [],
+      ecs_whitelist: ecs?.ecosystemIds ?? [],
       ecs_whitelist_from_height: encodeInt64(ecs?.fromHeight ?? state.segments[0].initialHeight),
       stopped_at: state.stoppedAtNs === null ? null : encodeTimeNs(state.stoppedAtNs, 'sub'),
       stopped_reason: state.stoppedReason,

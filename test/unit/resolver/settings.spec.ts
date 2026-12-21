@@ -13,10 +13,18 @@ describe('resolver settings', () => {
     })
   })
 
-  test('ECS_WHITELIST is a sorted list of distinct DIDs, split on commas and white space', () => {
-    expect(parseEcsWhitelist(' did:web:b,did:web:a\n did:web:b ,, ')).toEqual(['did:web:a', 'did:web:b'])
+  test('ECS_WHITELIST is a list of distinct Ecosystem ids in ascending order, split on commas and white space', () => {
+    expect(parseEcsWhitelist(' 10,2\n 10 ,, 1')).toEqual(['1', '2', '10'])
+    expect(parseEcsWhitelist('007, 7')).toEqual(['7'])
     expect(parseEcsWhitelist('')).toEqual([])
     expect(parseEcsWhitelist(undefined)).toEqual([])
+  })
+
+  test('ECS_WHITELIST refuses what is not an Ecosystem id: a DID, a sign, a fraction', () => {
+    for (const bad of ['did:web:eco.test', '1,did:web:eco.test', '-1', '1.5', '0x10', 'a']) {
+      expect(() => parseEcsWhitelist(bad)).toThrow(/ECS_WHITELIST/)
+      expect(() => resolverSettings({ ECS_WHITELIST: bad })).toThrow()
+    }
   })
 
   test('the local-network switch and the caps', () => {
