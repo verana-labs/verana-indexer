@@ -79,6 +79,18 @@ const SEEDED = { vs: 'u.e', did: 'o.vid', h: 'hs.height', t: 'sb.time_ns' }
 const ISSUER_CHUNK = 1000
 const ISSUER_CHUNK_MAX = 32000
 
+// Whether the pair (r.h, r.e) of `reached` holds a candidate envelope; a probe per pair, not a join of two row sets the
+// planner takes for tiny
+const HELD = (withBits: boolean): string => `r.e IN (${CLOSURE}) AND (
+    EXISTS (SELECT 1 FROM resolver_envelope e WHERE e.height = r.h AND e.vs_id = r.e
+      ${withBits ? 'AND jsonb_exists_any(e.channels, CAST(:bits AS text[]))' : ''})
+    OR EXISTS (SELECT 1 FROM resolver_envelope_corp c
+      JOIN blocks cb ON cb.height = c.height
+      JOIN verifiable_service_v s ON s.corporation_id = c.corporation_id AND s.entry_id = r.e AND ${live('s', 'c.height')}
+      JOIN vid_history v ON v.vs_id = s.entry_id AND v.acquired_height <= c.height
+        AND (v.replaced_height IS NULL OR v.replaced_height > c.height OR v.transition_until > cb.time_ns)
+      WHERE c.height = r.h ${withBits ? 'AND c.channel = ANY(CAST(:bits AS text[]))' : ''}))`
+
 // The pairs (height, entry) the selector reaches at the blocks that hold a candidate envelope: the entries it selects
 // there, and the entries they rely on there. An entry relies on the entries that hold an issuer DID of an evaluation
 // of one of its identifiers, the evaluation in force at the block or at the block before. The statement leaves the
@@ -136,8 +148,8 @@ export async function issuerHeights(
     const candidates = CANDIDATES(CLOSURE, bits !== null)
     const { rows } = (await db.raw(
       `${reliedAt(sel.where, candidates)}
-       SELECT DISTINCT k.height FROM (${candidates}) k JOIN reached r ON r.h = k.height AND r.e = k.vs_id
-       ORDER BY k.height LIMIT ${limit - found.length}`,
+       SELECT DISTINCT r.h AS height FROM reached r WHERE ${HELD(bits !== null)}
+       ORDER BY r.h LIMIT ${limit - found.length}`,
       { ...bind, lo: String(lo), hi: String(last) }
     )) as { rows: Row[] }
     found.push(...rows.map((r) => toRowNumber(r.height as string)))
