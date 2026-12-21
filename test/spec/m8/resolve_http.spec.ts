@@ -12,6 +12,7 @@ import {
   HEAD,
   mkAccreditation,
   mkParticipation,
+  modelDigest,
   resultOf,
   sameInstant,
   snapshot,
@@ -232,6 +233,15 @@ describe('404 and At-Block-Height', () => {
     expect(closed.json).toMatchObject({ vsId: '3', match: null })
     expect(closed.json.transitionUntil).toBeUndefined()
   })
+
+  it('a vsId names the last holder of a DID that matches no entry: 200 with match null; any other vsId is 400', async () => {
+    const last = await post(windows, RESOLVE, { did: DID.b, vsId: '3' }, at(100))
+    expect(last.status).toBe(200)
+    expect(last.json).toMatchObject({ did: DID.b, vsId: '3', match: null })
+    expectProblem(await post(windows, RESOLVE, { did: DID.b, vsId: '2' }, at(100)), 400)
+    const open = await post(windows, RESOLVE, { did: DID.b, vsId: '3' }, at(90))
+    expect(open.json).toMatchObject({ vsId: '3', match: 'FORMER' })
+  })
 })
 
 describe('evidence', () => {
@@ -264,6 +274,30 @@ describe('evidence', () => {
     })
     expect(sc.digestEntry).toMatchObject({ id: '1', deleted: false })
     expect(sc.subject).toMatchObject({ did: DID.a, vsId: '2', match: 'CURRENT' })
+  })
+
+  it('evidence.verificationMethods lists the assertionMethod methods with id and digestSri (L6083)', async () => {
+    const res = await resolve({ did: DID.a, evidence: true })
+    expect(res.json.evidence.verificationMethods).toEqual([
+      { id: `${DID.a}#k1`, digestSri: modelDigest(`${DID.a}#k1`) },
+    ])
+  })
+
+  it('evidence.vtjscs of an Ecosystem DID holds the records of its schemas, archived included, by url (L6084)', async () => {
+    const res = await resolve({ did: DID.ecs, evidence: true })
+    conforms('response', undefined, res.json)
+    expect(res.json.evidence.vtjscs).toEqual(
+      ['1', '2', '3', '4'].map((id) => ({
+        url: `https://ecs.test/vtjsc/${id}.json`,
+        schemaId: id,
+        digestSriMatches: true,
+        issuer: DID.ecs,
+        proofFailure: null,
+        verificationMethod: { id: `${DID.ecs}#k1`, digestSri: modelDigest(`${DID.ecs}#k1`) },
+        error: null,
+      }))
+    )
+    expect((await resolve({ did: DID.a, evidence: true })).json.evidence.vtjscs).toEqual([])
   })
 
   it('without it there is no evidence anywhere', async () => {

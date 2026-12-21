@@ -101,6 +101,38 @@ export const SERVICE = set('vs/register_verifiable_service', 'co/create_corporat
 // A digest of a stored credential is anchored or revoked
 export const DIGEST = set('di/revoke_digest', 'ac/credential_issuance')
 
+// The events that create or change an entity of a seeded type: a GENESIS item of that type is a source of the channels
+// these events are a source of, and of no other. A type that no event of a channel changes is absent.
+const BAR = set(...PARTICIPATION, ...EXCLUSION)
+const GOVERNANCE = set(
+  'gf/accept_governance_framework_version',
+  'gf/increase_active_governance_framework_version',
+  'gf/add_governance_framework_document'
+)
+const TRUST_DEPOSIT = set(
+  'td/mint_trust_units',
+  'td/slash_trust_deposit',
+  'td/repay_slash',
+  'td/set_corporation_exclusion'
+)
+export const GENESIS_EVENTS: Readonly<Record<string, ReadonlySet<string>>> = {
+  VERIFIABLE_SERVICE: set(...IDENTIFIER, ...SERVICE),
+  CORPORATION: set('co/create_corporation', 'co/update_corporation', 'co/set_sponsor'),
+  GOVERNANCE_FRAMEWORK_VERSION: GOVERNANCE,
+  GOVERNANCE_FRAMEWORK_DOCUMENT: GOVERNANCE,
+  ECOSYSTEM_ACCEPTANCE: GOVERNANCE,
+  NETWORK_GOVERNANCE: GOVERNANCE,
+  SPONSORSHIP: set('co/set_sponsor', 'de/revoke_sponsorship'),
+  TRUST_DEPOSIT,
+  PARTICIPATION_TRUST_DEPOSIT: set(...PARTICIPATION, ...DEPOSIT),
+  ECOSYSTEM_BAR: BAR,
+  ACCREDITATION: ACCREDITATION_ENTRY,
+  ECOSYSTEM: ECOSYSTEM,
+  CREDENTIAL_SCHEMA: ECOSYSTEM,
+  DIGEST,
+  EXCHANGE_RECORD: STATISTICS,
+}
+
 const ID = /^[1-9][0-9]*$/
 export const isId = (v: string | undefined): v is string => v !== undefined && ID.test(v)
 

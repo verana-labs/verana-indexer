@@ -1,5 +1,5 @@
 import type { FetchErrorCode } from '../fetch/transport'
-import { jcs } from './canonical'
+import { instantAfter, jcs } from './canonical'
 import {
   credentialLinkedVps,
   type DidService,
@@ -41,9 +41,13 @@ export interface PresentationRecord {
   signatureValid: boolean | null
   signature: { code: ProofCode; detail: string | null } | null
   artifact: ArtifactRef | null
+  // the ids of every credential it carries, those disregarded included
   credentialIds: (string | null)[]
-  // identities of the credentials it carries; none when it is not signed by the controller
+  // identities of the credentials it carries that count; none when it is not signed by the controller
   credentialIdentities: string[]
+  // the credentials it carries that are disregarded for a `validFrom` later than the time of its fetch, in carry order;
+  // empty unless it is signed
+  notYetValid: { id: string | null; validFromNs: bigint }[]
 }
 
 export interface CredentialRecord {
@@ -57,6 +61,9 @@ export interface CredentialRecord {
   validUntil: string | null
   validFromNs: bigint | null
   validUntilNs: bigint | null
+  // digits after the nanosecond that are not all zero
+  validFromRest: boolean
+  validUntilRest: boolean
   claims: Record<string, unknown> | null
   // the credential as carried; null for another container
   document: Record<string, unknown> | null
@@ -195,6 +202,8 @@ export async function evaluateDid(
 
   const signers = new Signers(reader)
   const found = new Map<string, { record: CredentialRecord; read: ReadCredential }>()
+  // the signed presentations, with the block time of the fetch in force that read each
+  const signed: { record: PresentationRecord; credentials: ReadCredential[]; time: bigint | null }[] = []
   let ord = 0
   for (const service of credentialLinkedVps(own)) {
     for (const endpoint of service.endpoints) {
@@ -210,6 +219,7 @@ export async function evaluateDid(
         artifact: vp ? ref(vp) : null,
         credentialIds: [],
         credentialIdentities: [],
+        notYetValid: [],
       }
       evaluation.presentations.push(record)
       if (!vp) continue
@@ -232,12 +242,37 @@ export async function evaluateDid(
       record.signatureValid = read.signatureValid
       record.signature = { code: read.signature.code, detail: read.signature.detail ?? null }
       record.credentialIds = read.credentialIds
-      for (const c of read.credentials) {
-        record.credentialIdentities.push(c.identity)
-        const seen = found.get(c.identity)
-        if (seen) seen.record.presentations.push(record.ord)
-        else found.set(c.identity, { record: credentialRecord(c, record.ord), read: c })
+      if (read.signatureValid)
+        signed.push({ record, credentials: read.credentials, time: await reader.timeOfHeight(vp.height) })
+    }
+  }
+
+  // a credential whose `validFrom` is later than the latest fetch of a signed presentation that carries it, or that has a
+  // date that is not an RFC 3339 date-time, is disregarded (IDX-VT-EVAL-3)
+  const latestFetch = new Map<string, bigint | null>()
+  for (const p of signed)
+    for (const c of p.credentials) {
+      const seen = latestFetch.get(c.identity)
+      latestFetch.set(
+        c.identity,
+        seen === undefined || p.time === null || (seen !== null && p.time > seen) ? p.time : seen
+      )
+    }
+  const notYetValid = (c: ReadCredential): boolean => {
+    const time = latestFetch.get(c.identity) ?? null
+    return c.validFromNs !== null && time !== null && instantAfter({ ns: c.validFromNs, rest: c.validFromRest }, time)
+  }
+  for (const p of signed) {
+    for (const c of p.credentials) {
+      if (!c.datesValid) continue
+      if (notYetValid(c)) {
+        p.record.notYetValid.push({ id: c.id, validFromNs: c.validFromNs as bigint })
+        continue
       }
+      p.record.credentialIdentities.push(c.identity)
+      const seen = found.get(c.identity)
+      if (seen) seen.record.presentations.push(p.record.ord)
+      else found.set(c.identity, { record: credentialRecord(c, p.record.ord), read: c })
     }
   }
 
@@ -282,6 +317,8 @@ function credentialRecord(c: ReadCredential, ord: number): CredentialRecord {
     validUntil: c.validUntil,
     validFromNs: c.validFromNs,
     validUntilNs: c.validUntilNs,
+    validFromRest: c.validFromRest,
+    validUntilRest: c.validUntilRest,
     claims: c.claims,
     document: c.format === 'W3C_VTC' ? c.document : null,
     digestSha384: c.digestSha384,

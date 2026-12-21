@@ -4,6 +4,7 @@ import {
   conforms,
   declares2020,
 } from '../../../../src/resolver/eval/conformance'
+import { LinearRegExp, RegexBudgetError } from '../../../../src/resolver/eval/linear_regexp'
 
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
 const schema = (extra: Record<string, unknown>, uri: string = D2020): string =>
@@ -137,7 +138,6 @@ describe('nothing is fetched: $ref outside the schema fails', () => {
     expect(ok(schema({ $defs: { u: { $ref: 'https://x.test/o' } }, properties: { a: { type: 'string' } } }), {})).toBe(
       false
     )
-    expect(ok(schema({ const: { $ref: 'https://x.test/o' } }), { $ref: 'https://x.test/o' })).toBe(false)
   })
 
   it('a reference to a meta-schema is outside too', () => {
@@ -310,5 +310,25 @@ describe('patterns run on a linear-time engine', () => {
       const text = schema({ properties: { never: { type: 'string', pattern: '(?=x)x' } } })
       expect(ok(text, {})).toBe(false)
     })
+  })
+})
+
+describe('a pattern that cannot be built or finished fails check 3 (L5818)', () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it('a match that throws fails the schema, and the next schema is judged on its own', () => {
+    const text = schema({ properties: { a: { type: 'string', pattern: '^x$' } } })
+    const stub = jest.spyOn(LinearRegExp.prototype, 'test').mockImplementation(() => {
+      throw new RegexBudgetError('over budget')
+    })
+    expect(conforms(text, { a: 'x' })).toEqual({ ok: false })
+    stub.mockRestore()
+    clearConformanceCache()
+    expect(conforms(text, { a: 'x' })).toEqual({ ok: true })
+  })
+
+  it('a pattern over the build budget fails the schema', () => {
+    const text = schema({ properties: { a: { type: 'string', pattern: '(?:a{1000}){1000}' } } })
+    expect(conforms(text, {})).toEqual({ ok: false })
   })
 })

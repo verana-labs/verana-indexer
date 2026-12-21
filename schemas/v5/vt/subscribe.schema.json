@@ -29,14 +29,14 @@
         },
         "corporationId": {
           "$ref": "#/$defs/Id",
-          "description": "Follow the identifiers of every entry the corporation owns, with the one-hop validator extension. With `dids` or `vsAccounts`, the intersection with their union applies."
+          "description": "Follow every identifier, current or former within its window, at the block or at the block before, of every entry the corporation owns, with the one-hop validator extension. With `dids` or `vsAccounts`, the intersection with their union applies."
         },
         "vsAccounts": {
           "type": "array",
           "uniqueItems": true,
           "maxItems": 10000,
           "items": { "$ref": "#/$defs/Account" },
-          "description": "Follow every identifier (current, or former within its window) of every entry whose `vs_account` is one of these accounts at the block or at the block before, with the one-hop validator extension. With `dids`, the union applies; with `corporationId`, the intersection with `vsAccounts` or with that union."
+          "description": "Follow every identifier, current or former within its window, at the block or at the block before, of every entry whose `vs_account` is one of these accounts at the block or at the block before, with the one-hop validator extension. With `dids`, the union applies; with `corporationId`, the intersection with `vsAccounts` or with that union."
         },
         "schemaIds": {
           "type": "array",
@@ -48,7 +48,7 @@
         "includeIssuers": {
           "type": "boolean",
           "default": false,
-          "description": "Extend the set, at each block, with the issuers its DIDs depend on at that block or at the block before: the DIDs of the pairs of R(d) of IDX-VT-EVAL-13 for each DID d of the set. Ecosystem DIDs and the issuers of other credentials are not added. No envelope marks a DID entering or leaving the set."
+          "description": "Extend the set, at each block, with the issuers its DIDs depend on at that block or at the block before: the DIDs of the pairs of R(d) of IDX-VT-EVAL-13 for each pair of the set, d being its DID evaluated for its entry. Ecosystem DIDs and the issuers of other credentials are not added. No envelope marks a DID entering or leaving the set."
         },
         "channels": { "$ref": "#/$defs/Channels" }
       }
@@ -71,7 +71,7 @@
       "properties": {
         "trust": {
           "const": true,
-          "description": "A re-evaluation of the DID, an event that is a source of its `accreditations` or `corporation` channel other than a plain `tu` or `fiat_cost` change (a mint is never a source of `trust`), or a GENESIS item, changed `trusted`, `expiresAtTime`, `failure`, `corporationId`, `match` or `transitionUntil` as Resolve derives them at the block. New values are delivered inline. The passing of `expiresAtTime` produces no change."
+          "description": "A re-evaluation of the DID, an event that is a source of its `accreditations` or `corporation` channel other than a plain `tu` or `fiat_cost` change (a mint is never a source of `trust`), or a GENESIS item, changed `trusted`, `expiresAtTime`, `failure`, `corporationId`, `match` or `transitionUntil` as Resolve derives them at the block. New values are delivered inline. The passing of `expiresAtTime` is not a source: a change it causes is reported only with a source of `trust` at the same block."
         },
         "identifiers": {
           "const": true,
@@ -93,7 +93,7 @@
             { "const": true },
             { "$ref": "#/$defs/DepositOptions" }
           ],
-          "description": "An Accreditation entry of the DID's entry was created, deleted, or changed window, `onboarding_state`, `accreditation_state` or a flag; or one of its participations, including a participation that lists no entry, was slashed, repaid, excluded, lifted or emptied. An entry state that changes by its window alone gives no notification."
+          "description": "An Accreditation entry of the DID's entry was created or deleted, or changed window, `onboarding_state`, `accreditation_state` or a flag, a deleted entry included; or one of its participations, including a participation that lists no entry, was slashed, repaid, excluded, lifted or emptied. An entry state that changes by its window alone gives no notification."
         },
         "ecosystems": {
           "const": true,
@@ -101,11 +101,11 @@
         },
         "presentations": {
           "const": true,
-          "description": "At a fetch, a LinkedVerifiablePresentation service entry the evaluation reads was added or removed, or its credential set changed. On an Ecosystem DID, also any fetch at the block, whoever's material it reads, that changed a stored VTJSC record whose `vpr:` reference names a schema of one of its ecosystems before or after the change."
+          "description": "At a fetch, a LinkedVerifiablePresentation service entry the evaluation reads was added or removed, or its credential set or its `notYetValid` changed. On an Ecosystem DID, also any fetch at the block, whoever's material it reads, that changed a stored VTJSC record whose `vpr:` reference names a schema of one of its ecosystems before or after the change."
         },
         "services": {
           "const": true,
-          "description": "At a fetch, a service entry other than the LinkedVerifiablePresentation entries the evaluation reads, or a verification method of the DID Document, changed."
+          "description": "At a fetch, a service entry other than the LinkedVerifiablePresentation entries the evaluation reads, a verification method of the DID Document, or the verification methods it lists under `assertionMethod`, changed."
         },
         "statistics": {
           "const": true,

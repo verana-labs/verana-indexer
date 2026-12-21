@@ -265,6 +265,18 @@ describe('check 2: the proof and the issuer DID Document', () => {
     expect(failureOf(await probe(s))).toEqual({ rule: 'TR-2', code: 'DID_DOCUMENT_NOT_FETCHED' })
   })
 
+  it('a proof that failed keeps its code whatever the signer DID Document at H (L5817)', async () => {
+    const s = withProbe()
+    Object.assign(ev(s, DID.b), { didDocumentFetchedAtBlock: null, didDocumentError: 'UNREACHABLE', keys: [] })
+    cr(s, 'p').proof = { ok: false, error: 'SIGNATURE_INVALID', verificationMethod: null, key: null }
+    expect(failureOf(await probe(s))).toEqual({ rule: 'TR-2', code: 'SIGNATURE_INVALID' })
+    cr(s, 'p').proof = { ok: false, error: 'DID_DOCUMENT_NOT_FETCHED', verificationMethod: null, key: null }
+    expect(failureOf(await probe(s))).toEqual({ rule: 'TR-2', code: 'DID_DOCUMENT_NOT_FETCHED' })
+    const restored = withProbe()
+    cr(restored, 'p').proof = { ok: false, error: 'SIGNATURE_INVALID', verificationMethod: null, key: null }
+    expect(failureOf(await probe(restored))).toEqual({ rule: 'TR-2', code: 'SIGNATURE_INVALID' })
+  })
+
   it('a key the signer removed fails SIGNATURE_INVALID from the block of the fetch that removed it', async () => {
     const s = withProbe()
     ev(s, DID.b).keys = []
@@ -353,6 +365,13 @@ describe('check 4: the VTJSC signer', () => {
     Object.assign(ev(s, DID.ecs), { didDocumentFetchedAtBlock: null, didDocumentError: 'TIMEOUT', keys: [] })
     vtj(s, '3').proof = { ok: null, verificationMethod: null, key: null }
     expect(failureOf(await probe(s))).toEqual({ rule: 'TR-3', code: 'DID_DOCUMENT_NOT_FETCHED' })
+  })
+
+  it('a VTJSC proof that failed keeps its code whatever the Ecosystem DID at H (L5817)', async () => {
+    const s = withProbe()
+    Object.assign(ev(s, DID.ecs), { didDocumentFetchedAtBlock: null, didDocumentError: 'TIMEOUT', keys: [] })
+    vtj(s, '3').proof = { ok: false, error: 'VTJSC_SIGNATURE_INVALID', verificationMethod: null, key: null }
+    expect(failureOf(await probe(s))).toEqual({ rule: 'TR-3', code: 'VTJSC_SIGNATURE_INVALID' })
   })
 
   it('a VTJSC whose stored proof failed fails VTJSC_SIGNATURE_INVALID', async () => {
@@ -492,11 +511,26 @@ describe('check 6: validFrom and validUntil at T', () => {
     mutate(cr(s, 'p'))
     return probe(s)
   }
-  it('validFrom after T: CREDENTIAL_NOT_YET_VALID', async () => {
-    expect(failureOf(await at((c) => (c.validFrom = T(110)))())).toEqual({
-      rule: 'TR-2',
-      code: 'CREDENTIAL_NOT_YET_VALID',
+  it('a credential read before its validFrom has no result and no failure code (L5795, L5814)', async () => {
+    const s = withProbe()
+    const holder = ev(s, DID.c)
+    const probeCredential = cr(s, 'p')
+    probeCredential.validFrom = T(110)
+    holder.credentials = holder.credentials.filter((c) => c.key !== 'p')
+    const listed = holder.presentations.find((x) => x.credentialKeys.includes('p'))
+    if (!listed) throw new Error('no presentation')
+    listed.credentialIds = [probeCredential.id]
+    listed.credentialKeys = []
+    listed.notYetValid = [{ id: probeCredential.id, validFrom: T(110) }]
+    const body = await resolved(point(s), { did: DID.c, presentations: true })
+    expect(body.credentials.some((c: any) => c.id === probeCredential.id)).toBe(false)
+    expect(JSON.stringify(body)).not.toContain('CREDENTIAL_NOT_YET_VALID')
+    const presentation = body.presentations.find((x: any) => x.serviceId === listed.serviceId)
+    expect(presentation).toMatchObject({
+      credentialIds: [probeCredential.id],
+      notYetValid: [{ id: probeCredential.id }],
     })
+    expect(sameInstant(presentation.notYetValid[0].validFrom, T(110))).toBe(true)
   })
   it('validFrom equal to T passes', async () => {
     expect((await at((c) => (c.validFrom = T(100)))()).trusted).toBe(true)

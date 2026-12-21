@@ -8,7 +8,7 @@ const DID_B = 'did:web:b.test'
 
 const view = {
   resolver: {
-    cx: { entriesOf: async (did: string) => (did === DID_A ? [{ vsId: '1' }] : []) },
+    cx: { rows: async () => [], entriesOf: async (did: string) => (did === DID_A ? [{ vsId: '1' }] : []) },
     ev: { pair: async () => ({ edges: [] }) },
   },
   sel: { childEntries: async () => [] },

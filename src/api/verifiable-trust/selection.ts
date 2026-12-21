@@ -54,7 +54,9 @@ async function withHop(view: VtView, vsIds: string[]): Promise<PairRef[]> {
 
 async function ofDids(view: VtView, dids: string[]): Promise<PairRef[]> {
   const direct = (await Promise.all(dids.map((d) => pairsOfDid(view, d)))).flat()
-  const below = direct.length === 0 ? [] : await view.sel.childEntries([...new Set(direct.map((p) => p.vsId))])
+  // the one hop starts at the entries a DID matches, not at the last holder of one that matches none
+  const matched = new Set((await Promise.all(dids.map((d) => view.resolver.cx.entriesOf(d)))).flat().map((e) => e.vsId))
+  const below = matched.size === 0 ? [] : await view.sel.childEntries([...matched])
   return [...direct, ...(await pairsOfEntries(view, below))]
 }
 
@@ -63,7 +65,10 @@ async function ofAccounts(prev: VtView | null, cur: VtView, accounts: string[]):
   if (norm.length === 0) return []
   const entries = new Set(await cur.sel.entriesOfAccounts(norm))
   if (prev) for (const e of await prev.sel.entriesOfAccounts(norm)) entries.add(e)
-  return withHop(cur, [...entries])
+  // the identifiers and the one-hop extension, at the block and at the block before
+  const out = await withHop(cur, [...entries])
+  if (prev) out.push(...(await withHop(prev, [...entries])))
+  return out
 }
 
 async function ofCorporation(view: VtView, corporationId: string): Promise<PairRef[]> {

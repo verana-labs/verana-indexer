@@ -1,5 +1,6 @@
 import { asArray, isObject } from './canonical'
 import type { LookupKey, VerificationMethod } from './proof'
+import { type VerificationMethodRef, verificationMethodRef } from './vm_digest'
 
 export interface DidService {
   id: string
@@ -18,7 +19,9 @@ export interface ParsedDidDocument {
   id: string
   controllers: string[]
   methods: Map<string, VerificationMethod>
-  relationships: { authentication: Set<string>; assertionMethod: Set<string> }
+  relationships: { authentication: Set<string> }
+  // the verification methods listed under `assertionMethod`, in its order, each once (IDX-VT-EVAL-12)
+  assertionMethods: { ref: VerificationMethodRef; vm: VerificationMethod }[]
   // every service entry that is not a LinkedVerifiablePresentation, verbatim
   services: DidService[]
   linkedVps: LinkedVpService[]
@@ -26,13 +29,36 @@ export interface ParsedDidDocument {
 
 const LINKED_VP = 'LinkedVerifiablePresentation'
 
-const absolute = (docId: string, ref: string): string => (ref.startsWith('#') ? `${docId}${ref}` : ref)
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
-function readMethod(docId: string, value: unknown): VerificationMethod | null {
+// A reference of the document in absolute form; null for a relative reference a DID URL cannot resolve
+function resolveReference(docId: string, ref: string): string | null {
+  if (ref.startsWith('#') || ref.startsWith('?')) return `${docId}${ref}`
+  return SCHEME.test(ref) ? ref : null
+}
+
+const absolute = (docId: string, ref: string): string => resolveReference(docId, ref) ?? ref
+
+const RELATIONSHIPS = [
+  'authentication',
+  'assertionMethod',
+  'keyAgreement',
+  'capabilityInvocation',
+  'capabilityDelegation',
+]
+
+// The method as published (the key of a stored proof is its digest) and as the proof code reads it
+function readMethod(
+  docId: string,
+  value: unknown
+): { vm: VerificationMethod; ref: VerificationMethodRef | null } | null {
   if (!isObject(value) || typeof value.id !== 'string') return null
-  const vm: VerificationMethod = { ...(value as Record<string, unknown>), id: absolute(docId, value.id) }
+  const id = absolute(docId, value.id)
+  const ref = verificationMethodRef(value, id)
+  const vm: VerificationMethod = { ...(value as Record<string, unknown>), id }
   if (typeof vm.controller !== 'string') vm.controller = docId
-  return vm
+  if (ref) vm.digestSri = ref.digestSri
+  return { vm, ref }
 }
 
 // The DID Document in the bytes fetched for `did`; null when they are not one for that DID
@@ -44,24 +70,43 @@ export function parseDidDocument(bytes: Uint8Array | string, did: string): Parse
     return null
   }
   if (!isObject(json) || json.id !== did) return null
+  // every verification method of the document: its own entries, then those embedded in a relationship
   const methods = new Map<string, VerificationMethod>()
-  for (const entry of asArray(json.verificationMethod)) {
-    const vm = readMethod(did, entry)
-    if (vm) methods.set(vm.id, vm)
-  }
-  const relation = (name: string): Set<string> => {
-    const ids = new Set<string>()
-    for (const entry of asArray(json[name])) {
-      if (typeof entry === 'string') ids.add(absolute(did, entry))
-      else {
-        const vm = readMethod(did, entry)
-        if (vm) {
-          ids.add(vm.id)
-          if (!methods.has(vm.id)) methods.set(vm.id, vm)
-        }
-      }
+  const refs = new Map<string, VerificationMethodRef | null>()
+  const take = (entry: unknown): void => {
+    const read = readMethod(did, entry)
+    if (read && !methods.has(read.vm.id)) {
+      methods.set(read.vm.id, read.vm)
+      refs.set(read.vm.id, read.ref)
     }
-    return ids
+  }
+  for (const entry of asArray(json.verificationMethod)) take(entry)
+  for (const name of RELATIONSHIPS) for (const entry of asArray(json[name])) take(entry)
+
+  const authentication = new Set<string>()
+  for (const entry of asArray(json.authentication)) {
+    const id = typeof entry === 'string' ? resolveReference(did, entry) : readMethod(did, entry)?.vm.id
+    if (id) authentication.add(id)
+  }
+  const assertionMethods: ParsedDidDocument['assertionMethods'] = []
+  const listed = new Set<string>()
+  for (const entry of asArray(json.assertionMethod)) {
+    let vm: VerificationMethod | undefined
+    let ref: VerificationMethodRef | null | undefined
+    if (typeof entry === 'string') {
+      const id = resolveReference(did, entry)
+      vm = id === null ? undefined : methods.get(id)
+      ref = id === null ? undefined : refs.get(id)
+    } else {
+      const read = readMethod(did, entry)
+      vm = read?.vm
+      ref = read?.ref
+    }
+    if (!vm || !ref) continue
+    const key = `${ref.id}\u0000${ref.digestSri}`
+    if (listed.has(key)) continue
+    listed.add(key)
+    assertionMethods.push({ ref, vm })
   }
   const services: DidService[] = []
   const linkedVps: LinkedVpService[] = []
@@ -89,7 +134,8 @@ export function parseDidDocument(bytes: Uint8Array | string, did: string): Parse
     id: did,
     controllers: asArray(json.controller as unknown).filter((c): c is string => typeof c === 'string'),
     methods,
-    relationships: { authentication: relation('authentication'), assertionMethod: relation('assertionMethod') },
+    relationships: { authentication },
+    assertionMethods,
     services,
     linkedVps,
   }
@@ -105,14 +151,9 @@ export const credentialLinkedVps = (doc: ParsedDidDocument): LinkedVpService[] =
 export function lookupIn(doc: ParsedDidDocument, opts: { controllerOnly?: boolean } = {}): LookupKey {
   return (reference, purpose) => {
     const vmId = absolute(doc.id, reference)
-    const set =
-      purpose === 'authentication'
-        ? doc.relationships.authentication
-        : purpose === 'assertionMethod'
-          ? doc.relationships.assertionMethod
-          : null
-    if (!set?.has(vmId)) return undefined
-    const vm = doc.methods.get(vmId)
+    let vm: VerificationMethod | undefined
+    if (purpose === 'assertionMethod') vm = doc.assertionMethods.find((m) => m.ref.id === vmId)?.vm
+    else if (purpose === 'authentication' && doc.relationships.authentication.has(vmId)) vm = doc.methods.get(vmId)
     if (!vm) return undefined
     if (opts.controllerOnly && vm.controller !== doc.id && !doc.controllers.includes(vm.controller ?? ''))
       return undefined

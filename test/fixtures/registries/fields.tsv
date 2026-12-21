@@ -869,10 +869,14 @@ ResolveCredential	claims	derived	M8a	pending	6031
 ResolveCredential	evidence	derived	M8a	pending	6032	
 ResolveEvidence	identifiers	derived	M8a	pending	6038	
 ResolveEvidence	didDocumentFetchedAtBlock	derived	M8a	pending	6039	
-ResolveEvidence	didDocumentError	derived	M8a	pending	6040	
-ResolveEvidence	ecsWhitelist	derived	M8a	pending	6041	
+ResolveEvidence	didDocumentError	derived	M8a	pending	6081	
+ResolveEvidence	ecsWhitelist	derived	M8a	pending	6082	
+ResolveEvidence	verificationMethods	derived	M8a	pending	6083	
+ResolveEvidence	vtjscs	derived	M8a	pending	6084	
 ResolveCredentialEvidence	linkedVps	derived	M8a	pending	6047	
 ResolveCredentialEvidence	format	derived	M8a	pending	6048	
+ResolveCredentialEvidence	vtjscUrl	derived	M8a	pending	6092	
+ResolveCredentialEvidence	verificationMethod	derived	M8a	pending	6093	
 ResolveCredentialEvidence	credentialAnchoring	derived	M8a	pending	6049	
 ResolveCredentialEvidence	subject	derived	M8a	pending	6050	
 ResolveCredentialEvidence	issuerCorporationId	derived	M8a	pending	6051	

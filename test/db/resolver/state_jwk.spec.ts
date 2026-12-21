@@ -53,9 +53,9 @@ describe('state reader: a JWK-keyed DID', () => {
 
     const material = await new SqlStateReader(t.db, { height: 4, timeNs: 4n, head: true }).material(a.did)
     if (!material) throw new Error('no material')
-    expect(material.keys).toEqual([{ id: vm, key: expect.stringMatching(/^jwk:EC:P-256:/) }])
+    expect(material.keys).toEqual([{ id: vm, digestSri: expect.stringMatching(/^sha384-[A-Za-z0-9+/]{64}$/) }])
     const proof = material.credentials[0].proof
     expect(proof).toMatchObject({ ok: true, verificationMethod: vm })
-    expect(material.keys.some((k) => k.id === proof?.verificationMethod && k.key === proof?.key)).toBe(true)
+    expect(material.keys.some((k) => k.id === proof?.verificationMethod && k.digestSri === proof?.digestSri)).toBe(true)
   })
 })

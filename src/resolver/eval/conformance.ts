@@ -2,13 +2,15 @@
 // follow the indexer spec as it states them (verifiable-trust-spec#94 words them).
 //
 // JSON Schema 2020-12 only ([TR-3]): a `$schema` that names another version, or none, validates no credential. `format`
-// is an annotation. Nothing is fetched: a `$ref` outside the schema fails, and so does a schema that does not compile.
-// `pattern` and the keys of `patternProperties` run on a linear-time engine; only a backreference or a lookaround, or
-// text that is not an ECMA-262 `u` pattern, fails.
+// is an annotation. Nothing is fetched. The other ways a schema validates nothing are the rules of schema_structure.ts.
+// `pattern` and the keys of `patternProperties` run on a linear-time engine within a bound; a pattern it cannot build,
+// or a match it cannot finish, fails.
 import { createHash } from 'node:crypto'
 import type { Options, ValidateFunction } from 'ajv'
 import Ajv2020 from 'ajv/dist/2020'
 import { LinearRegExp } from './linear_regexp'
+import { brokenRule } from './schema_structure'
+import { rfc3986Resolver } from './uri_reference'
 
 export type Conformance = { ok: true } | { ok: false }
 
@@ -24,17 +26,6 @@ export function declares2020(schema: unknown): boolean {
   return typeof uri === 'string' && DRAFT_URI.test(uri)
 }
 
-// A `$ref` outside the schema, wherever it appears (the spec: nothing is fetched)
-function holdsOutsideRef(node: unknown): boolean {
-  if (Array.isArray(node)) return node.some(holdsOutsideRef)
-  if (typeof node !== 'object' || node === null) return false
-  for (const [key, value] of Object.entries(node)) {
-    if (key === '$ref' && typeof value === 'string' && !value.startsWith('#')) return true
-    if (holdsOutsideRef(value)) return true
-  }
-  return false
-}
-
 // ---- validators -------------------------------------------------------------------------------------------------
 
 const MAX_VALIDATORS = 512
@@ -47,6 +38,7 @@ const options: Options = {
   validateFormats: false,
   logger: false,
   allErrors: false,
+  uriResolver: rfc3986Resolver as unknown as Options['uriResolver'],
   code: {
     regExp: Object.assign((pattern: string, flags: string) => new LinearRegExp(pattern, flags), {
       code: 'new LinearRegExp',
@@ -56,7 +48,7 @@ const options: Options = {
 
 function compile(schema: Record<string, unknown>): ValidateFunction | null {
   try {
-    if (holdsOutsideRef(schema)) return null
+    if (brokenRule(schema) !== null) return null
     // the meta-schema is looked up by its own id: spell it the canonical way whatever the http/https/`#` spelling
     return new Ajv2020(options).compile({ ...schema, $schema: META_ID })
   } catch {
@@ -102,6 +94,11 @@ export function conforms(schema: string | object, credential: unknown): Conforma
     parsed = schema
     text = JSON.stringify(schema)
   }
-  const validate = validatorOf(text, parsed)
-  return validate !== null && validate(credential) === true ? { ok: true } : { ok: false }
+  try {
+    const validate = validatorOf(text, parsed)
+    return validate !== null && validate(credential) === true ? { ok: true } : { ok: false }
+  } catch {
+    // a match over its bound, or a schema too deep to read, validates nothing
+    return { ok: false }
+  }
 }

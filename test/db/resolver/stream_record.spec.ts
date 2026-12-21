@@ -184,13 +184,21 @@ describe('recordEnvelopes', () => {
     })
   }
 
-  test('the items of a genesis are a source of every channel they change, named by the kind GENESIS', async () => {
+  test('the items of a genesis are a source of the channels an event of their entity is one, named by the kind GENESIS', async () => {
     await world()
     await bare('GENESIS', { vs_ids: '{2}', corporation_ids: '{2}', changes: JSON.stringify({ vs_account: 'x' }) })
+    await bare('GENESIS', {
+      entity_type: 'CORPORATION',
+      entity_key: '2',
+      vs_ids: '{}',
+      corporation_ids: '{2}',
+      changes: JSON.stringify({}),
+    })
     const out = await record()
     const a = out.pairs.find((p) => p.vsId === '2')
     expect(out.pairs.map((p) => `${p.vsId}|${p.did}`)).toEqual(['2|did:web:a.test'])
-    expect(Object.keys(a?.bits ?? {}).sort()).toEqual(['service', 'statistics'])
+    // the service entry sets service, not statistics (no event of the entity is a source of it)
+    expect(Object.keys(a?.bits ?? {}).sort()).toEqual(['service'])
     expect(a?.triggers).toEqual([
       { kind: 'GENESIS', event: null, txHash: null, did: null, idx: 0, bits: expect.arrayContaining(['service']) },
     ])
@@ -199,6 +207,12 @@ describe('recordEnvelopes', () => {
     expect(renderEnvelope(a as never, { service: true })?.triggers).toEqual([
       { kind: 'GENESIS', event: null, txHash: null, did: null },
     ])
+  })
+
+  test('a genesis item of a type no event of the stream changes sets nothing', async () => {
+    await world()
+    await bare('GENESIS', { entity_type: 'FEE_GRANT', entity_key: '2', vs_ids: '{2}', corporation_ids: '{2}' })
+    expect(await record()).toEqual({ pairs: [], corporations: [] })
   })
 
   test('a first genesis has no block before it: every pair it seeds is new, with trust, identifiers and the rest set', async () => {
@@ -370,6 +384,7 @@ describe('recordEnvelopes', () => {
   test('an ecosystem archived and a schema created: ecosystems of its entry; a VTJSC record it names: presentations', async () => {
     await world()
     await t.db('ecosystem_v').insert([version(ecosystem(), 1, 10), version(ecosystem({ archived: true }), 10, null)])
+    await t.db('ecosystem_vs_history').insert({ ecosystem_id: '4', vs_id: '1', from_at: timeOf(1), from_height: '1' })
     await t.db('credential_schema_v').insert([version(schema(1, 4), 1, null), version(schema(2, 4), 10, null)])
     await t.db('vtjsc_record_v').insert([
       {
@@ -380,14 +395,19 @@ describe('recordEnvelopes', () => {
         vpr_ref: 'vpr:x:cs:1',
         vpr_schema_id: '1',
         digest_sri: 'sha384-a',
+        signer_did: 'did:web:eco.test',
+        proof_valid: true,
       },
       {
         url: 'https://eco.test/s1.json',
         valid_from: '10',
         resolves: true,
+        error: 'UNREACHABLE',
         vpr_ref: 'vpr:x:cs:1',
         vpr_schema_id: '1',
-        digest_sri: 'sha384-b',
+        digest_sri: 'sha384-a',
+        signer_did: 'did:web:eco.test',
+        proof_valid: true,
       },
     ])
     await event(10, 'ec', 'archive_ecosystem', { ecosystem_id: '4' })
@@ -457,5 +477,95 @@ describe('recordEnvelopes', () => {
     expect(renderEnvelope(plain as never, { accreditations: { includeDepositChanges: true } })).toMatchObject({
       accreditations: true,
     })
+  })
+
+  test('an exclusion above a deleted entry sets accreditations on the pair that owns it', async () => {
+    await world()
+    const acc = (id: number, vsId: number, validator: number | null, over: Record<string, unknown> = {}) => ({
+      entry_id: String(id),
+      id: String(id),
+      schema_id: '1',
+      role: 'ISSUER',
+      vs_id: String(vsId),
+      created: '1',
+      effective_from: timeOf(1),
+      validation_fees: '0',
+      issuance_fees: '0',
+      verification_fees: '0',
+      validator_accreditation_id: validator === null ? null : String(validator),
+      onboarding_state: 'VALIDATED',
+      onboarding_last_state_change: '1',
+      onboarding_fees: '0',
+      onboarding_deposit: '0',
+      onboarding_funding_account: '',
+      onboarding_summary_digest: '',
+      issuance_fee_discount: '0',
+      verification_fee_discount: '0',
+      modified: '1',
+      ...over,
+    })
+    await t.db('credential_schema_v').insert(version(schema(1, 4), 1, null))
+    await t
+      .db('accreditation_v')
+      .insert([
+        version(acc(5, 1, null), 1, null),
+        version(
+          acc(6, 2, 5, { deleted: true, deleted_at: timeOf(5), deleted_height: '5', end_reason: 'EXPIRED' }),
+          1,
+          null
+        ),
+      ])
+    await t.db('accreditation_ancestors').insert({ entry_id: '6', ancestor_id: '5', depth: 1 })
+    const part = (excluded: boolean, from: number, to: number | null) =>
+      version(
+        {
+          entry_id: '7',
+          vs_id: '1',
+          schema_id: '1',
+          role: 'ISSUER',
+          tu: '1',
+          fiat_cost: '1',
+          unrepaid_slash: '0',
+          unrepaid_fiat: '0',
+          slash_count: 0,
+          excluded,
+          accreditation_ids: ['5'],
+        },
+        from,
+        to
+      )
+    await t.db('participation_trust_deposit_v').insert([part(false, 1, 10), part(true, 10, null)])
+    await event(10, 'ac', 'set_participation_exclusion', { vs_id: '1', schema_id: '1', role: 'ISSUER' }, { vsIds: [1] })
+    const out = await record()
+    const a = out.pairs.find((p) => p.vsId === '2' && p.did === 'did:web:a.test')
+    expect(Object.keys(a?.bits ?? {})).toContain('accreditations')
+    expect(a?.triggers.map((x) => x.kind)).toEqual(['EVENT'])
+  })
+
+  test('a DID that matches no entry at the block keeps the pair of the last entry that held it', async () => {
+    await world()
+    // entry 2 rotates a.test away at block 10 with no window
+    await t.db('verifiable_service_v').where({ entry_id: '2' }).whereNull('valid_to').update({ vid: 'did:web:a2.test' })
+    await t
+      .db('vid_history')
+      .where({ vs_id: '2' })
+      .update({
+        replaced_at: timeOf(10),
+        replaced_height: '10',
+        transition_until: timeOf(10),
+      })
+    await t
+      .db('vid_history')
+      .insert({ vs_id: '2', vid: 'did:web:a2.test', acquired_at: timeOf(10), acquired_height: '10' })
+    await event(10, 'vs', 'rotate_verifiable_identifier', {
+      vs_id: '2',
+      vid: 'did:web:a2.test',
+      former: 'did:web:a.test',
+    })
+    const out = await record()
+    // a.test matches no entry at the block: it keeps the pair of entry 2
+    const former = out.pairs.find((p) => p.did === 'did:web:a.test')
+    expect(former?.vsId).toBe('2')
+    expect(Object.keys(former?.bits ?? {})).toContain('identifiers')
   })
 })

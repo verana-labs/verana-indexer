@@ -44,6 +44,21 @@ export function matchesAt({ vs, did, h, t }: PairAt): string {
     AND ${r}.acquired_height <= ${h} AND (${r}.replaced_height IS NULL OR ${r}.replaced_height > ${h} OR ${r}.transition_until > ${t})))`
 }
 
+// The DID matches no entry at the block and the entry held it last: the pair Resolve evaluates with `match` null
+function lastHolderAt({ vs, did, h, t }: PairAt): string {
+  const m = alias('m')
+  const x = alias('x')
+  const n = alias('n')
+  return `(NOT EXISTS (SELECT 1 FROM vid_history ${m} WHERE ${m}.vid = ${did}
+      AND ${m}.acquired_height <= ${h} AND (${m}.replaced_height IS NULL OR ${m}.replaced_height > ${h} OR ${m}.transition_until > ${t}))
+    AND ${vs} = (SELECT ${x}.vs_id FROM vid_history ${x} WHERE ${x}.vid = ${did} AND ${x}.acquired_height <= ${h}
+      ORDER BY ${x}.replaced_at DESC, (SELECT min(${n}.id) FROM vid_history ${n} WHERE ${n}.vs_id = ${x}.vs_id AND ${n}.id > ${x}.id) DESC
+      LIMIT 1))`
+}
+
+// The pair is one Resolve evaluates at the block: the entry matches the DID, or the DID matches none and the entry held it last
+export const pairAt = (at: PairAt): string => `(CASE WHEN ${matchesAt(at)} THEN true ELSE ${lastHolderAt(at)} END)`
+
 // An entry that holds a live Accreditation entry whose validator is a live entry of an entry `inSet` accepts
 function childOf(vs: string, h: string, inSet: (vs: string) => string): string {
   const c = alias('c')
@@ -94,7 +109,12 @@ export function selectionSql(selector: Selector, at: PairAt, options: { prev: bo
   if (!unionGiven && selector.corporationId === undefined && selector.schemaIds === undefined) {
     return { all: true, where: 'true', reach: null, bindings }
   }
-  const pm = matchesAt(at)
+  // a pair is selected through its DID as the pair Resolve evaluates (the last holder of a DID that matches none
+  // included), through its entry as one of the entry's identifiers; both at the block or at the block before
+  const prevT = `(SELECT time_ns FROM blocks WHERE height = ${prevH})`
+  const atPrev: PairAt = { ...at, h: prevH, t: prevT }
+  const pmDid = options.prev ? `(${pairAt(at)} OR (${prevOk} AND ${pairAt(atPrev)}))` : pairAt(at)
+  const pmEntry = options.prev ? `(${matchesAt(at)} OR (${prevOk} AND ${matchesAt(atPrev)}))` : matchesAt(at)
 
   // base entry sets, tested at a block of the expression `at`
   const didBase = (e: string, hh: string): string => {
@@ -114,11 +134,14 @@ export function selectionSql(selector: Selector, at: PairAt, options: { prev: bo
     return `(EXISTS (SELECT 1 FROM verifiable_service_v ${s} WHERE ${s}.entry_id = ${e}
       AND ${s}.vs_account = ANY(CAST(:accounts AS text[])) AND ${live(s, h)})${prev})`
   }
-  const corporationBase = (e: string, hh = h): string => {
+  const ownedAt = (e: string, hh: string): string => {
     const s = alias('s')
     return `EXISTS (SELECT 1 FROM verifiable_service_v ${s} WHERE ${s}.entry_id = ${e}
       AND ${s}.corporation_id = CAST(:corporation AS int8) AND ${live(s, hh)})`
   }
+  // owned at the block or at the block before
+  const corporationBase = (e: string): string =>
+    options.prev ? `(${ownedAt(e, h)} OR (${prevOk} AND ${ownedAt(e, prevH)}))` : ownedAt(e, h)
   // the one hop down the tree, read at the block or at the block before
   const hop = (inSet: (e: string, hh: string) => string): string => {
     const now = childOf(vs, h, (e) => inSet(e, h))
@@ -128,19 +151,19 @@ export function selectionSql(selector: Selector, at: PairAt, options: { prev: bo
   const branches: string[] = []
   if (selector.dids !== undefined) {
     bindings.dids = pgArray(selector.dids)
-    branches.push(`(${did} = ANY(CAST(:dids AS text[])) OR ${hop(didBase)})`)
+    branches.push(`(${did} = ANY(CAST(:dids AS text[])) OR (${hop(didBase)} AND ${pmEntry}))`)
   }
   if (selector.vsAccounts !== undefined) {
     bindings.accounts = pgArray([...new Set(selector.vsAccounts.map(normaliseAccount))])
-    branches.push(`(${accountBase(vs)} OR ${childOf(vs, h, accountBase)})`)
+    branches.push(`((${accountBase(vs)} OR ${hop(accountBase)}) AND ${pmEntry})`)
   }
   let base: string
   if (unionGiven) {
     const corporation =
-      selector.corporationId === undefined ? '' : ` AND (${corporationBase(vs)} OR ${hop(corporationBase)})`
-    base = `(${pm} AND (${branches.join(' OR ')})${corporation})`
+      selector.corporationId === undefined ? '' : ` AND (${corporationBase(vs)} OR ${hop(ownedAt)}) AND ${pmEntry}`
+    base = `(${pmDid} AND (${branches.join(' OR ')})${corporation})`
   } else if (selector.corporationId !== undefined) {
-    base = `(${pm} AND (${corporationBase(vs)} OR ${hop(corporationBase)}))`
+    base = `(${pmEntry} AND (${corporationBase(vs)} OR ${hop(ownedAt)}))`
   } else base = 'false'
   if (selector.corporationId !== undefined) bindings.corporation = selector.corporationId
 

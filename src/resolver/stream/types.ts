@@ -33,8 +33,10 @@ export interface StreamEvent {
   corporationIds?: readonly string[]
 }
 
-// The items of a genesis at its block, as the entities they name: a source of every channel they change
+// The items of a genesis at its block of one entity type, as the entities they name: a source of the channels an event of
+// that type would be a source of
 export interface GenesisSource {
+  entityType: string
   vsIds: readonly string[]
   corporationIds: readonly string[]
   ecosystemIds: readonly string[]
@@ -43,7 +45,7 @@ export interface GenesisSource {
 
 // What happened at the block: the genesis items, events in processing order, DIDs whose material was fetched
 export interface BlockSources {
-  genesis?: GenesisSource | null
+  genesis?: readonly GenesisSource[] | null
   events: readonly StreamEvent[]
   fetches: readonly string[]
 }
@@ -128,8 +130,6 @@ export interface StreamReads {
   ecosystems(vsId: string): Promise<unknown[]>
   // entries that are `vs_id` of an ecosystem
   ecosystemEntries(): Promise<string[]>
-  // stored VTJSC records whose reference names a schema of an ecosystem the entry holds
-  vtjscRecords(vsId: string): Promise<unknown[]>
   statistics(vsId: string): Promise<StatMembers | null>
   service(vsId: string): Promise<ServiceTerms | null>
   // DIDs whose stored credentials carry the digest

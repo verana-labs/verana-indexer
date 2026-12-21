@@ -1,6 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses
 // Synthetic chain states for the resolver tests. `baseline()` is a world in which every DID is trusted; the tests
 // change one thing at a time and say what the spec derives. Times are derived from heights by the clock.
+
+import { sriOracle } from '../../helper/resolver/signer'
 import type {
   AccreditationRole,
   AccreditationSpec,
@@ -64,6 +66,16 @@ export function timeAt(clock: Clock, height: number): Iso {
 export const T = (h: number): Iso => timeAt(CLOCK, h)
 // An instant `seconds` after the time of height h
 export const after = (h: number, seconds: number): Iso => isoOfNs(instantNs(T(h)) + BigInt(seconds) * 1_000_000_000n)
+
+// A verification method of the model: `key` names it (its id) and stands for its key; the digest is the one the
+// indexer computes of the object the model publishes
+export const modelMethod = (key: string): Record<string, unknown> => ({
+  id: key,
+  type: 'Multikey',
+  controller: key.split('#')[0],
+  publicKeyMultibase: key,
+})
+export const modelDigest = (key: string): string => sriOracle(modelMethod(key))
 
 const hex = (n: number): string => n.toString(16).toUpperCase().padStart(64, '0')
 

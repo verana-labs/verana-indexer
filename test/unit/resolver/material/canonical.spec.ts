@@ -1,7 +1,15 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from '@jest/globals'
-import { asArray, digestJcs, jcs, rfc3339ToNs, sha256Hex } from '../../../../src/resolver/material/canonical'
+import {
+  asArray,
+  digestJcs,
+  instantAfter,
+  jcs,
+  parseRfc3339,
+  rfc3339ToNs,
+  sha256Hex,
+} from '../../../../src/resolver/material/canonical'
 import { digestOf, jcsOracle } from '../../../helper/resolver/signer'
 
 // RFC 8785 Appendix B: IEEE 754 bits and the serialization, null for the values that must be refused
@@ -132,6 +140,34 @@ describe('helpers', () => {
     expect(rfc3339ToNs('yesterday')).toBeNull()
     expect(rfc3339ToNs(5)).toBeNull()
     expect(rfc3339ToNs('2026-13-01T00:00:00Z')).toBeNull()
+  })
+
+  test('parseRfc3339 reads full precision, validates the calendar and keeps the sub-nanosecond rest', () => {
+    expect(parseRfc3339('2026-12-01T00:00:00.1234567891Z')).toEqual({ ns: 1796083200123456789n, rest: true })
+    expect(parseRfc3339('2026-12-01T00:00:00.1234567890Z')).toEqual({ ns: 1796083200123456789n, rest: false })
+    expect(parseRfc3339('2026-12-01t00:00:00z')?.ns).toBe(1796083200000000000n)
+    expect(parseRfc3339('2026-12-01T00:00:60Z')?.ns).toBe(1796083260000000000n)
+    for (const bad of [
+      '2026-02-29T00:00:00Z',
+      '2026-04-31T00:00:00Z',
+      '2026-12-01T24:00:00Z',
+      '2026-12-01T00:60:00Z',
+      '2026-12-01T00:00:61Z',
+      '2026-12-01T00:00:00+24:00',
+      '2026-12-01T00:00:00',
+      '2026-12-01T00:00:00.Z',
+      '10000-01-01T00:00:00Z',
+      '0000-01-01T00:00:00+01:00',
+    ])
+      expect([bad, parseRfc3339(bad)]).toEqual([bad, null])
+    expect(parseRfc3339('2028-02-29T00:00:00Z')).not.toBeNull()
+  })
+
+  test('instantAfter: an instant with a rest is after the whole nanosecond it starts with', () => {
+    expect(instantAfter({ ns: 5n, rest: true }, 5n)).toBe(true)
+    expect(instantAfter({ ns: 5n, rest: false }, 5n)).toBe(false)
+    expect(instantAfter({ ns: 6n, rest: false }, 5n)).toBe(true)
+    expect(instantAfter({ ns: 4n, rest: true }, 5n)).toBe(false)
   })
 
   test('sha256Hex and asArray', () => {

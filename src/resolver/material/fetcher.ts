@@ -37,6 +37,8 @@ export interface FetcherOptions {
   // time one DID's material may take once its fetches have started (queueing excluded)
   didBudgetMs?: number
   now?: () => number
+  // the time of a block, for a reader of evaluations
+  timeOfHeight?: (height: number) => Promise<bigint | null>
 }
 
 interface Timed {
@@ -108,6 +110,10 @@ export class MaterialFetcher implements ResourceReader {
 
   async inForce(url: string): Promise<InForce> {
     return inForce((await this.entry(url)).state)
+  }
+
+  async timeOfHeight(height: number): Promise<bigint | null> {
+    return this.opts.timeOfHeight ? this.opts.timeOfHeight(height) : null
   }
 
   // the fetches of this block, to be stored

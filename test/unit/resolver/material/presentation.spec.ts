@@ -89,7 +89,7 @@ describe('DID Document', () => {
     if (!parsed) throw new Error('document')
     expect(parsed.controllers).toEqual(['did:web:boss.example'])
     expect([...parsed.relationships.authentication]).toEqual([`${did}#a`, `${did}#c`])
-    expect([...parsed.relationships.assertionMethod]).toEqual([`${did}#b`])
+    expect(parsed.assertionMethods.map((m) => m.ref.id)).toEqual([`${did}#b`])
     expect(parsed.methods.get(`${did}#a`)?.controller).toBe(did)
     const any = lookupIn(parsed)
     expect(any('#a', 'authentication')?.publicKeyMultibase).toBe('zA')

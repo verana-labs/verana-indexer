@@ -60,12 +60,6 @@ const PASSES_NAMES: [string, Fix][] = [
     },
   ],
   [
-    'check 6: not yet valid',
-    (s, k) => {
-      cr(s, k).validFrom = T(500)
-    },
-  ],
-  [
     'check 10: participation excluded',
     (s, _k, n) => void s.participations.push(mkParticipation('2', n, 'ISSUER', { excluded: true })),
   ],

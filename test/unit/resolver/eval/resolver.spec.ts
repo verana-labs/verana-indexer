@@ -4,7 +4,7 @@ import { createResolver, credentialsOf, resolve } from '../../../../src/resolver
 import type { StateReader } from '../../../../src/resolver/eval/types'
 import { contextOf, readerOf } from '../../../helper/m8_seams'
 import type { EvalPoint } from '../../../spec/m8/_contract'
-import { baseline, cr, DID, ev, point, resultOf, withProbe } from '../../../spec/m8/_world'
+import { baseline, cr, DID, ev, mkEvaluation, point, resultOf, withProbe } from '../../../spec/m8/_world'
 
 const setup = (p: EvalPoint) => ({ reader: readerOf(p), ctx: contextOf(p) })
 
@@ -92,12 +92,25 @@ describe('Resolver', () => {
     expect(out.kind === 'ok' && out.body.failure).toMatchObject({ code: 'NOT_A_DID' })
   })
 
-  it('a DID of another method than did:web reports UNREACHABLE in the evidence', async () => {
+  it('a DID with no stored evaluation has no fetch error, a stored evaluation keeps its own (L5969)', async () => {
     const s = baseline()
     s.services[0].vids[0].vid = 'did:example:abc'
     const { reader, ctx } = setup(point(s))
     const out = await resolve(reader, ctx, { did: 'did:example:abc', evidence: true })
-    expect(out.kind === 'ok' && (out.body.evidence as { didDocumentError: string }).didDocumentError).toBe(
+    const evidence = out.kind === 'ok' ? (out.body.evidence as Record<string, unknown>) : {}
+    expect(evidence).toMatchObject({ didDocumentFetchedAtBlock: null, didDocumentError: null })
+
+    const stored = baseline()
+    stored.services[0].vids[0].vid = 'did:example:abc'
+    stored.evaluations.push({
+      ...mkEvaluation('did:example:abc', []),
+      didDocumentFetchedAtBlock: null,
+      didDocumentError: 'UNREACHABLE',
+      keys: [],
+    })
+    const again = setup(point(stored))
+    const kept = await resolve(again.reader, again.ctx, { did: 'did:example:abc', evidence: true })
+    expect(kept.kind === 'ok' && (kept.body.evidence as { didDocumentError: string }).didDocumentError).toBe(
       'UNREACHABLE'
     )
   })

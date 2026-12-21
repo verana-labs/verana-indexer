@@ -12,16 +12,29 @@ import type {
   EvalContext,
   Failure,
   PairRef,
+  ProofOutcome,
   ResolvedNames,
   ResolveOutcome,
   ResolveRequest,
   StateReader,
+  VerificationMethodRef,
+  VtjscListing,
 } from './types'
 import { compareIds, isoOf, isoOrNull } from './util'
 
 type Json = Record<string, unknown>
 
 const failureJson = (f: Failure | null): Json | null => (f ? { rule: f.rule, code: f.code } : null)
+
+const vtjscJson = (r: VtjscListing): Json => ({
+  url: r.url,
+  schemaId: r.schemaId,
+  digestSriMatches: r.digestSriMatches,
+  issuer: r.issuer,
+  proofFailure: r.proofFailure,
+  verificationMethod: r.verificationMethod,
+  error: r.error,
+})
 
 const exclusionJson = (e: Exclusion): Json => ({
   position: e.position,
@@ -32,6 +45,14 @@ const exclusionJson = (e: Exclusion): Json => ({
   role: e.role,
   accreditationId: e.accreditationId,
 })
+
+// The verification method a verified proof used; null for a proof that did not verify
+const verifiedMethod = (p: ProofOutcome): VerificationMethodRef | null => {
+  const first =
+    p.keys?.[0] ??
+    (p.verificationMethod && p.digestSri ? { verificationMethod: p.verificationMethod, digestSri: p.digestSri } : null)
+  return p.ok === true && first ? { id: first.verificationMethod, digestSri: first.digestSri } : null
+}
 
 export class Resolver {
   readonly cx: EvalCx
@@ -75,7 +96,8 @@ export class Resolver {
     let chosen: EntryMatch | null
     if (req.vsId !== undefined) {
       chosen = entries.find((e) => e.vsId === req.vsId) ?? null
-      if (!chosen) return { kind: 'bad_vs_id' }
+      // the last entry that held the DID is accepted when the DID matches none
+      if (!chosen && !(entries.length === 0 && lastHolder(rows)?.vsId === req.vsId)) return { kind: 'bad_vs_id' }
     } else chosen = chooseEntry(entries)
     let ref: PairRef
     let corporationId: string
@@ -122,8 +144,10 @@ export class Resolver {
             transitionUntil: isoOrNull(m.row.transitionUntil),
           })),
         didDocumentFetchedAtBlock: fetchedAt === null || fetchedAt === undefined ? null : String(fetchedAt),
-        didDocumentError: pe.local.material?.didDocumentError ?? this.unreachable(req.did),
+        didDocumentError: pe.local.material?.didDocumentError ?? null,
         ecsWhitelist: [...cx.ctx.ecsWhitelist],
+        verificationMethods: (pe.local.material?.keys ?? []).map((k) => ({ id: k.id, digestSri: k.digestSri })),
+        vtjscs: (await cx.vtjscsOf(ref.vsId)).map(vtjscJson),
       }
     }
     if (req.issuerAuthorizations) {
@@ -163,22 +187,17 @@ export class Resolver {
     return { kind: 'ok', body }
   }
 
-  // A DID of another method than did:web has no DID Document to fetch
-  private unreachable(did: string): 'UNREACHABLE' | null {
-    return /^did:[a-z0-9]+:/i.test(did) && !/^did:web:/i.test(did) ? 'UNREACHABLE' : null
-  }
-
   presentationsJson(pe: PairEval): Json[] {
     const m = pe.local.material
     if (!m) return []
-    const ids = new Map(m.credentials.map((c) => [c.key, c.id]))
     return m.presentations.map((p) => ({
       presentedBy: pe.ref.did,
       serviceId: p.serviceId,
       endpoint: p.endpoint,
       fetched: p.fetched,
       signatureValid: p.signatureValid,
-      credentialIds: p.credentialKeys.map((k) => ids.get(k) ?? null),
+      credentialIds: p.credentialIds,
+      notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFrom: isoOf(n.validFrom) })),
       error: p.error,
     }))
   }
@@ -221,6 +240,8 @@ export class Resolver {
         .filter((p) => p.credentialKeys.includes(c.key))
         .map((p) => ({ serviceId: p.serviceId, endpoint: p.endpoint })),
       format: l.schema?.credentialFormat ?? 'CREDENTIAL_FORMAT_W3C_JSONLD',
+      vtjscUrl: c.vtjscUrl,
+      verificationMethod: verifiedMethod(c.proof),
       credentialAnchoring: l.schema?.credentialAnchoring ?? null,
       subject:
         l.subject.did === null

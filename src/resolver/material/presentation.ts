@@ -1,4 +1,4 @@
-import { asArray, digestJcs, isObject, jcs, rfc3339ToNs, sha256Hex, str } from './canonical'
+import { asArray, digestJcs, isObject, jcs, parseRfc3339, sha256Hex, str } from './canonical'
 import { lookupIn, type ParsedDidDocument } from './did_document'
 import { type ProofVerdict, verifyDocument } from './proof'
 
@@ -19,6 +19,11 @@ export interface ReadCredential {
   validUntil: string | null
   validFromNs: bigint | null
   validUntilNs: bigint | null
+  // digits after the nanosecond that are not all zero
+  validFromRest: boolean
+  validUntilRest: boolean
+  // every date the credential has is an RFC 3339 date-time with a time offset
+  datesValid: boolean
   // the credentialSubject as published
   claims: Record<string, unknown> | null
   digestSha384: string | null
@@ -63,6 +68,8 @@ function read(element: unknown): ReadCredential {
     try {
       const canonical = jcs(element)
       const subject = isObject(element.credentialSubject) ? element.credentialSubject : null
+      const from = 'validFrom' in element ? parseRfc3339(element.validFrom) : null
+      const until = 'validUntil' in element ? parseRfc3339(element.validUntil) : null
       return {
         identity: sha256Hex(canonical),
         format: 'W3C_VTC',
@@ -72,8 +79,12 @@ function read(element: unknown): ReadCredential {
         vtjscUrl: schemaId(element),
         validFrom: str(element.validFrom),
         validUntil: str(element.validUntil),
-        validFromNs: rfc3339ToNs(element.validFrom),
-        validUntilNs: rfc3339ToNs(element.validUntil),
+        validFromNs: from?.ns ?? null,
+        validUntilNs: until?.ns ?? null,
+        validFromRest: from?.rest ?? false,
+        validUntilRest: until?.rest ?? false,
+        datesValid:
+          ('validFrom' in element ? from !== null : true) && ('validUntil' in element ? until !== null : true),
         claims: subject,
         digestSha384: digestJcs(element, 'sha384'),
         digestSha512: digestJcs(element, 'sha512'),
@@ -95,6 +106,9 @@ function read(element: unknown): ReadCredential {
     validUntil: null,
     validFromNs: null,
     validUntilNs: null,
+    validFromRest: false,
+    validUntilRest: false,
+    datesValid: true,
     claims: null,
     digestSha384: null,
     digestSha512: null,

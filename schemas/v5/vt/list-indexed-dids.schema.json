@@ -15,7 +15,7 @@
     },
     "corporationId": {
       "$ref": "subscribe.schema.json#/$defs/Id",
-      "description": "Only the identifiers of the entries the corporation owns, with the one-hop extension of the `subscribe` message; combined with `dids` and `vsAccounts` as there."
+      "description": "Only the identifiers of the entries the corporation owns, with the one-hop extension of the `subscribe` message, both at the snapshot block only; combined with `dids` and `vsAccounts` as there."
     },
     "vsAccounts": {
       "type": "array",

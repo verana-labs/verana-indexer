@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import type { DidMaterial, VtjscRow } from '../../../src/resolver/eval/types'
 import { didKeysOf, SqlStateReader } from '../../../src/resolver/state'
+import { sriOracle } from '../../helper/resolver/signer'
 import { openEmptyDb } from '../core/harness'
 
 // The material the resolver stores, read back at a block: the version in force, keys from the stored DID Document,
@@ -85,6 +86,7 @@ beforeAll(async () => {
       endpoint: 'https://a.test/vp1',
       fetched: true,
       signature_valid: true,
+      detail: JSON.stringify({ credentialIds: ['urn:c:1'], notYetValid: [{ id: 'urn:c:9', validFromNs: '7' }] }),
     },
     {
       did: DID,
@@ -124,7 +126,7 @@ beforeAll(async () => {
       linked_vp_ords: '{0,1}',
       proof_valid: true,
       proof_method: 'did:web:i.test#k',
-      proof_key: 'z6MkIssuer',
+      proof_key: 'sha384-issuer',
     },
     {
       did: DID,
@@ -165,7 +167,7 @@ beforeAll(async () => {
       signer_did: 'did:web:e.test',
       proof_valid: true,
       proof_method: 'did:web:e.test#k',
-      proof_key: 'z6MkEco',
+      proof_key: 'sha384-eco',
     },
     { url: 'https://i.test/s.json', valid_from: '25', valid_to: null, resolves: false },
   ])
@@ -176,11 +178,10 @@ afterAll(async () => {
 })
 
 describe('DID Documents', () => {
-  test('keys are the verification methods the document lists, with the text of their key', () => {
+  test('keys are the verification methods listed under assertionMethod, with id and digest (L5959)', () => {
     expect(didKeysOf(JSON.stringify(DOC_ONE), DID)).toEqual([
-      { id: `${DID}#k1`, key: 'z6MkOne' },
-      { id: `${DID}#k2`, key: 'jwk:OKP:Ed25519:abc:' },
-      { id: `${DID}#k3`, key: 'z6MkThree' },
+      { id: `${DID}#k1`, digestSri: sriOracle(DOC_ONE.verificationMethod[0]) },
+      { id: `${DID}#k3`, digestSri: sriOracle(DOC_ONE.assertionMethod[1]) },
     ])
   })
 
@@ -204,7 +205,7 @@ describe('own evaluations in force at a block', () => {
     const m = (await material(DID, 19)) as DidMaterial
     expect(m.didDocumentFetchedAtBlock).toBe(10)
     expect(m.didDocumentError).toBeNull()
-    expect(m.keys.map((k) => k.id)).toEqual([`${DID}#k1`, `${DID}#k2`, `${DID}#k3`])
+    expect(m.keys.map((k) => k.id)).toEqual([`${DID}#k1`, `${DID}#k3`])
     expect(m.services).toEqual([
       { id: `${DID}#svc`, type: 'DIDCommMessaging', serviceEndpoint: 'https://a.test/didcomm' },
     ])
@@ -216,6 +217,8 @@ describe('own evaluations in force at a block', () => {
         signatureValid: true,
         error: null,
         credentialKeys: ['id-1'],
+        credentialIds: ['urn:c:1'],
+        notYetValid: [{ id: 'urn:c:9', validFrom: 7n }],
       },
       {
         serviceId: `${DID}#vpr-schemas-2-vtc-vp`,
@@ -224,6 +227,8 @@ describe('own evaluations in force at a block', () => {
         signatureValid: null,
         error: 'TIMEOUT',
         credentialKeys: ['id-1', 'id-2'],
+        credentialIds: [],
+        notYetValid: [],
       },
     ])
     expect(m.credentials).toEqual([
@@ -236,10 +241,11 @@ describe('own evaluations in force at a block', () => {
         vtjscUrl: 'https://i.test/s.json',
         validFrom: BigInt(5),
         validUntil: null,
+        validUntilRest: false,
         claims: { name: 'A' },
         digests: { sha384: 'x384', sha512: 'x512' },
         document: null,
-        proof: { ok: true, error: null, verificationMethod: 'did:web:i.test#k', key: 'z6MkIssuer' },
+        proof: { ok: true, error: null, verificationMethod: 'did:web:i.test#k', digestSri: 'sha384-issuer' },
       },
       {
         key: 'id-2',
@@ -250,10 +256,11 @@ describe('own evaluations in force at a block', () => {
         vtjscUrl: null,
         validFrom: null,
         validUntil: null,
+        validUntilRest: false,
         claims: {},
         digests: null,
         document: null,
-        proof: { ok: null, error: null, verificationMethod: null, key: null },
+        proof: { ok: null, error: null, verificationMethod: null, digestSri: null },
       },
     ])
   })
@@ -263,7 +270,7 @@ describe('own evaluations in force at a block', () => {
     const m = (await material(DID, 20)) as DidMaterial
     expect(m.didDocumentFetchedAtBlock).toBe(20)
     expect(m.didDocumentError).toBe('TIMEOUT')
-    expect(m.keys).toEqual([{ id: `${DID}#k1`, key: 'z6MkNew' }])
+    expect(m.keys).toEqual([])
     expect(m.presentations.map((p) => [p.signatureValid, p.credentialKeys])).toEqual([[false, ['id-1']]])
     expect(m.credentials[0].proof).toMatchObject({ ok: false, error: 'DID_DOCUMENT_NOT_FETCHED' })
     expect(await material(DID, 500)).toEqual(m)
@@ -288,7 +295,7 @@ describe('own evaluations in force at a block', () => {
       vprRef: 'vpr:verana:1:cs:4',
       digestSri: 'sha384-a',
       signerDid: 'did:web:e.test',
-      proof: { ok: true, error: null, verificationMethod: 'did:web:e.test#k', key: 'z6MkEco' },
+      proof: { ok: true, error: null, verificationMethod: 'did:web:e.test#k', digestSri: 'sha384-eco' },
     }
     expect(await at(9).vtjsc(want.url)).toBeNull()
     expect(await at(24).vtjsc(want.url)).toEqual(want)
@@ -298,7 +305,7 @@ describe('own evaluations in force at a block', () => {
       vprRef: null,
       digestSri: null,
       signerDid: null,
-      proof: { ok: null, error: null, verificationMethod: null, key: null },
+      proof: { ok: null, error: null, verificationMethod: null, digestSri: null },
     })
   })
 })

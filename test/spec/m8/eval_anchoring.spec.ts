@@ -527,6 +527,69 @@ describe('EVAL-10: expiresAtTime of a credential', () => {
     expect(fp).toMatchObject({ trusted: false, failure: { rule: 'TR-10', code: 'IDENTIFIER_NOT_MATCHED' } })
   })
 
+  describe('the past date of a closed window (L5909)', () => {
+    const b2 = 'did:web:b2.test'
+    const rotate = (s: State, rows: { from: number; to: number | null; until: string | null; vid?: string }[]) => {
+      svc(s, '3').vids = rows.map((r) => ({
+        vid: r.vid ?? DID.b,
+        acquiredHeight: r.from,
+        replacedHeight: r.to,
+        transitionUntil: r.until,
+      }))
+      s.evaluations.push({ ...structuredClone(ev(s, DID.b)), did: b2, keys: [`${b2}#k1`] })
+    }
+
+    it('an issuer DID with no match at T gives the end of its closed window', async () => {
+      const s = withProbe()
+      rotate(s, [
+        { from: 10, to: 80, until: T(90) },
+        { from: 80, to: null, until: null, vid: b2 },
+      ])
+      const p = await probe(s)
+      expect(p.failure.code).toBe('IDENTIFIER_NOT_MATCHED')
+      at(p.expiresAtTime, T(90))
+    })
+
+    it('the latest when several windows closed', async () => {
+      const s = withProbe()
+      rotate(s, [
+        { from: 10, to: 40, until: T(60) },
+        { from: 45, to: 80, until: T(90) },
+        { from: 80, to: null, until: null, vid: b2 },
+      ])
+      at((await probe(s)).expiresAtTime, T(90))
+    })
+
+    it('a window still open at T is not a past date', async () => {
+      const s = withProbe()
+      rotate(s, [
+        { from: 10, to: 80, until: T(200) },
+        { from: 80, to: null, until: null, vid: b2 },
+      ])
+      at((await probe(s)).expiresAtTime, T(200))
+    })
+
+    it('an anchoring paid by an entry the issuer no longer matches gives its closed window, unless another match takes its place', async () => {
+      const s = withProbe()
+      rotate(s, [
+        { from: 10, to: 80, until: T(90) },
+        { from: 80, to: null, until: null, vid: b2 },
+      ])
+      svc(s, '4').vids.push({ vid: DID.b, acquiredHeight: 85, replacedHeight: null, transitionUntil: null })
+      const lost = await probe(s)
+      expect(lost.failure.code).toBe('NOT_ANCHORED')
+      at(lost.expiresAtTime, T(90))
+
+      const both = structuredClone(s)
+      const kept = both.anchorings.find((a) => a.payerVsId === '3')
+      if (!kept) throw new Error('no anchoring')
+      both.anchorings.push({ ...kept, payerVsId: '4', txHash: 'ABCD', height: 90, msgIndex: 0 })
+      const through = await probe(both)
+      expect(through.failure?.code).not.toBe('IDENTIFIER_NOT_MATCHED')
+      expect(through.expiresAtTime === null || !sameInstant(through.expiresAtTime, T(90))).toBe(true)
+    })
+  })
+
   it('the DID is not trusted when a relied-on credential ends exactly at T, and failure stays null', async () => {
     const s = baseline()
     cr(s, 'oc-a').validUntil = T(100)
@@ -684,6 +747,70 @@ describe('EVAL-5 and the issuerAuthorizations section (NO_DIGEST, TR-5 at the ev
       at(x.expiresAtTime, T(250))
       expect(x.gfAcceptance).toMatchObject({ accepted: false, inGrace: true })
       at(x.gfAcceptance.acceptanceDeadline, T(250))
+    })
+  })
+
+  describe('expiresAtTime parts (L5851)', () => {
+    const mode = 'ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS'
+    const issuer = (id: string, over: Record<string, unknown> = {}) => mkAccreditation(id, '3', '5', 'ISSUER', over)
+
+    it('the latest effective_until among the entries that pass, not the earliest', async () => {
+      const s = world(mode)
+      s.accreditations.push(issuer('30', { effectiveUntil: T(250) }), issuer('31', { effectiveUntil: T(300) }))
+      at((await authz(s)).expiresAtTime, T(300))
+    })
+
+    it('none when one of the entries that pass has no effective_until', async () => {
+      const s = world(mode)
+      s.accreditations.push(issuer('30', { effectiveUntil: T(250) }), issuer('31'))
+      at((await authz(s)).expiresAtTime, DIGEST_EXPIRES)
+    })
+
+    it('an entry that does not pass gives no date while another one passes', async () => {
+      const s = world(mode)
+      s.accreditations.push(
+        issuer('30', { effectiveUntil: T(250) }),
+        issuer('31', { effectiveUntil: T(60), recognized: false, accreditationState: 'EXPIRED' })
+      )
+      at((await authz(s)).expiresAtTime, T(250))
+    })
+
+    it('with no entry that passes: the past end of the entry that authorized the issuer until then', async () => {
+      const s = world(mode)
+      s.accreditations.push(
+        issuer('30', { effectiveUntil: T(60), recognized: false, accreditationState: 'EXPIRED' }),
+        issuer('31', { effectiveUntil: T(70), recognized: false, accreditationState: 'EXPIRED' })
+      )
+      const x = await authz(s)
+      expect(x.failure.code).toBe('ISSUER_NOT_AUTHORIZED')
+      at(x.expiresAtTime, T(70))
+    })
+
+    it('OPEN: the ISSUER entries give no date, neither past nor future', async () => {
+      const s = world()
+      s.accreditations.push(
+        issuer('30', { effectiveUntil: T(300) }),
+        issuer('31', { effectiveUntil: T(60), recognized: false, accreditationState: 'EXPIRED' })
+      )
+      const x = await authz(s)
+      expect(x.authorized).toBe(true)
+      at(x.expiresAtTime, DIGEST_EXPIRES)
+    })
+
+    it('an acceptance_deadline that passed with no acceptance is the past date', async () => {
+      const s = world(mode)
+      s.accreditations.push(issuer('30', { effectiveUntil: T(300) }))
+      const acc = s.acceptances.find((a) => a.corporationId === '2')
+      if (acc)
+        Object.assign(acc, {
+          outcome: 'not_accepted',
+          acceptedVersion: null,
+          versionInForce: 2,
+          acceptanceDeadline: T(90),
+        })
+      const x = await authz(s)
+      expect(x.failure.code).toBe('GF_NOT_ACCEPTED')
+      at(x.expiresAtTime, T(90))
     })
   })
 

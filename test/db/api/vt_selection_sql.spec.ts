@@ -322,6 +322,23 @@ describe('List Changes from the database', () => {
     })
   }
 
+  test('a DID that matches no entry keeps the pair of its last entry for dids, and no selector by entry reaches it', async () => {
+    // B was replaced at block 5 and its window closed at block 11: at block 12 it matches no entry
+    const pairs = async (selector: Selector): Promise<string[]> => {
+      const page = (await listChanges(
+        sqlPorts(t.db),
+        { fromBlock: 12, ...selector, channels: ['trust'] as never, limit: 100 },
+        LAST
+      )) as { blocks: { block: string; changes: { did: string; vsId: string }[] }[] }
+      return page.blocks
+        .filter((b) => b.block === '12')
+        .flatMap((b) => b.changes.map((c) => `${b.block}|${c.vsId}|${c.did}`))
+    }
+    expect(await pairs({ dids: [B] })).toEqual([`12|3|${B}`])
+    expect(await pairs({ corporationId: '2' })).toEqual([])
+    expect(await pairs({ vsAccounts: [ACCOUNT] })).toEqual([])
+  })
+
   test('a page ends at the next block that holds a change, and the next page starts there', async () => {
     const ports = sqlPorts(t.db)
     const all = (await listChanges(ports, { fromBlock: 1, channels: ['trust'] as never, limit: 1000 }, LAST)) as {

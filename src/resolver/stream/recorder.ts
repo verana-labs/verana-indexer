@@ -1,6 +1,7 @@
 // The change envelopes of one block (spec: Resolver Change Stream): a channel is set for a pair when a source of it occurs
 // at the block and its content at the end of the block differs from its content at the end of the block before.
 // Independent of any subscription: the stored bits are filtered at read.
+import { lastHolder } from '../eval/matching'
 import { compareIds, pairKey } from '../eval/util'
 import {
   ACCREDITATION_ENTRY,
@@ -11,6 +12,7 @@ import {
   ECOSYSTEM,
   EXCLUSION,
   eventKey,
+  GENESIS_EVENTS,
   IDENTIFIER,
   isId,
   PARTICIPATION,
@@ -53,8 +55,19 @@ const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 // The matches of a DID at the view's block, one per entry
 const matchesOf = (view: StreamView, did: string) => view.resolver.cx.entriesOf(did)
 
+// The pairs of a DID at the block: one per entry it matches; a DID that matches none keeps the pair of the last entry
+// that held it
 export async function pairsOfDid(view: StreamView, did: string): Promise<PairRef[]> {
-  return (await matchesOf(view, did)).map((e) => ({ did, vsId: e.vsId }))
+  const matches = await matchesOf(view, did)
+  if (matches.length > 0) return matches.map((e) => ({ did, vsId: e.vsId }))
+  const last = lastHolder(await view.resolver.cx.rows(did))
+  return last ? [{ did, vsId: last.vsId }] : []
+}
+
+// The pair is one Resolve evaluates at the block: its entry matches the DID, or the DID matches none and the entry held
+// it last
+export async function isPair(view: StreamView, p: PairRef): Promise<boolean> {
+  return (await pairsOfDid(view, p.did)).some((x) => x.vsId === p.vsId)
 }
 
 // The identifiers an entry has at the block: the current one and the former ones in their window
@@ -200,18 +213,20 @@ class Recorder {
     return out
   }
 
+  // presentations and services as the Resolve body of the pair lists them
   private async materialContent(view: StreamView | null, p: PairRef, kind: 'presentations' | 'services') {
-    if (view === null || !(await matchesOf(view, p.did)).some((e) => e.vsId === p.vsId)) return null
+    if (view === null || !(await isPair(view, p))) return null
     const m = await view.reader.material(p.did)
+    const evidence = ((await this.body(view, p))?.evidence ?? null) as Json | null
     if (kind === 'services') {
       return {
         services: [...(m?.services ?? [])].sort((a, b) => cmp(a.id, b.id)),
-        keys: [...(m?.keys ?? [])].sort((a, b) => cmp(a.id, b.id)),
+        verificationMethods: evidence?.verificationMethods ?? null,
       }
     }
     return {
       presentations: (m?.presentations ?? []).map((x) => ({ ...x, credentialKeys: [...x.credentialKeys].sort(cmp) })),
-      records: await view.reads.vtjscRecords(p.vsId),
+      vtjscs: evidence?.vtjscs ?? null,
     }
   }
 
@@ -272,33 +287,38 @@ class Recorder {
   private async eventSources(ev: StreamEvent, idx: number): Promise<void> {
     const a = ev.attrs
     const digest = digestOf(ev)
-    await this.route(eventKey(ev), await this.subjects(ev), idx, {
+    await this.route(new Set([eventKey(ev)]), await this.subjects(ev), idx, {
       vs: a.vs_id,
       identifiers: [a.vid, a.former],
       digests: digest ? [digest] : [],
     })
   }
 
-  // The items of a genesis are a source of every channel they can change; the content compared keeps those that did
-  private async genesisSources(g: GenesisSource, idx: number): Promise<void> {
-    const subj: Subjects = { vs: new Set(g.vsIds), corp: new Set(g.corporationIds), eco: new Set(g.ecosystemIds) }
-    await this.route('', subj, idx, { identifiers: [], digests: g.digests }, true)
+  // The items of a genesis are a source of the channels an event of the same entity would be a source of; the content
+  // compared keeps those that changed
+  private async genesisSources(items: readonly GenesisSource[], idx: number): Promise<void> {
+    for (const g of items) {
+      const keys = GENESIS_EVENTS[g.entityType]
+      if (!keys) continue
+      const subj: Subjects = { vs: new Set(g.vsIds), corp: new Set(g.corporationIds), eco: new Set(g.ecosystemIds) }
+      await this.route(keys, subj, idx, { identifiers: [], digests: g.digests }, true)
+    }
   }
 
-  // The sources of one event, or of a genesis (`all`), by the source sets of the trigger tables
+  // The sources of one event, or of the items of a genesis (`genesis`), by the source sets of the trigger tables
   private async route(
-    key: string,
+    keys: ReadonlySet<string>,
     subj: Subjects,
     idx: number,
     named: { vs?: string; identifiers: (string | undefined)[]; digests: readonly string[] },
-    all = false
+    genesis = false
   ): Promise<void> {
     const { cur } = this
-    const has = (set: ReadonlySet<string>): boolean => all || set.has(key)
+    const has = (set: ReadonlySet<string>): boolean => [...keys].some((k) => set.has(k))
     const reevaluate: Bit[] = ['trust', 'credentials']
 
     if (has(IDENTIFIER)) {
-      if (all) await this.entryPairs(subj.vs, ['identifiers'], idx, true)
+      if (genesis) await this.entryPairs(subj.vs, ['identifiers'], idx, true)
       const vs = isId(named.vs) ? named.vs : [...subj.vs][0]
       for (const did of named.identifiers) {
         if (!did) continue
@@ -307,7 +327,7 @@ class Recorder {
       }
     }
 
-    if (has(RESOLVER)) await this.entryPairs(subj.vs, reevaluate, idx, all)
+    if (has(RESOLVER)) await this.entryPairs(subj.vs, reevaluate, idx, genesis)
 
     // corporation: every pair of the entries it owns
     if (has(CORPORATION)) {
@@ -333,15 +353,15 @@ class Recorder {
         for (const c of subj.corp) for (const vs of await cur.reads.entriesOfCorporation(c)) entries.add(vs)
         for (const vs of await cur.reads.descendants([...subj.vs], [...subj.corp])) entries.add(vs)
       }
-      await this.entryPairs(entries, ['accreditations', ...reevaluate], idx, all)
+      await this.entryPairs(entries, ['accreditations', ...reevaluate], idx, genesis)
     }
-    if (has(DEPOSIT) || has(PARTICIPATION)) await this.entryPairs(subj.vs, ['accreditationsDeposit'], idx, all)
+    if (has(DEPOSIT) || has(PARTICIPATION)) await this.entryPairs(subj.vs, ['accreditationsDeposit'], idx, genesis)
 
     if (has(ECOSYSTEM)) {
       const owners = await this.ecosystemOwners(subj.eco)
       const held = subj.vs.size > 0 ? new Set(await this.ecosystemEntryIds()) : new Set<string>()
       for (const vs of subj.vs) if (held.has(vs)) owners.add(vs)
-      await this.entryPairs(owners, ['ecosystems'], idx, all)
+      await this.entryPairs(owners, ['ecosystems'], idx, genesis)
     }
 
     if (has(STATISTICS)) {
@@ -409,8 +429,7 @@ class Recorder {
       if (!sources.has(bit)) return false
       return !same(await content(prev), await content(cur))
     }
-    const exists = async (v: StreamView | null) =>
-      v !== null && (await matchesOf(v, p.did)).some((e) => e.vsId === p.vsId)
+    const exists = async (v: StreamView | null) => v !== null && (await isPair(v, p))
     const gated = (f: (v: StreamView) => Promise<unknown>) => async (v: StreamView | null) =>
       v !== null && (await exists(v)) ? f(v) : null
 
@@ -511,7 +530,9 @@ class Recorder {
     await this.fetchSources()
 
     const pairs: PairEnvelope[] = []
-    const entries = [...this.src.pairs.values()]
+    // a pair whose DID matches other entries but not its own gets no envelope: those entries carry the change
+    const entries: { ref: PairRef; bits: Map<Bit, Set<number>> }[] = []
+    for (const e of this.src.pairs.values()) if (await isPair(this.cur, e.ref)) entries.push(e)
     const results: Map<Bit, unknown>[] = []
     for (let at = 0; at < entries.length; at += RESOLVE_CHUNK) {
       const part = entries.slice(at, at + RESOLVE_CHUNK)

@@ -3,6 +3,10 @@
 
 export type Ns = bigint
 
+import type { VerificationMethodRef } from '../material/vm_digest'
+
+export type { VerificationMethodRef }
+
 export type EcsKind = 'SERVICE' | 'ORGANIZATION' | 'PERSONA' | 'USER_AGENT' | 'BADGE'
 export type MatchRole = 'CURRENT' | 'FORMER'
 export type FetchError =
@@ -33,7 +37,6 @@ export type FailureCode =
   | 'HOLDER_NOT_RECOGNIZED'
   | 'IDENTIFIER_NOT_MATCHED'
   | 'EXCLUDED'
-  | 'CREDENTIAL_NOT_YET_VALID'
   | 'CREDENTIAL_EXPIRED'
   | 'SERVICE_CREDENTIAL_MISSING'
   | 'SERVICE_CREDENTIAL_NOT_UNIQUE'
@@ -110,17 +113,17 @@ export interface EcosystemRow {
 
 export interface ProofKey {
   verificationMethod: string
-  key: string | null
+  digestSri: string
 }
 
 // What a proof checked at the re-evaluation left: ok true or false, null when it could not be checked.
-// `keys` holds every key the proofs used; the method and key above are the first of them.
+// `keys` holds every verification method the proofs used; the method and digest above are the first of them.
 export interface ProofOutcome {
   ok: boolean | null
   // the code of the failure when the proof was verified: DID_DOCUMENT_NOT_FETCHED when its signer had no DID Document
   error?: string | null
   verificationMethod: string | null
-  key: string | null
+  digestSri: string | null
   keys?: ProofKey[]
 }
 
@@ -133,9 +136,15 @@ export interface VtjscRow {
   proof: ProofOutcome
 }
 
-export interface DidKey {
-  id: string
-  key: string | null
+// One VTJSC record of an Ecosystem DID's `vtjscs` listing, as the copy in force describes it
+export interface VtjscListing {
+  url: string
+  schemaId: string
+  digestSriMatches: boolean
+  issuer: string
+  proofFailure: 'VTJSC_SIGNATURE_INVALID' | 'DID_DOCUMENT_NOT_FETCHED' | null
+  verificationMethod: VerificationMethodRef | null
+  error: FetchError | null
 }
 
 export interface PresentationRow {
@@ -144,7 +153,12 @@ export interface PresentationRow {
   fetched: boolean
   signatureValid: boolean | null
   error: FetchError | null
+  // the credentials of the evaluation it carries (those disregarded are not among them)
   credentialKeys: string[]
+  // the ids of every credential it carries, those disregarded included; empty when it is not signed
+  credentialIds: (string | null)[]
+  // the credentials it carries that are disregarded for a `validFrom` later than its fetch
+  notYetValid: { id: string | null; validFrom: Ns }[]
 }
 
 export interface ServiceEntry {
@@ -164,6 +178,8 @@ export interface CredentialRow {
   vtjscUrl: string | null
   validFrom: Ns | null
   validUntil: Ns | null
+  // `validUntil` has digits after the nanosecond that are not all zero
+  validUntilRest: boolean
   claims: Record<string, unknown>
   // the credential as carried; null when it is not a JSON object
   document: Record<string, unknown> | null
@@ -177,7 +193,8 @@ export interface DidMaterial {
   did: string
   didDocumentFetchedAtBlock: number | null
   didDocumentError: FetchError | null
-  keys: DidKey[]
+  // the verification methods listed under `assertionMethod`, in its order
+  keys: VerificationMethodRef[]
   services: ServiceEntry[]
   presentations: PresentationRow[]
   credentials: CredentialRow[]
@@ -252,6 +269,8 @@ export interface StateReader {
   jsonSchema(id: string): Promise<string | null>
   ecosystem(id: string): Promise<EcosystemRow | null>
   vtjsc(url: string): Promise<VtjscRow | null>
+  // the VTJSC records listed for the Ecosystem DID of the entry (`evidence.vtjscs`), ordered by url
+  vtjscsOf(vsId: string): Promise<VtjscListing[]>
   material(did: string): Promise<DidMaterial | null>
   // credential_issuance anchorings of the digest, earliest first
   anchorings(digest: string): Promise<AnchoringRow[]>

@@ -218,6 +218,8 @@ export interface ProofSpec {
   error?: string | null
   verificationMethod: string | null
   key: string | null
+  // every verification method the proofs used, when there are several; `verificationMethod` and `key` are the first
+  keys?: { verificationMethod: string; key: string }[]
 }
 
 export interface CredentialSpec {
@@ -245,6 +247,10 @@ export interface PresentationSpec {
   signatureValid: boolean | null
   error: FetchErrorCode | null
   credentialKeys: string[]
+  // every credential id it carries, those disregarded included; the ids of `credentialKeys` when absent
+  credentialIds?: (string | null)[]
+  // the credentials it carries that are disregarded for a `validFrom` later than the time of the fetch
+  notYetValid?: { id: string | null; validFrom: Iso }[]
 }
 
 // The own evaluation of one DID in force at the block (IDX-VT-EVAL-12)
@@ -306,10 +312,16 @@ export interface EventSpec {
   attrs: Record<string, string>
 }
 
-// What happened at the block: the entities the GENESIS items name (a genesis block only), events in processing order,
-// DIDs whose material was fetched
+// What happened at the block: the entities the GENESIS items name by entity type (a genesis block only), events in
+// processing order, DIDs whose material was fetched
 export interface BlockInput {
-  genesis?: { vsIds: string[]; corporationIds: string[]; ecosystemIds: string[]; digests: string[] }
+  genesis?: {
+    entityType: string
+    vsIds: string[]
+    corporationIds: string[]
+    ecosystemIds: string[]
+    digests: string[]
+  }[]
   events: EventSpec[]
   fetches: string[]
 }

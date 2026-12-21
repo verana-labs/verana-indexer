@@ -101,16 +101,16 @@ function parseVprRef(ref: string, vprId: string): string | null {
   return /^[0-9]+$/.test(id) ? id : null
 }
 
-// Every verification method and key a proof used are still listed in the DID Document in force
+// Every verification method a proof used is still listed in the DID Document in force: same `id` and `digestSri`
 function keyListed(material: DidMaterial | null, proof: ProofOutcome): boolean {
   const used =
     proof.keys && proof.keys.length > 0
       ? proof.keys
-      : proof.verificationMethod === null
+      : proof.verificationMethod === null || proof.digestSri === null
         ? []
-        : [{ verificationMethod: proof.verificationMethod, key: proof.key }]
+        : [{ verificationMethod: proof.verificationMethod, digestSri: proof.digestSri }]
   if (!material || used.length === 0) return false
-  return used.every((u) => material.keys.some((k) => k.id === u.verificationMethod && k.key === u.key))
+  return used.every((u) => material.keys.some((k) => k.id === u.verificationMethod && k.digestSri === u.digestSri))
 }
 
 // A proof that failed when it was verified keeps the code of that failure until it is verified again
@@ -177,18 +177,53 @@ async function holderExclusionsOf(cx: EvalCx, h: AccreditationRow): Promise<Excl
   return out
 }
 
-// The latest end of a transition window that closed at or before T, over the rows of one entry or of any
-function closedWindow(rows: IdentifierRow[], at: Ns, vsId: string | null): Ns | null {
-  const ends = rows
-    .filter(
-      (r) =>
-        (vsId === null || r.vsId === vsId) &&
-        r.acquiredAt <= at &&
-        r.replacedAt !== null &&
-        r.transitionUntil !== null &&
-        at >= r.transitionUntil
+// The latest end of a transition window, among the rows that `matched` accepts, that closed at or before T
+function closedWindow(rows: IdentifierRow[], at: Ns, matched: (r: IdentifierRow) => boolean): Ns | null {
+  return latest(
+    rows
+      .filter(
+        (r) =>
+          matched(r) &&
+          r.acquiredAt <= at &&
+          r.replacedAt !== null &&
+          r.transitionUntil !== null &&
+          at >= r.transitionUntil
+      )
+      .map((r) => r.transitionUntil as Ns)
+  )
+}
+
+// Each part of a result that relies on a match gives the past date of a closed window only when no match its check
+// accepts takes its place at T (IDX-VT-EVAL-10); one helper per part
+
+// The issuer DID (check 2) matches no entry at T
+const issuerClosedDate = (rows: IdentifierRow[], at: Ns, issuerLookup: RowMatch[]): Ns | null =>
+  issuerLookup.length === 0 ? closedWindow(rows, at, () => true) : null
+
+// The subject (check 1) matches no row of the presenting entry the check accepts
+const subjectClosedDate = (rows: IdentifierRow[], at: Ns, presenterVsId: string, accepted: boolean): Ns | null =>
+  accepted ? null : closedWindow(rows, at, (r) => r.vsId === presenterVsId)
+
+// No anchoring is kept (check 7), though one of the digest was paid by an entry the issuer DID matched when it was made,
+// through rows whose window has closed
+function anchoringClosedDate(
+  rows: IdentifierRow[],
+  at: Ns,
+  anchorings: AnchoringRow[],
+  schemaId: string,
+  kept: boolean
+): Ns | null {
+  if (kept) return null
+  const ends = anchorings
+    .filter((a) => a.schemaId === schemaId)
+    .map((a) =>
+      closedWindow(
+        rows,
+        at,
+        (r) => r.vsId === a.payerVsId && r.acquiredAt <= a.time && (r.replacedAt === null || a.time < r.replacedAt)
+      )
     )
-    .map((r) => r.transitionUntil as Ns)
+    .filter((e): e is Ns => e !== null)
   return latest(ends)
 }
 
@@ -286,11 +321,14 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
   if (subjectToEntry?.role === 'FORMER') dates.push(subjectToEntry.transitionUntil)
   if (issuerEntry?.role === 'FORMER') dates.push(issuerEntry.transitionUntil)
   // a match relied on that ended when its window closed keeps the date of that window
-  if (cred.issuerDid !== null && issuerLookup.length === 0) {
-    dates.push(closedWindow(await cx.rows(cred.issuerDid), T, null))
+  if (cred.issuerDid !== null) {
+    const rows = await cx.rows(cred.issuerDid)
+    dates.push(issuerClosedDate(rows, T, issuerLookup))
+    if (schema && digest !== null)
+      dates.push(anchoringClosedDate(rows, T, await cx.anchorings(digest), schema.id, anchoring !== null))
   }
-  if (cred.subjectId !== null && subjectToEntry === null && !subjectLookup.some((m) => m.row.vsId === presenter.vsId)) {
-    dates.push(closedWindow(await cx.rows(cred.subjectId), T, presenter.vsId))
+  if (cred.subjectId !== null) {
+    dates.push(subjectClosedDate(await cx.rows(cred.subjectId), T, presenter.vsId, subjectToEntry !== null))
   }
 
   const issuerMaterial = cred.issuerDid === null ? null : await cx.material(cred.issuerDid)
@@ -439,8 +477,9 @@ const tests: Record<CheckId, (f: Facts, cx: EvalCx) => Check> = {
   whitelist: (f) => (f.whitelisted ? ok : bad('ECOSYSTEM_NOT_WHITELISTED', 'TR-7')),
   validity: (f, cx) => {
     const T = cx.time
-    if (f.cred.validFrom !== null && f.cred.validFrom > T) return bad('CREDENTIAL_NOT_YET_VALID', 'TR-2')
-    if (f.cred.validUntil !== null && f.cred.validUntil <= T) return bad('CREDENTIAL_EXPIRED', 'TR-2')
+    const until = f.cred.validUntil
+    if (until !== null && (until < T || (until === T && !f.cred.validUntilRest)))
+      return bad('CREDENTIAL_EXPIRED', 'TR-2')
     return ok
   },
   anchoring: (f, cx) => {
@@ -470,9 +509,15 @@ const tests: Record<CheckId, (f: Facts, cx: EvalCx) => Check> = {
   exclusion: () => ok,
 }
 
+// A proof that failed when it was verified is not tested against the signer's DID Document at H
+const proofStoredFailed: Partial<Record<InputId, (f: Facts) => boolean>> = {
+  issuerDocument: (f) => f.cred.proof.ok === false,
+  vtjscDocument: (f) => f.record?.proof.ok === false,
+}
+
 function runCheck(row: CheckRow, table: CheckTable, f: Facts, cx: EvalCx): Check {
   for (const n of row.needs) {
-    if (present[n.input](f)) continue
+    if (present[n.input](f) || proofStoredFailed[n.input]?.(f)) continue
     if (n.unknownCode && !cx.ctx.historyComplete) return bad(n.unknownCode, n.rule, true)
     return bad(n.code, n.rule)
   }

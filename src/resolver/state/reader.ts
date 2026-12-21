@@ -28,8 +28,10 @@ import type {
   SchemaRow,
   ServiceEntry,
   StateReader,
+  VtjscListing,
   VtjscRow,
 } from '../eval/types'
+import { type ListingWorld, listed, type RecordVersion } from '../eval/vtjscs'
 import { ns, text } from '../values'
 import { didKeysOf } from './did_keys'
 import { inForce, inForceSql, Loader, type StatePoint } from './loader'
@@ -45,7 +47,7 @@ function proofOf(r: Row): ProofOutcome {
     ok: r.proof_valid === null || r.proof_valid === undefined ? null : r.proof_valid === true,
     error: text(r.proof_error),
     verificationMethod: text(r.proof_method),
-    key: text(r.proof_key),
+    digestSri: text(r.proof_key),
     ...(Array.isArray(keys) ? { keys: keys as ProofKey[] } : {}),
   }
 }
@@ -293,6 +295,102 @@ export class SqlStateReader implements StateReader {
     return this.vtjscs.get(url)
   }
 
+  // The records listed for the Ecosystem DID of the entry: those whose copy in force names a schema of an ecosystem the
+  // entry identifies (archived ones included), from the first qualifying copy of each
+  async vtjscsOf(vsId: string): Promise<VtjscListing[]> {
+    const ecosystems = (await inForce(this.db('ecosystem_v').where('vs_id', vsId), this.point).select(
+      'entry_id'
+    )) as Row[]
+    if (ecosystems.length === 0) return []
+    const ecosystemIds = ecosystems.map((e) => idText(e.entry_id))
+    const schemaRows = (await inForce(
+      this.db('credential_schema_v').whereRaw('ecosystem_id = ANY(?::int8[])', [pgArray(ecosystemIds)]),
+      this.point
+    ).select('entry_id', 'ecosystem_id', 'json_schema_digest_sri')) as Row[]
+    if (schemaRows.length === 0) return []
+    const ecosystemOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), idText(r.ecosystem_id)]))
+    const digestOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), String(r.json_schema_digest_sri)]))
+    const current = (await inForce(
+      this.db('vtjsc_record_v').whereRaw('vpr_schema_id = ANY(?::int8[])', [pgArray([...ecosystemOfSchema.keys()])]),
+      this.point
+    ).select(
+      'url',
+      'vpr_schema_id',
+      'digest_sri',
+      'signer_did',
+      'error',
+      'proof_valid',
+      'proof_error',
+      'proof_method',
+      'proof_key'
+    )) as Row[]
+    if (current.length === 0) return []
+    const history = (await this.db('vtjsc_record_v')
+      .whereRaw('url = ANY(?::text[])', [pgArray(current.map((r) => String(r.url)))])
+      .where('valid_from', '<=', this.height)
+      .orderBy([{ column: 'url' }, { column: 'valid_from' }])
+      .select('url', 'vpr_schema_id', 'signer_did', 'proof_valid')) as Row[]
+    const versions = new Map<string, RecordVersion[]>()
+    for (const r of history) {
+      const list = versions.get(String(r.url)) ?? []
+      list.push({
+        schemaId: r.vpr_schema_id === null ? null : idText(r.vpr_schema_id),
+        signerDid: text(r.signer_did),
+        proofValid: r.proof_valid === null ? null : r.proof_valid === true,
+      })
+      versions.set(String(r.url), list)
+    }
+    const entryIds = new Map<string, Set<string>>()
+    for (const m of await vsRowsOf(this.db, ecosystemIds, this.point.height)) {
+      const set = entryIds.get(String(m.ecosystemId)) ?? new Set<string>()
+      set.add(String(m.vsId))
+      entryIds.set(String(m.ecosystemId), set)
+    }
+    const allEntries = [...new Set([...entryIds.values()].flatMap((s) => [...s]))]
+    const vids = (await this.db('vid_history')
+      .whereRaw('vs_id = ANY(?::int8[])', [pgArray(allEntries)])
+      .where('acquired_height', '<=', this.height)
+      .select('vs_id', 'vid')) as Row[]
+    const vidsOf = new Map<string, Set<string>>()
+    for (const r of vids) {
+      const set = vidsOf.get(idText(r.vs_id)) ?? new Set<string>()
+      set.add(String(r.vid))
+      vidsOf.set(idText(r.vs_id), set)
+    }
+    const world: ListingWorld = {
+      ecosystemOf: (schemaId) => ecosystemOfSchema.get(schemaId) ?? null,
+      identifiersOf: (ecosystemId) =>
+        new Set([...(entryIds.get(ecosystemId) ?? [])].flatMap((id) => [...(vidsOf.get(id) ?? [])])),
+    }
+    const out: VtjscListing[] = []
+    for (const r of current) {
+      const url = String(r.url)
+      const schemaId = idText(r.vpr_schema_id)
+      const issuer = text(r.signer_did)
+      const ecosystemId = ecosystemOfSchema.get(schemaId) as string
+      if (issuer === null || !listed(versions.get(url) ?? [], ecosystemId, world)) continue
+      const proof = proofOf(r)
+      out.push({
+        url,
+        schemaId,
+        digestSriMatches: text(r.digest_sri) === digestOfSchema.get(schemaId),
+        issuer,
+        proofFailure:
+          proof.ok === true
+            ? null
+            : proof.error === 'DID_DOCUMENT_NOT_FETCHED'
+              ? 'DID_DOCUMENT_NOT_FETCHED'
+              : 'VTJSC_SIGNATURE_INVALID',
+        verificationMethod:
+          proof.ok === true && proof.verificationMethod !== null && proof.digestSri !== null
+            ? { id: proof.verificationMethod, digestSri: proof.digestSri }
+            : null,
+        error: text(r.error) as FetchError | null,
+      })
+    }
+    return out.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0))
+  }
+
   private readonly materials = new Loader<DidMaterial | null>(
     async (dids) => {
       const evals = (await inForce(
@@ -340,18 +438,25 @@ export class SqlStateReader implements StateReader {
             type: s.type,
             serviceEndpoint: s.serviceEndpoint,
           })),
-          presentations: own(vps).map(
-            (p): PresentationRow => ({
+          presentations: own(vps).map((p): PresentationRow => {
+            const detail = (p.detail ?? {}) as {
+              credentialIds?: (string | null)[]
+              notYetValid?: { id: string | null; validFromNs: string }[]
+            }
+            const signed = p.signature_valid === true
+            return {
               serviceId: String(p.service_id),
               endpoint: String(p.endpoint),
               fetched: p.fetched === true,
-              signatureValid: p.signature_valid === null ? null : p.signature_valid === true,
+              signatureValid: p.signature_valid === null ? null : signed,
               error: (text(p.error) as FetchError | null) ?? null,
               credentialKeys: credentials
                 .filter((c) => ((c.linked_vp_ords as unknown[]) ?? []).map(Number).includes(Number(p.ord)))
                 .map(keyOf),
-            })
-          ),
+              credentialIds: signed ? (detail.credentialIds ?? []) : [],
+              notYetValid: (detail.notYetValid ?? []).map((n) => ({ id: n.id, validFrom: BigInt(n.validFromNs) })),
+            }
+          }),
           credentials: credentials.map(
             (c): CredentialRow => ({
               key: keyOf(c),
@@ -362,6 +467,7 @@ export class SqlStateReader implements StateReader {
               vtjscUrl: text(c.vtjsc_url),
               validFrom: ns(c.valid_from_ns),
               validUntil: ns(c.valid_until_ns),
+              validUntilRest: (c.detail as { validUntilRest?: boolean } | null)?.validUntilRest === true,
               claims: (c.claims as Record<string, unknown> | null) ?? {},
               document: (c.detail as { document?: Record<string, unknown> | null } | null)?.document ?? null,
               digests:

@@ -107,34 +107,43 @@ export async function eventsOfBlock(db: Db, height: number): Promise<StreamEvent
 
 const idText = (v: unknown): string | null => (typeof v === 'string' && /^[1-9][0-9]*$/.test(v) ? v : null)
 
-// The entries, corporations, ecosystems and digests the GENESIS items of a block name; null when there are none
-export async function genesisOfBlock(db: Db, height: number): Promise<GenesisSource | null> {
+// The entries, corporations, ecosystems and digests the GENESIS items of a block name, by entity type; null when none
+export async function genesisOfBlock(db: Db, height: number): Promise<GenesisSource[] | null> {
   const rows = (await db('activity_items')
     .where({ height: String(height), origin: 'GENESIS' })
     .orderBy('id')
     .select('entity_type', 'entity_key', 'changes', 'vs_ids', 'corporation_ids')) as Row[]
   if (rows.length === 0) return null
-  const vs = new Set<string>()
-  const corp = new Set<string>()
-  const eco = new Set<string>()
-  const digests = new Set<string>()
+  const out = new Map<string, { vs: Set<string>; corp: Set<string>; eco: Set<string>; digests: Set<string> }>()
   const add = (set: Set<string>, v: unknown) => {
     const id = idText(typeof v === 'number' ? String(v) : v)
     if (id) set.add(id)
   }
   for (const r of rows) {
+    const type = String(r.entity_type)
+    let g = out.get(type)
+    if (!g) {
+      g = { vs: new Set(), corp: new Set(), eco: new Set(), digests: new Set() }
+      out.set(type, g)
+    }
     const changes = (json(r.changes) as Record<string, unknown>) ?? {}
-    for (const v of (r.vs_ids as unknown[]) ?? []) add(vs, String(v))
-    for (const c of (r.corporation_ids as unknown[]) ?? []) add(corp, String(c))
-    add(vs, changes.vs_id)
-    add(corp, changes.corporation_id)
-    add(eco, changes.ecosystem_id)
-    if (r.entity_type === 'VERIFIABLE_SERVICE') add(vs, r.entity_key)
-    else if (r.entity_type === 'CORPORATION') add(corp, r.entity_key)
-    else if (r.entity_type === 'ECOSYSTEM') add(eco, r.entity_key)
-    else if (r.entity_type === 'DIGEST') digests.add(String(changes.digest ?? r.entity_key))
+    for (const v of (r.vs_ids as unknown[]) ?? []) add(g.vs, String(v))
+    for (const c of (r.corporation_ids as unknown[]) ?? []) add(g.corp, String(c))
+    add(g.vs, changes.vs_id)
+    add(g.corp, changes.corporation_id)
+    add(g.eco, changes.ecosystem_id)
+    if (type === 'VERIFIABLE_SERVICE') add(g.vs, r.entity_key)
+    else if (type === 'CORPORATION') add(g.corp, r.entity_key)
+    else if (type === 'ECOSYSTEM') add(g.eco, r.entity_key)
+    else if (type === 'DIGEST') g.digests.add(String(changes.digest ?? r.entity_key))
   }
-  return { vsIds: [...vs], corporationIds: [...corp], ecosystemIds: [...eco], digests: [...digests] }
+  return [...out].map(([entityType, g]) => ({
+    entityType,
+    vsIds: [...g.vs],
+    corporationIds: [...g.corp],
+    ecosystemIds: [...g.eco],
+    digests: [...g.digests],
+  }))
 }
 
 // The envelopes of block `height`, written inside the transaction that applies it: contents at the end of the block

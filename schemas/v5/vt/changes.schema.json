@@ -111,7 +111,7 @@
       "properties": {
         "did": { "$ref": "#/$defs/Did" },
         "vsId": { "$ref": "#/$defs/Id", "description": "The entry the DID is evaluated for." },
-        "triggers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Trigger" }, "description": "The sources at this block of the channels it sets." },
+        "triggers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Trigger" }, "contains": { "properties": { "kind": { "const": "GENESIS" } } }, "minContains": 0, "maxContains": 1, "description": "The sources at this block of the channels it sets, at most one of kind GENESIS." },
         "trust": {
           "description": "Inline trust-core values when `trust` is subscribed and set; `false` when subscribed and not set.",
           "oneOf": [
@@ -127,14 +127,14 @@
         "presentations": { "type": "boolean" },
         "services": { "type": "boolean" },
         "statistics": {
-          "description": "Inline counters and deposits that changed, when `statistics` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier.",
+          "description": "Inline counters and deposits that changed, when `statistics` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or matches none.",
           "oneOf": [
             { "const": false },
             { "$ref": "#/$defs/StatisticsChange" }
           ]
         },
         "service": {
-          "description": "Inline VS account terms of the entry, when `service` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier.",
+          "description": "Inline VS account terms of the entry, when `service` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or matches none.",
           "oneOf": [
             { "const": false },
             { "$ref": "#/$defs/ServiceChange" }
@@ -147,7 +147,7 @@
       "type": "object",
       "required": ["kind", "event", "txHash", "did"],
       "properties": {
-        "kind": { "enum": ["EVENT", "FETCH", "GENESIS"], "description": "GENESIS: the items of a genesis at block initial_height (Genesis and restarts); `event`, `txHash` and `did` are null." },
+        "kind": { "enum": ["EVENT", "FETCH", "GENESIS"], "description": "GENESIS: the genesis at block initial_height (Genesis and restarts), at most one per envelope, for all the items of the genesis, and the ends of step 3 of a restart, that are sources of the channels the envelope sets; `event`, `txHash` and `did` are null, and the envelope's block names the genesis." },
         "event": {
           "oneOf": [
             {
@@ -184,7 +184,7 @@
         "trusted": { "type": "boolean" },
         "evaluatedAtTime": { "$ref": "#/$defs/Timestamp" },
         "evaluatedAtBlock": { "$ref": "#/$defs/Height" },
-        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest `expiresAtTime` of the two relied-on credentials (IDX-VT-EVAL-10): a past date when one has ended; null when `failure` is not null or neither has an end. Its passing produces no change." },
+        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest `expiresAtTime` of the two relied-on credentials (IDX-VT-EVAL-10): a past date when one has ended; null when `failure` is not null or neither has an end. Its passing is not a source: a change it causes is reported only with a source of `trust` at the same block." },
         "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its eight codes, or null." },
         "vsId": { "$ref": "#/$defs/Id" },
         "corporationId": { "$ref": "#/$defs/Id" },

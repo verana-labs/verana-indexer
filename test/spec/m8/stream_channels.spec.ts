@@ -11,7 +11,7 @@ import {
   type SubscriptionSpec,
 } from './_contract'
 import { conforms } from './_expect'
-import { baseline, cr, DID, ev, listWorld, mkAccreditation, point, sameInstant, svc, T } from './_world'
+import { ACC, after, baseline, cr, DID, ev, listWorld, mkAccreditation, point, sameInstant, svc, T } from './_world'
 
 jest.setTimeout(60_000)
 
@@ -374,6 +374,49 @@ describe('accreditations channel', () => {
   })
 })
 
+describe('accreditations channel: a deleted entry (L6580)', () => {
+  const world = (excl: boolean) => () => {
+    const s = baseline()
+    s.accreditations.push(
+      mkAccreditation('10', '3', '2', 'ISSUER'),
+      mkAccreditation('20', '2', '2', 'HOLDER', {
+        validatorAccreditationId: '10',
+        deleted: true,
+        endReason: 'EXPIRED',
+        excludedAbove: excl,
+      })
+    )
+    return s
+  }
+  it('an exclusion above a deleted entry sets accreditations on the pair that owns it', async () => {
+    const out = await run({
+      prev: world(false),
+      cur: world(true),
+      block: { events: [E('ac', 'set_participation_exclusion', { vs_id: '3', schema_id: '2', role: 'ISSUER' })] },
+      channels: ['accreditations'],
+    })
+    expect(ids(out)).toContain(`${DID.a}|2`)
+    expect(set(pairOf(out, DID.a, '2'))).toEqual(['accreditations'])
+  })
+  it('a lifted exclusion above a deleted entry sets it too, and none without a flag change', async () => {
+    const event = E('ac', 'set_participation_exclusion', { vs_id: '3', schema_id: '2', role: 'ISSUER' })
+    const lifted = await run({
+      prev: world(true),
+      cur: world(false),
+      block: { events: [event] },
+      channels: ['accreditations'],
+    })
+    expect(ids(lifted)).toContain(`${DID.a}|2`)
+    const same = await run({
+      prev: world(true),
+      cur: world(true),
+      block: { events: [event] },
+      channels: ['accreditations'],
+    })
+    expect(ids(same)).not.toContain(`${DID.a}|2`)
+  })
+})
+
 describe('corporation channel', () => {
   const corp2 = (s: State) => {
     const c = s.corporations.find((x) => x.id === '2')
@@ -525,6 +568,65 @@ describe('ecosystems, presentations, services channels', () => {
       selector: { dids: [DID.ecs] },
     })
     expect(ids(out)).toEqual([`${DID.ecs}|1`])
+  })
+  it('a presentation lists a credential as not yet valid at a fetch: presentations (L6092)', async () => {
+    const row = {
+      serviceId: `${DID.a}#vpr-schemas-9-vtc-vp`,
+      endpoint: 'https://a.test/vp/9.json',
+      fetched: true,
+      signatureValid: true,
+      error: null,
+      credentialKeys: [],
+    }
+    const out = await run({
+      prev: () => {
+        const w = baseline()
+        ev(w, DID.a).presentations.push({ ...row })
+        return w
+      },
+      mut: (c) =>
+        void ev(c, DID.a).presentations.push({ ...row, notYetValid: [{ id: 'urn:uuid:1', validFrom: T(300) }] }),
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+    })
+    expect(ids(out)).toEqual([`${DID.a}|2`])
+    expect(out[0].presentations).toBe(true)
+  })
+  it('the VTJSC listing of an Ecosystem DID changes: presentations; an unlisted record does not (L6093)', async () => {
+    const listed = await run({
+      mut: (c) => {
+        c.vtjsc[0].digestSri = 'sha384-changed'
+      },
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+      selector: { dids: [DID.ecs] },
+    })
+    expect(ids(listed)).toEqual([`${DID.ecs}|1`])
+    const unlisted = await run({
+      mut: (c) => {
+        c.vtjsc[0].signerDid = null
+        c.vtjsc[0].digestSri = 'sha384-changed'
+      },
+      prev: () => {
+        const w = baseline()
+        w.vtjsc[0].signerDid = null
+        return w
+      },
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+      selector: { dids: [DID.ecs] },
+    })
+    expect(ids(unlisted)).toEqual([])
+  })
+  it('a verification method keeps its id and changes its key: services (L6113)', async () => {
+    const out = await run({
+      mut: (c) => {
+        ev(c, DID.b).keys = ev(c, DID.b).keys.map((k) => `${k}-rotated`)
+      },
+      block: { fetches: [DID.b] },
+      channels: ['services'],
+    })
+    expect(ids(out)).toEqual([`${DID.b}|3`])
   })
   it('another service entry or a verification method of the DID Document changes: services', async () => {
     const svcOut = await run({
@@ -846,6 +948,67 @@ describe('rotation: envelopes for both identifiers', () => {
   })
 })
 
+describe('a DID that matches no entry, or not the entry of a pair (L6577)', () => {
+  const D_OLD = 'did:web:d-old.test'
+  // entry 5 held D_OLD until the block before, within a window that closes between the blocks; entry 6 does not hold it
+  const alone = () => {
+    const s = listWorld()
+    s.services = s.services.filter((x) => x.id !== '6')
+    s.services
+      .find((x) => x.id === '5')
+      ?.vids.splice(0, 1, {
+        vid: D_OLD,
+        acquiredHeight: 10,
+        replacedHeight: 80,
+        transitionUntil: after(99, 3),
+      })
+    return s
+  }
+  const rotate = E('vs', 'rotate_verifiable_identifier', { vs_id: '5', vid: 'did:web:d.test', former: D_OLD })
+
+  it('keeps the pair of the last entry that held it', async () => {
+    const out = await run({ prev: alone, cur: alone, block: { events: [rotate] }, channels: ['identifiers'] })
+    expect(ids(out)).toEqual([`${D_OLD}|5`])
+  })
+  it('a vsAccounts selector reads the identifiers of its entries at the block before too', async () => {
+    const out = await run({
+      prev: alone,
+      cur: alone,
+      block: { events: [rotate] },
+      channels: ['identifiers'],
+      selector: { vsAccounts: [ACC.d] },
+    })
+    expect(ids(out)).toEqual([`${D_OLD}|5`])
+    // a dids selector reaches the pair through the last holder
+    const named = await run({
+      prev: alone,
+      cur: alone,
+      block: { events: [rotate] },
+      channels: ['identifiers'],
+      selector: { dids: [D_OLD] },
+    })
+    expect(ids(named)).toEqual([`${D_OLD}|5`])
+  })
+  it('a pair whose DID matches other entries but not its own gets no envelope', async () => {
+    // entry 6 acquires D_OLD at the block, the window of entry 5 closes: the genesis reaches the pair of entry 5 at both blocks
+    const taken = () => {
+      const s = alone()
+      const six = listWorld().services.find((x) => x.id === '6')
+      if (six)
+        s.services.push({
+          ...six,
+          vids: [{ vid: D_OLD, acquiredHeight: 100, replacedHeight: null, transitionUntil: null }],
+        })
+      return s
+    }
+    const genesis = [
+      { entityType: 'VERIFIABLE_SERVICE', vsIds: ['5'], corporationIds: [], ecosystemIds: [], digests: [] },
+    ]
+    const out = await run({ prev: alone, cur: taken, block: { genesis }, channels: ['identifiers'] })
+    expect(ids(out)).not.toContain(`${D_OLD}|5`)
+  })
+})
+
 describe('order of envelopes and of triggers (A12)', () => {
   it('envelopes by vsId ascending then did ascending; triggers in processing order: events, then FETCH by did', async () => {
     const out = await run({
@@ -868,8 +1031,16 @@ describe('order of envelopes and of triggers (A12)', () => {
     expect(out[0].triggers.map((t: any) => t.kind)).toEqual(['EVENT', 'EVENT', 'FETCH'])
     expect(out[0].triggers.filter((t: any) => t.kind === 'EVENT').map((t: any) => t.txHash)).toEqual([TX(1), TX(3)])
   })
-  it('a GENESIS item is a source of every channel it changes: kind GENESIS first, then the events', async () => {
-    const genesis = { vsIds: ['2'], corporationIds: [], ecosystemIds: [], digests: [] }
+  const item = (entityType: string, over: Partial<{ vsIds: string[]; corporationIds: string[] }> = {}) => ({
+    entityType,
+    vsIds: [],
+    corporationIds: [],
+    ecosystemIds: [],
+    digests: [],
+    ...over,
+  })
+  it('a GENESIS item is a source of the channels an event of its entity is one (L5726, L6577): kind GENESIS first, then the events', async () => {
+    const genesis = [item('VERIFIABLE_SERVICE', { vsIds: ['2'] })]
     const mut = (c: State) => {
       cr(c, 'sc-a').proof.ok = false
     }
@@ -886,8 +1057,68 @@ describe('order of envelopes and of triggers (A12)', () => {
     })
     expect(both[0].triggers.map((t: any) => t.kind)).toEqual(['GENESIS', 'EVENT', 'FETCH'])
   })
+  it('a GENESIS item sets no channel an event of its entity is no source of', async () => {
+    const corp = (c: State) => {
+      const x = c.corporations.find((k) => k.id === '2')
+      Object.assign(x?.deposit as object, { excluded: true })
+    }
+    const named = { vsIds: ['2'], corporationIds: ['2'] }
+    // a VERIFIABLE_SERVICE or ACCREDITATION item names the corporation, and no event of it changes the corporation
+    for (const type of ['VERIFIABLE_SERVICE', 'ACCREDITATION', 'FEE_GRANT', 'DELEGATE_AUTHORIZATION']) {
+      expect(await run({ mut: corp, block: { genesis: [item(type, named)] }, channels: ['corporation'] })).toEqual([])
+    }
+    // the corporation, its deposit and its sponsorship do
+    for (const type of ['CORPORATION', 'TRUST_DEPOSIT']) {
+      const out = await run({ mut: corp, block: { genesis: [item(type, named)] }, channels: ['corporation'] })
+      expect(ids(out)).toEqual([`${DID.a}|2`, `${DID.b}|3`])
+    }
+    // a type no event of the stream changes is a source of nothing
+    expect(
+      await run({
+        mut: (c) => {
+          svc(c, '2').issued = 1
+        },
+        block: { genesis: [item('EXCHANGE_RATE', named)] },
+        channels: ['statistics'],
+      })
+    ).toEqual([])
+  })
+  it('the statistics and service of an entry follow the events of its entity too', async () => {
+    const mut = (c: State) => {
+      svc(c, '2').issued = 1
+    }
+    // a VERIFIABLE_SERVICE item is a source of service (register), not of statistics; an EXCHANGE_RECORD item of statistics
+    expect(
+      await run({ mut, block: { genesis: [item('VERIFIABLE_SERVICE', { vsIds: ['2'] })] }, channels: ['statistics'] })
+    ).toEqual([])
+    const out = await run({
+      mut,
+      block: { genesis: [item('EXCHANGE_RECORD', { vsIds: ['2'] })] },
+      channels: ['statistics'],
+    })
+    expect(ids(out)).toEqual([`${DID.a}|2`])
+  })
+  it('an envelope holds at most one GENESIS trigger, whatever the number of items behind it (L6636)', async () => {
+    const mut = (c: State) => {
+      cr(c, 'sc-a').proof.ok = false
+      const x = c.corporations.find((k) => k.id === '2')
+      Object.assign(x?.deposit as object, { excluded: true })
+    }
+    const genesis = [
+      item('VERIFIABLE_SERVICE', { vsIds: ['2'] }),
+      item('VERIFIABLE_SERVICE', { vsIds: ['3'] }),
+      item('CORPORATION', { corporationIds: ['2'] }),
+      item('TRUST_DEPOSIT', { corporationIds: ['2'] }),
+    ]
+    const out = await run({ mut, block: { genesis }, channels: ['trust', 'credentials', 'corporation'] })
+    expect(out.length).toBeGreaterThan(0)
+    for (const e of out) expect(e.triggers.filter((t: any) => t.kind === 'GENESIS')).toHaveLength(1)
+  })
   it('a GENESIS item of an entry whose content is equal sets nothing', async () => {
-    const genesis = { vsIds: ['2'], corporationIds: ['2'], ecosystemIds: [], digests: [] }
+    const genesis = [
+      item('VERIFIABLE_SERVICE', { vsIds: ['2'], corporationIds: ['2'] }),
+      item('CORPORATION', { corporationIds: ['2'] }),
+    ]
     expect(await run({ block: { genesis } })).toEqual([])
   })
   it('an end-block event has txHash null', async () => {

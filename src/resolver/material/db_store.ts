@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { cleanText } from '../../core/encode'
+import { blockTimeNs } from '../../core/store/block_time'
 import type { Db } from '../../core/types'
 import { toRowNumber } from '../../core/types'
 import type { FetchErrorCode } from '../fetch/transport'
@@ -37,16 +38,20 @@ const proofColumns = (p: ProofOutcome | null) => ({
   proof_valid: p === null ? null : p.valid,
   proof_error: p === null || p.valid ? null : p.code,
   proof_method: p?.used[0]?.verificationMethod ?? null,
-  proof_key: p?.used[0]?.keyText ?? null,
+  proof_key: p?.used[0]?.digestSri ?? null,
   proof_keys:
     p && p.used.length > 0
-      ? JSON.stringify(p.used.map((u) => ({ verificationMethod: u.verificationMethod, key: u.keyText })))
+      ? JSON.stringify(p.used.map((u) => ({ verificationMethod: u.verificationMethod, digestSri: u.digestSri })))
       : null,
 })
 
 // The material store over the tables of the resolver migration. `db` is a transaction in the commit of phase 2.
 export class DbMaterialStore implements MaterialStore {
   constructor(private readonly db: Db) {}
+
+  blockTimeNs(height: number): Promise<bigint | null> {
+    return blockTimeNs(this.db, height)
+  }
 
   async resourceStateAt(url: string, height: number): Promise<ResourceState> {
     const copyRow = (await this.db('resolver_artifact as a')
@@ -197,6 +202,7 @@ export class DbMaterialStore implements MaterialStore {
             artifact: p.artifact,
             credentialIds: p.credentialIds,
             credentialIdentities: p.credentialIdentities,
+            notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFromNs: n.validFromNs.toString() })),
           }),
         })
       await this.db('did_linked_vp').insert(rows)
@@ -226,6 +232,8 @@ export class DbMaterialStore implements MaterialStore {
             validUntil: c.validUntil,
             validFromNs: c.validFromNs?.toString() ?? null,
             validUntilNs: c.validUntilNs?.toString() ?? null,
+            validFromRest: c.validFromRest,
+            validUntilRest: c.validUntilRest,
             proof: c.proof,
             document: c.document,
           }),
@@ -301,6 +309,7 @@ function presentationOf(r: Row): PresentationRecord {
     artifact: ArtifactRef | null
     credentialIds: (string | null)[]
     credentialIdentities: string[]
+    notYetValid: { id: string | null; validFromNs: string }[]
   }
   return {
     ord: r.ord as number,
@@ -313,6 +322,7 @@ function presentationOf(r: Row): PresentationRecord {
     artifact: d.artifact,
     credentialIds: d.credentialIds,
     credentialIdentities: d.credentialIdentities,
+    notYetValid: d.notYetValid.map((n) => ({ id: n.id, validFromNs: BigInt(n.validFromNs) })),
   }
 }
 
@@ -322,6 +332,8 @@ function credentialOf(r: Row): CredentialRecord {
     validUntil: string | null
     validFromNs: string | null
     validUntilNs: string | null
+    validFromRest: boolean
+    validUntilRest: boolean
     proof: ProofOutcome | null
     document?: Record<string, unknown> | null
   }
@@ -336,6 +348,8 @@ function credentialOf(r: Row): CredentialRecord {
     validUntil: d.validUntil,
     validFromNs: d.validFromNs === null ? null : BigInt(d.validFromNs),
     validUntilNs: d.validUntilNs === null ? null : BigInt(d.validUntilNs),
+    validFromRest: d.validFromRest,
+    validUntilRest: d.validUntilRest,
     claims: json(r.claims) as Record<string, unknown> | null,
     document: d.document ?? null,
     digestSha384: text(r.digest_sha384),

@@ -8,6 +8,13 @@ export class MemoryStore implements MaterialStore {
   readonly evaluations = new Map<string, { height: number; evaluation: DidEvaluation }[]>()
   readonly vtjsc = new Map<string, { height: number; record: VtjscRecord }[]>()
 
+  // the time of a block: one second a block from 2026-01-01T00:00:00Z
+  blockTime: (height: number) => bigint | null = (height) => (1_767_225_600n + BigInt(height)) * 1_000_000_000n
+
+  async blockTimeNs(height: number): Promise<bigint | null> {
+    return this.blockTime(height)
+  }
+
   async resourceStateAt(url: string, height: number): Promise<ResourceState> {
     let state = EMPTY_STATE
     for (const r of (this.fetches.get(url) ?? [])

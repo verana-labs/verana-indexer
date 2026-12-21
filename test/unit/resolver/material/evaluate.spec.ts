@@ -6,8 +6,17 @@ import { sha256Hex } from '../../../../src/resolver/material/canonical'
 import { evaluateDid, reverseIndexRows, sameEvaluation, vtjscRecord } from '../../../../src/resolver/material/evaluate'
 import { blockFetcher, reevaluate, storeReader } from '../../../../src/resolver/material/store'
 import { MemoryStore } from '../../../helper/resolver/memory_store'
-import { type Party, party, publishParty, publishVtjsc, selfVtc } from '../../../helper/resolver/party'
-import { createKey, didDocument, digestOf, jcsOracle, signDocument, vp, vtc } from '../../../helper/resolver/signer'
+import { type Party, party, publishParty, publishVtjsc, selfVtc, sign } from '../../../helper/resolver/party'
+import {
+  createKey,
+  didDocument,
+  digestOf,
+  jcsOracle,
+  signDocument,
+  sriOracle,
+  vp,
+  vtc,
+} from '../../../helper/resolver/signer'
 import { World } from '../../../helper/resolver/world'
 import { closeServers } from '../fetch/helpers'
 
@@ -119,7 +128,12 @@ describe('the own evaluation of a DID', () => {
           cryptosuite: 'eddsa-jcs-2022',
           keyType: 'Ed25519',
           publicKeyMultibase: a.key.multibase,
-          keyText: a.key.multibase,
+          digestSri: sriOracle({
+            id: a.vm,
+            type: 'Multikey',
+            controller: a.did,
+            publicKeyMultibase: a.key.multibase,
+          }),
         },
       ],
       signer: { url: ev.didDocument.url, fetchedHeight: 7, sha256: ev.didDocument.sha256 },
@@ -502,10 +516,107 @@ describe('the own evaluation of a DID', () => {
           cryptosuite: 'ecdsa-jcs-2019',
           keyType: 'P-256',
           publicKeyMultibase: null,
-          keyText: expect.stringMatching(/^jwk:EC:P-256:/),
+          digestSri: sriOracle({
+            id: `${a.did}#p`,
+            type: 'JsonWebKey2020',
+            controller: a.did,
+            publicKeyJwk: p256.publicKey.export({ format: 'jwk' }),
+          }),
         },
       ],
     })
+  })
+})
+
+// block h has the time 2026-01-01T00:00:<h>Z in the test store
+describe('credentials disregarded for their dates (L5795)', () => {
+  const dated = (a: Party, jsc: string, id: string, dates: { validFrom?: string; validUntil?: string }) =>
+    vtc({ id, issuer: a.did, schemaUrl: jsc, claims: { name: id }, sign: sign(a), ...dates })
+  const NS = (second: number): bigint => (1_767_225_600n + BigInt(second)) * 1_000_000_000n
+
+  async function evaluated(dates: { validFrom?: string; validUntil?: string }, height = 10, signer?: Party) {
+    const eco = party(world, 'e.example')
+    const a = party(world, 'a.example')
+    const jsc = publishVtjsc(world, eco, '/jsc.json')
+    publishParty(world, a, [
+      { fragment: SERVICE, path: '/vp.json', credentials: [dated(a, jsc, 'urn:c', dates)], signer },
+    ])
+    const [{ evaluation }] = await block(height, [a.did])
+    return evaluation
+  }
+
+  test('a validFrom later than the block time of the fetch: no result, id kept, listed in notYetValid', async () => {
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:11Z' })
+    expect(ev.credentials).toEqual([])
+    expect(ev.presentations[0]).toMatchObject({ credentialIds: ['urn:c'], credentialIdentities: [] })
+    expect(ev.presentations[0].notYetValid).toEqual([{ id: 'urn:c', validFromNs: NS(11) }])
+  })
+
+  test('a validFrom at the block time or before is taken into account', async () => {
+    for (const validFrom of ['2026-01-01T00:00:10Z', '2026-01-01T00:00:09.999999999Z', '2025-12-31T23:00:00-01:00']) {
+      world = await World.start()
+      store = new MemoryStore()
+      const ev = await evaluated({ validFrom })
+      expect([validFrom, ev.credentials.length, ev.presentations[0].notYetValid]).toEqual([validFrom, 1, []])
+    }
+  })
+
+  test('instants are compared at full precision: a digit after the 9th decides', async () => {
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:10.0000000001Z' })
+    expect(ev.credentials).toEqual([])
+    expect(ev.presentations[0].notYetValid.map((n) => n.id)).toEqual(['urn:c'])
+  })
+
+  test('a validFrom or validUntil that is no RFC 3339 date-time with an offset is disregarded and not listed', async () => {
+    const bad = [
+      { validFrom: '2026-01-01T00:00:00' },
+      { validFrom: '2026-01-01 00:00:00Z' },
+      { validFrom: '2026-02-30T00:00:00Z' },
+      { validUntil: '2030-01-01' },
+      { validUntil: '2030-01-01T25:00:00Z' },
+    ]
+    for (const dates of bad) {
+      world = await World.start()
+      store = new MemoryStore()
+      const ev = await evaluated(dates)
+      expect([dates, ev.credentials.length, ev.presentations[0].notYetValid]).toEqual([dates, 0, []])
+      expect(ev.presentations[0].credentialIds).toEqual(['urn:c'])
+    }
+  })
+
+  test('the offset is read: +01:00 one hour ahead is later than the block', async () => {
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:10+01:00' })
+    expect(ev.credentials.length).toBe(1)
+    world = await World.start()
+    store = new MemoryStore()
+    const later = await evaluated({ validFrom: '2026-01-01T00:00:10-01:00' })
+    expect(later.credentials).toEqual([])
+  })
+
+  test('a presentation not signed by the controller lists nothing and brings no result', async () => {
+    const eco = party(world, 'e.example')
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:11Z' }, 10, eco)
+    expect(ev.credentials).toEqual([])
+    expect(ev.presentations[0].notYetValid).toEqual([])
+  })
+
+  test('the latest fetch of a signed presentation that carries it decides, and a later fetch brings it in', async () => {
+    const eco = party(world, 'e.example')
+    const a = party(world, 'a.example')
+    const jsc = publishVtjsc(world, eco, '/jsc.json')
+    const c = dated(a, jsc, 'urn:c', { validFrom: '2026-01-01T00:00:08Z' })
+    publishParty(world, a, [
+      { fragment: SERVICE, path: '/vp1.json', credentials: [c] },
+      { fragment: ORG, path: '/vp2.json', credentials: [c] },
+    ])
+    const [{ evaluation: early }] = await block(5, [a.did])
+    expect(early.credentials).toEqual([])
+    expect(early.presentations.map((p) => p.notYetValid.map((n) => n.id))).toEqual([['urn:c'], ['urn:c']])
+    world.set('a.example', '/vp2.json', { body: {}, status: 502 })
+    const [{ evaluation: late }] = await block(10, [a.did])
+    expect(late.presentations[1].artifact?.fetchedHeight).toBe(5)
+    expect(late.credentials.map((x) => x.id)).toEqual(['urn:c'])
+    expect(late.presentations.map((p) => p.notYetValid)).toEqual([[], []])
   })
 })
 

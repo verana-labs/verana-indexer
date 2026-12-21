@@ -10,7 +10,7 @@ import {
   type VerificationMethod,
   verifyDocument,
 } from '../../../../src/resolver/material/proof'
-import { createKey, signDocument, vtc } from '../../../helper/resolver/signer'
+import { createKey, signDocument, sriOracle, vtc } from '../../../helper/resolver/signer'
 import { verifyDataIntegrity } from '../../../helper/resolver/verify'
 
 type Json = Record<string, any>
@@ -52,7 +52,7 @@ describe.each([
           cryptosuite: suite,
           keyType,
           publicKeyMultibase: f.did.slice(8),
-          keyText: f.did.slice(8),
+          digestSri: sriOracle(multikey(f)),
         },
       ],
     })

@@ -27,8 +27,9 @@ import type {
   State,
   Timeline,
 } from '../spec/m8/_contract'
-import { documentOf, instantNs, schemaTextOf, timeAt } from '../spec/m8/_world'
+import { documentOf, instantNs, modelDigest, modelMethod, schemaTextOf, timeAt } from '../spec/m8/_world'
 import { notifyProcessed, startApi, syncRecording } from './api_harness'
+import { presentedIds } from './m8_seams'
 
 type Row = Record<string, unknown>
 
@@ -800,12 +801,8 @@ async function seedMaterial(
       const doc = {
         '@context': ['https://www.w3.org/ns/did/v1'],
         id: e.did,
-        verificationMethod: e.keys.map((k) => ({
-          id: k.startsWith('#') ? `${e.did}${k}` : k,
-          type: 'Multikey',
-          controller: e.did,
-          publicKeyMultibase: k,
-        })),
+        verificationMethod: e.keys.map(modelMethod),
+        assertionMethod: e.keys,
       }
       const bytes = Buffer.from(JSON.stringify(doc), 'utf8')
       const hash = sha(bytes)
@@ -850,7 +847,10 @@ async function seedMaterial(
         fetched: p.fetched,
         signature_valid: p.signatureValid,
         error: p.error,
-        detail: jsonOf({}),
+        detail: jsonOf({
+          credentialIds: presentedIds(e, p),
+          notYetValid: (p.notYetValid ?? []).map((n) => ({ id: n.id, validFromNs: ns(n.validFrom) })),
+        }),
       })
     })
     e.credentials.forEach((c, ord) => {
@@ -873,7 +873,7 @@ async function seedMaterial(
         proof_valid: c.proof.ok,
         proof_error: null,
         proof_method: c.proof.verificationMethod,
-        proof_key: c.proof.key,
+        proof_key: c.proof.key === null ? null : modelDigest(c.proof.key),
         detail: jsonOf({ document: documentOf(c) }),
       })
       const own = e.presentations.some(
@@ -921,7 +921,7 @@ async function seedMaterial(
             proof_valid: r.proof.ok,
             proof_error: null,
             proof_method: r.proof.verificationMethod,
-            proof_key: r.proof.key,
+            proof_key: r.proof.key === null ? null : modelDigest(r.proof.key),
             detail: jsonOf({}),
           },
         })

@@ -5,7 +5,7 @@ import { ResolverRunner } from '../../../src/resolver/runner'
 import { SqlStateReader } from '../../../src/resolver/state'
 import { ENTITY, WORK_KIND, type WorkKind, type WorkPayload } from '../../../src/resolver/work'
 import { party, publishParty, publishVtjsc, selfVtc } from '../../helper/resolver/party'
-import { createKey, signDocument } from '../../helper/resolver/signer'
+import { createKey, signDocument, sriOracle } from '../../helper/resolver/signer'
 import { World } from '../../helper/resolver/world'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
 import { openTestDb } from '../core/harness'
@@ -169,8 +169,8 @@ describe('proofs with two keys (spec L5934)', () => {
     expect(row.proof_valid).toBe(true)
     expect(row.proof_method).toBe(`${p.did}#key-1`)
     expect(row.proof_keys).toEqual([
-      { verificationMethod: `${p.did}#key-1`, key: p.key.multibase },
-      { verificationMethod: id, key: second.multibase },
+      { verificationMethod: `${p.did}#key-1`, digestSri: sriOracle(doc.verificationMethod[0]) },
+      { verificationMethod: id, digestSri: sriOracle(doc.verificationMethod[1]) },
     ])
     const material = await new SqlStateReader(t.db, { height: 10, timeNs: 1000n, head: false }).material(p.did)
     expect(material?.credentials[0].proof.keys).toEqual(row.proof_keys)

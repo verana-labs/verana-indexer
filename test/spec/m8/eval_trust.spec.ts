@@ -97,7 +97,12 @@ describe('EVAL-9: failure codes of the DID', () => {
       failure: { rule: 'VS-REQ-1', code: 'DID_DOCUMENT_NOT_FETCHED' },
       expiresAtTime: null,
     })
-    expect(r.evidence).toMatchObject({ didDocumentFetchedAtBlock: null, didDocumentError: 'UNREACHABLE' })
+    expect(r.evidence).toMatchObject({
+      didDocumentFetchedAtBlock: null,
+      didDocumentError: 'UNREACHABLE',
+      verificationMethods: [],
+      vtjscs: [],
+    })
   })
 
   it('a DID with no stored evaluation (any method but did:web) has no document in force', async () => {
@@ -106,6 +111,12 @@ describe('EVAL-9: failure codes of the DID', () => {
     const r = await resolved(point(s), { did: 'did:example:abc' })
     expect(r).toMatchObject({ vsId: '5', trusted: false, failure: { code: 'DID_DOCUMENT_NOT_FETCHED' } })
     expect(r.credentials).toEqual([])
+    const withEvidence = await resolved(point(s), { did: 'did:example:abc', evidence: true })
+    expect(withEvidence.evidence).toMatchObject({
+      didDocumentFetchedAtBlock: null,
+      didDocumentError: null,
+      verificationMethods: [],
+    })
   })
 
   it('SERVICE_CREDENTIAL_MISSING: no credential classified SERVICE', async () => {

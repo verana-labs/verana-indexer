@@ -18,7 +18,6 @@ const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
 function readsOf(p: EvalPoint): StreamReads {
   const s: State = p.state
   const H = p.height
-  const schemaIdOfRecord = (ref: string | null): string | null => /:cs:(\d+)$/.exec(ref ?? '')?.[1] ?? null
   const ecosystemsOf = (vs: string) => s.ecosystems.filter((e) => e.vsId === vs)
   const schemasOf = (ecoIds: string[]) => s.schemas.filter((x) => ecoIds.includes(x.ecosystemId))
   const ownerOf = (vs: string) => s.services.find((x) => x.id === vs)?.corporationId ?? null
@@ -121,12 +120,6 @@ function readsOf(p: EvalPoint): StreamReads {
             .map(({ issued: _i, verified: _v, ...rest }) => rest),
         })),
     ecosystemEntries: async () => ids(s.ecosystems.map((e) => e.vsId)),
-    vtjscRecords: async (vs) => {
-      const schemas = new Set(schemasOf(ecosystemsOf(vs).map((e) => e.id)).map((x) => x.id))
-      return s.vtjsc
-        .filter((r) => schemas.has(schemaIdOfRecord(r.vprRef) ?? ''))
-        .sort((a, b) => (a.url < b.url ? -1 : 1))
-    },
     statistics: async (vs): Promise<StatMembers | null> => {
       const svc = s.services.find((x) => x.id === vs)
       if (!svc) return null

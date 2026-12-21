@@ -52,4 +52,6 @@ export function applyFetch(state: ResourceState, record: FetchRecord): ResourceS
 // Reads the material in force at a block
 export interface ResourceReader {
   inForce(url: string): Promise<InForce>
+  // the block time of a fetch, in nanoseconds; null for a height with no block
+  timeOfHeight(height: number): Promise<bigint | null>
 }

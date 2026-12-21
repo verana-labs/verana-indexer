@@ -3,6 +3,7 @@ import { DbMaterialStore } from '../../../src/resolver/material/db_store'
 import { evaluateDid, reverseIndexRows } from '../../../src/resolver/material/evaluate'
 import { blockFetcher, storeReader } from '../../../src/resolver/material/store'
 import { party, publishParty, publishVtjsc, selfVtc } from '../../helper/resolver/party'
+import { sriOracle } from '../../helper/resolver/signer'
 import { storeContract } from '../../helper/resolver/store_contract'
 import { World } from '../../helper/resolver/world'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
@@ -30,14 +31,16 @@ describe('material store: reverse indexes', () => {
     const a = party(world, 'a.example')
     const jsc = publishVtjsc(world, eco, '/jsc.json')
     const vtc = selfVtc(world, a, { schemaUrl: jsc })
-    publishParty(world, a, [{ fragment: 'vpr-schemas-service-vtc-vp', path: '/vp.json', credentials: [vtc] }])
+    const doc = publishParty(world, a, [
+      { fragment: 'vpr-schemas-service-vtc-vp', path: '/vp.json', credentials: [vtc] },
+    ]) as { verificationMethod: unknown[] }
     const store = new DbMaterialStore(t.db)
     const f = blockFetcher(store, height, { fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
     await f.fetchDid(a.did)
     await store.saveFetches(f.records())
     const { evaluation } = await evaluateDid(a.did, storeReader(store, height))
     await store.saveEvaluation(height, evaluation)
-    return { store, a, jsc, evaluation }
+    return { store, a, jsc, evaluation, doc }
   }
 
   test('digests, VTJSC URLs and issuers of an evaluation are indexed by its version', async () => {
@@ -67,7 +70,7 @@ describe('material store: reverse indexes', () => {
   })
 
   test('the columns of a stored credential and presentation carry what the readers query', async () => {
-    const { a } = await stored(4)
+    const { a, doc } = await stored(4)
     const [cred] = await t.db('did_credential').where({ did: a.did })
     expect(cred).toMatchObject({
       eval_from: '4',
@@ -80,7 +83,7 @@ describe('material store: reverse indexes', () => {
       proof_method: `${a.did}#key-1`,
       linked_vp_ords: [0],
     })
-    expect(cred.proof_key).toBe(a.key.multibase)
+    expect(cred.proof_key).toBe(sriOracle(doc.verificationMethod[0]))
     const [vp] = await t.db('did_linked_vp').where({ did: a.did })
     expect(vp).toMatchObject({ fetched: true, signature_valid: true, error: null })
     expect(vp.artifact_id).not.toBeNull()

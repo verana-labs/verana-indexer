@@ -11,6 +11,10 @@ import {
 
 import type { Json } from './json'
 
+// `sha384-<base64>` of the JCS form of a verification method as published (IDX-VT-EVAL-12)
+export const sriOracle = (method: unknown): string =>
+  `sha384-${createHash('sha384').update(jcsOracle(method), 'utf8').digest('base64')}`
+
 export function jcsOracle(value: unknown): string {
   if (value === null) return 'null'
   switch (typeof value) {

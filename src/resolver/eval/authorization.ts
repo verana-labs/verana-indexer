@@ -5,8 +5,8 @@ import type { Evaluator, PairEval } from './evaluator'
 import type { Exclusion } from './exclusion'
 import { aboveExclusion, participationExclusions } from './exclusion'
 import { groupByEntry, lookup, noDigestRule } from './matching'
-import type { AcceptanceRow, AccreditationRow, Failure, FailureCode, Ns } from './types'
-import { compareIds, earliest } from './util'
+import type { AcceptanceRow, AccreditationRow, Failure, FailureCode, IdentifierRow, Ns } from './types'
+import { compareIds, earliest, latest } from './util'
 
 export interface IssuerAuthorizationResult {
   schemaId: string
@@ -25,6 +25,46 @@ export interface IssuerAuthorizationResult {
 }
 
 const failure = (rule: string, code: FailureCode): Failure => ({ rule, code })
+
+// Each part of `expiresAtTime` that can end is one helper (IDX-VT-EVAL-5): a date that is still to come, or the past
+// date of an end with nothing in its place
+
+// The latest `effective_until` among the entries that pass, none when one of them has none
+const entriesEnd = (passing: AccreditationRow[]): Ns | null =>
+  passing.length > 0 && passing.every((a) => a.effectiveUntil !== null)
+    ? latest(passing.map((a) => a.effectiveUntil as Ns))
+    : null
+
+// With no entry that passes, the latest end of an entry that authorized the issuer until then: its `effective_until`, or
+// its deletion when earlier
+function entriesEndedDate(entries: AccreditationRow[], at: Ns): Ns | null {
+  const ends: Ns[] = []
+  for (const a of entries) {
+    const end = earliest([a.effectiveUntil, a.deleted ? (a.deletedAt ?? null) : null])
+    if (end !== null && end <= at && a.effectiveFrom !== null && a.effectiveFrom <= end) ends.push(end)
+  }
+  return latest(ends)
+}
+
+// The acceptance deadline while in grace, or the past one when it passed with no acceptance; none for the controller
+function acceptanceDate(acceptance: AcceptanceRow | null, at: Ns): Ns | null {
+  if (acceptance === null || acceptance.isController || acceptance.acceptanceDeadline === null) return null
+  if (acceptance.outcome === 'in_grace') return acceptance.acceptanceDeadline
+  return acceptance.outcome === 'not_accepted' && acceptance.acceptanceDeadline <= at
+    ? acceptance.acceptanceDeadline
+    : null
+}
+
+// The DID matches no entry at T: the latest end of a window of its rows that closed
+function closedWindowsDate(rows: IdentifierRow[], at: Ns): Ns | null {
+  return latest(
+    rows
+      .filter(
+        (r) => r.acquiredAt <= at && r.replacedAt !== null && r.transitionUntil !== null && at >= r.transitionUntil
+      )
+      .map((r) => r.transitionUntil as Ns)
+  )
+}
 
 export async function issuerAuthorization(
   ev: Evaluator,
@@ -55,7 +95,9 @@ export async function issuerAuthorization(
 
   const exclusions: Exclusion[] = []
   let authorized = pick !== null
-  if (!pick && entry) {
+  // the OPEN mode authorizes while neither the participation nor the corporation is excluded
+  let openHolds = false
+  if (entry && (!pick || open)) {
     const found = await participationExclusions(
       cx,
       'ISSUER',
@@ -65,8 +107,11 @@ export async function issuerAuthorization(
       'ISSUER',
       null
     )
-    authorized = open && found.length === 0
-    if (!authorized && (open || accs.length > 0)) exclusions.push(...found)
+    openHolds = open && found.length === 0
+    if (!pick) {
+      authorized = openHolds
+      if (!authorized && (open || accs.length > 0)) exclusions.push(...found)
+    }
   }
   if (pick?.excludedAbove && entry) exclusions.push(aboveExclusion('VALIDATOR', pick, entry.corporationId))
 
@@ -79,10 +124,13 @@ export async function issuerAuthorization(
   else if (pick?.excludedAbove) fail = failure('TR-12', 'EXCLUDED')
   else if (!(await ev.trusted(pe.ref))) fail = failure('TR-6', 'ISSUER_NOT_VS')
 
+  // while the OPEN mode authorizes, the ISSUER entries give no date, neither past nor future
+  const viaOpen = openHolds
   const expiresAtTime = earliest([
-    pick?.effectiveUntil ?? null,
-    acceptance?.outcome === 'in_grace' && !acceptance.isController ? acceptance.acceptanceDeadline : null,
+    viaOpen ? null : pick !== null ? entriesEnd(recognized) : entriesEndedDate(accs, T),
+    acceptanceDate(acceptance, T),
     entry?.role === 'FORMER' ? entry.transitionUntil : null,
+    entries.length === 0 ? closedWindowsDate(rows, T) : null,
     pe.failure ? null : pe.expiresAt,
   ])
   return {

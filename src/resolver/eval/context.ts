@@ -13,6 +13,7 @@ import type {
   IdentifierRow,
   SchemaRow,
   StateReader,
+  VtjscListing,
   VtjscRow,
 } from './types'
 
@@ -70,6 +71,10 @@ export class EvalCx {
 
   vtjsc(url: string): Promise<VtjscRow | null> {
     return this.once(`vtjsc:${url}`, () => this.reader.vtjsc(url))
+  }
+
+  vtjscsOf(vsId: string): Promise<VtjscListing[]> {
+    return this.once(`vtjscs:${vsId}`, () => this.reader.vtjscsOf(vsId))
   }
 
   material(did: string): Promise<DidMaterial | null> {

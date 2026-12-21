@@ -259,35 +259,6 @@ export class SqlStreamReads implements StreamReads {
     return rows.map((r) => idText(r.vs_id)).sort((a, b) => Number(BigInt(a) - BigInt(b)))
   }
 
-  async vtjscRecords(vsId: string): Promise<unknown[]> {
-    const ids = (await this.ecosystemRows(vsId)).map((e) => idText(e.entry_id))
-    const schemas = (await this.schemaRows(ids)).map((s) => idText(s.entry_id))
-    if (schemas.length === 0) return []
-    const rows = (await this.rows('vtjsc_record_v')
-      .whereRaw('vpr_schema_id = ANY(?::int8[])', [pgArray(schemas)])
-      .orderBy('url')
-      .select(
-        'url',
-        'resolves',
-        'vpr_ref',
-        'digest_sri',
-        'signer_did',
-        'proof_valid',
-        'proof_method',
-        'proof_key'
-      )) as Row[]
-    return rows.map((r) => ({
-      url: String(r.url),
-      resolves: r.resolves === true,
-      vprRef: r.vpr_ref,
-      digestSri: r.digest_sri,
-      signerDid: r.signer_did,
-      proofValid: r.proof_valid,
-      proofMethod: r.proof_method,
-      proofKey: r.proof_key,
-    }))
-  }
-
   async statistics(vsId: string): Promise<StatMembers | null> {
     const entry = (await this.rows('verifiable_service_v').where('entry_id', vsId).first('entry_id')) as Row | undefined
     if (!entry) return null

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256, p384 } from '@noble/curves/nist.js'
 import { asArray, isObject, jcs } from './canonical'
-import { keyTextOf } from './key_text'
+import { verificationMethodRef } from './vm_digest'
 
 // Data Integrity proofs of the two JCS suites, verified from supplied bytes and supplied keys: no network, no
 // document loader.
@@ -25,15 +25,17 @@ export interface VerificationMethod {
   publicKeyMultibase?: string
   publicKeyJwk?: Record<string, unknown>
   publicKeyBase58?: string
+  // its digest as listed in the DID Document (IDX-VT-EVAL-12)
+  digestSri?: string
 }
 
 export interface UsedKey {
+  // the DID URL of the verification method in absolute form, and its digest
   verificationMethod: string
+  digestSri: string
   cryptosuite: string
   keyType: KeyType
   publicKeyMultibase: string | null
-  // the key as text in the one format stored proofs are compared in
-  keyText: string | null
 }
 
 export interface ProofVerdict {
@@ -169,6 +171,8 @@ export function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyO
     if (!opts.purposes.includes(purpose)) return fail('PURPOSE_INVALID', purpose)
     const vm = lookupKey(proof.verificationMethod, purpose)
     if (!vm) return fail('KEY_NOT_FOUND', proof.verificationMethod)
+    const listed = vm.digestSri ?? verificationMethodRef(vm as unknown as Record<string, unknown>, vm.id)?.digestSri
+    if (!listed) return fail('KEY_NOT_FOUND', proof.verificationMethod)
     const key = publicKeyOf(vm)
     if (!key || !suite.keys.includes(key.type))
       return fail('KEY_TYPE_MISMATCH', `${key?.type ?? 'unknown'} for ${cryptosuite}`)
@@ -208,11 +212,11 @@ export function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyO
     }
     if (!ok) return fail('SIGNATURE_INVALID', cryptosuite)
     used.push({
-      verificationMethod: proof.verificationMethod,
+      verificationMethod: vm.id,
+      digestSri: listed,
       cryptosuite,
       keyType: key.type,
       publicKeyMultibase: vm.publicKeyMultibase ?? null,
-      keyText: keyTextOf(vm),
     })
   }
   return { code: 'OK', used }
