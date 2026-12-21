@@ -204,6 +204,8 @@ async function scanBlocks(
       if (blocks.length === limit) return { blocks, next: h }
       blocks.push({ block: String(h), blockTime: timeText(await ports.timeOf(h)), changes })
     }
+    // fewer than a chunk: the scan reached the end of the range
+    if (heights.length < CHUNK) break
     at = heights[heights.length - 1] + 1
   }
   return { blocks, next: null }

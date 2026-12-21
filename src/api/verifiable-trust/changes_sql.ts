@@ -75,8 +75,9 @@ const DEPENDENT = { vs: 'u.e', did: 'o.vid', h: 'k.height', t: 'kb.time_ns' }
 // The same, for the blocks `hs` of the statement below
 const SEEDED = { vs: 'u.e', did: 'o.vid', h: 'hs.height', t: 'sb.time_ns' }
 
-// Candidate blocks per statement of the issuer search
+// Candidate blocks of the first statement of the issuer search; each next one reads four times as many, up to the cap
 const ISSUER_CHUNK = 1000
+const ISSUER_CHUNK_MAX = 32000
 
 // The pairs (height, entry) the selector reaches at the blocks that hold a candidate envelope: the entries it selects
 // there, and the entries they rely on there. An entry relies on the entries that hold an issuer DID of an evaluation
@@ -124,9 +125,10 @@ export async function issuerHeights(
     ...(bits === null ? {} : { bits: pgArray(bits) }),
     hi: String(to),
   }
-  for (let lo = from; lo <= to && found.length < limit; ) {
+  let size = ISSUER_CHUNK
+  for (let lo = from; lo <= to && found.length < limit; size = Math.min(size * 4, ISSUER_CHUNK_MAX)) {
     const { rows: cands } = (await db.raw(
-      `SELECT height FROM (${HEIGHTS(CLOSURE, bits !== null)}) h GROUP BY height ORDER BY height LIMIT ${ISSUER_CHUNK}`,
+      `SELECT height FROM (${HEIGHTS(CLOSURE, bits !== null)}) h GROUP BY height ORDER BY height LIMIT ${size}`,
       { ...bind, lo: String(lo) }
     )) as { rows: Row[] }
     if (cands.length === 0) break
@@ -139,7 +141,7 @@ export async function issuerHeights(
       { ...bind, lo: String(lo), hi: String(last) }
     )) as { rows: Row[] }
     found.push(...rows.map((r) => toRowNumber(r.height as string)))
-    if (cands.length < ISSUER_CHUNK) break
+    if (cands.length < size) break
     lo = last + 1
   }
   return found
