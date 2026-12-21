@@ -6,12 +6,16 @@ import { BlockData, listChanges, subscribedOf } from '../../../src/api/verifiabl
 import { sqlPorts } from '../../../src/api/verifiable-trust/sql_ports'
 import type { Selector, VtPorts } from '../../../src/api/verifiable-trust/types'
 import { getConfigForEnv } from '../../../src/knexfile'
+import { worldDbName } from '../../helper/world_seed'
 import { startWorldApi } from './_contract'
 import { CHANGES, get } from './_http'
 import { BASE_HEIGHT, Chain, EVT } from './_scenario'
 import { anchoringOf, baseline, cr, DID, ev, snapshot, svc, T, timeline } from './_world'
 
 jest.setTimeout(600_000)
+
+const WORLD = 'issuers_sql'
+const WORLD_DB = worldDbName(WORLD)
 
 const B2 = 'did:web:b2.test'
 const A2 = 'did:web:a2.test'
@@ -42,11 +46,11 @@ let db: ReturnType<typeof knexFactory>
 let head = BASE_HEIGHT
 
 beforeAll(async () => {
-  api = await startWorldApi(timeline([snapshot(BASE_HEIGHT, baseline())], { head: BASE_HEIGHT }), 'issuers_sql')
+  api = await startWorldApi(timeline([snapshot(BASE_HEIGHT, baseline())], { head: BASE_HEIGHT }), WORLD)
   const base = getConfigForEnv('test')
   db = knexFactory({
     ...base,
-    connection: { ...(base.connection as object), database: 'idx5_m8u3_issuers_sql' },
+    connection: { ...(base.connection as object), database: WORLD_DB },
     pool: { min: 0, max: 2 },
   })
   const chain = new Chain(api, baseline(), BASE_HEIGHT)
@@ -138,6 +142,19 @@ beforeAll(async () => {
       },
       fetch(20, DID.ecs, '1'),
     ],
+    // B changes after C stopped relying on it
+    [
+      (s) => {
+        ev(s, B2).credentials[0].proof.ok = false
+      },
+      fetch(21, B2, '3'),
+    ],
+    [
+      (s) => {
+        ev(s, B2).credentials[0].proof.ok = true
+      },
+      fetch(22, B2, '3'),
+    ],
   ]
   for (const [mut, block] of steps) head = await chain.step(mut, block)
 })
@@ -216,6 +233,19 @@ describe('includeIssuers narrowed by the database', () => {
     const next = await page(formerBroken, { dids: [DID.c], includeIssuers: true })
     expect(next.blocks.map((b: any) => b.block)).not.toContain(String(formerBroken))
     expect(next.blocks.map((b: any) => b.block)).toEqual([String(BASE_HEIGHT + 10)])
+  })
+
+  it('the blocks read are those of the issuers relied on at the block: not those of a former reliance', async () => {
+    const ports = sqlPorts(db)
+    const selector: Selector = { dids: [DID.c], includeIssuers: true }
+    const bits = ['trust', 'credentials', 'identifiers']
+    const read = await ports.heightsWithEnvelopes(BASE_HEIGHT + 1, head, 1000, bits, selector)
+    const exact = (await blockByBlock(ports, selector, BASE_HEIGHT + 1)).map((b) => Number(b.block))
+    // every selected block is read, and the changes of B after C stopped relying on it are not
+    for (const h of exact) expect(read).toContain(h)
+    expect(read.filter((h) => h > BASE_HEIGHT + 10)).toEqual(exact.filter((h) => h > BASE_HEIGHT + 10))
+    expect(read).not.toContain(head)
+    expect(read).not.toContain(head - 1)
   })
 
   it('pages of one block end at a block that matches', async () => {

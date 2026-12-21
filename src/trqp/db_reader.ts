@@ -34,10 +34,16 @@ function blocksOf(db: Db, state: ApiState): TrqpBlocks {
     genesisTimeNs: first.genesisTimeNs,
     firstHeight: first.initialHeight,
     processedHeight: state.processedHeight,
+    // a height no block has (a gap, or a head ahead of the blocks read) takes the time of the last block before it
     async timeOf(height) {
+      if (height === state.processedHeight && state.processedTimeNs !== null) return state.processedTimeNs
       const t = await blockTimeNs(db, height)
-      if (t === null) throw new Error(`no block ${height}`)
-      return t
+      if (t !== null) return t
+      const before = (await db('blocks')
+        .where('height', '<', String(height))
+        .orderBy('height', 'desc')
+        .first('time_ns')) as { time_ns: string } | undefined
+      return before ? toNs(before.time_ns) : (state.processedTimeNs ?? first.genesisTimeNs)
     },
     // per segment, the last block at or before tNs; a time in a gap gives the last block before it
     async atOrBefore(tNs) {

@@ -1,5 +1,6 @@
 import type { Knex } from 'knex'
 import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { pgArray } from '../../core/pg_array'
 import { pendingValidationCounts, readScopeCounters } from '../../modules/ac/derived/u2_counters'
 import { inGrace, ngfPending } from '../../modules/gf/check_acceptance'
 import { councilGroupAt } from '../council/lookup'
@@ -12,6 +13,9 @@ import { spendableOfAll } from './spendable'
 
 type Row = Record<string, unknown>
 type Json = Record<string, unknown>
+
+const anyOf = (q: Knex.QueryBuilder, col: string, ids: readonly string[], type: 'int8' | 'text'): Knex.QueryBuilder =>
+  q.whereRaw(`?? = ANY(?::${type}[])`, [col, pgArray(ids)])
 
 const versions = (ctx: RouteCtx, table: string, alias: string): Knex.QueryBuilder =>
   atHeight(ctx.db(`${table} as ${alias}`), ctx.view, { alias, current: true })
@@ -26,10 +30,7 @@ async function activeSponsorships(ctx: RouteCtx, rows: Row[], nowNs: bigint): Pr
   if (elected.length === 0) return new Set()
   const found = (await versions(ctx, 'sponsorship_v', 'p')
     .where('p.deleted', false)
-    .whereIn(
-      'p.sponsored_corporation_id',
-      elected.map((r) => String(r.entry_id))
-    )
+    .whereRaw('p.sponsored_corporation_id = ANY(?::int8[])', [pgArray(elected.map((r) => String(r.entry_id)))])
     .where((b) => b.whereNotNull('p.period').orWhereNull('p.expiration').orWhere('p.expiration', '>', nowNs.toString()))
     .select('p.sponsor_corporation_id', 'p.sponsored_corporation_id')) as Row[]
   const live = new Set(found.map((r) => `${r.sponsor_corporation_id}/${r.sponsored_corporation_id}`))
@@ -48,16 +49,15 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
 
   const vids = new Map(
     (
-      (await versions(ctx, 'verifiable_service_v', 's')
-        .whereIn('s.entry_id', vsIds)
-        .select('s.entry_id', 's.vid')) as Row[]
+      (await anyOf(versions(ctx, 'verifiable_service_v', 's'), 's.entry_id', vsIds, 'int8').select(
+        's.entry_id',
+        's.vid'
+      )) as Row[]
     ).map((r) => [String(r.entry_id), String(r.vid)])
   )
   const groupOf = new Map(
     (
-      (await ctx
-        .db('policy_map')
-        .whereIn('policy_address', policies)
+      (await anyOf(ctx.db('policy_map'), 'policy_address', policies, 'text')
         .where('anchored_height', '<=', String(ctx.height))
         .select('policy_address', 'group_id')) as Row[]
     ).map((r) => [String(r.policy_address), String(r.group_id)])
@@ -76,16 +76,14 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
         ).map((r) => String(r.address))
   )
   const serviceCount = countBy(
-    (await versions(ctx, 'verifiable_service_v', 's')
-      .whereIn('s.corporation_id', ids)
+    (await anyOf(versions(ctx, 'verifiable_service_v', 's'), 's.corporation_id', ids, 'int8')
       .groupBy('s.corporation_id')
       .select('s.corporation_id')
       .count('* as n')) as Row[],
     'corporation_id'
   )
   const delegates = countBy(
-    (await versions(ctx, 'delegate_authorization_v', 'd')
-      .whereIn('d.corporation_id', ids)
+    (await anyOf(versions(ctx, 'delegate_authorization_v', 'd'), 'd.corporation_id', ids, 'int8')
       .where('d.deleted', false)
       .groupBy('d.corporation_id')
       .select('d.corporation_id')
@@ -93,9 +91,12 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
     'corporation_id'
   )
   const controlled = new Map<string, string[]>()
-  const ecosystems = (await versions(ctx, 'ecosystem_v', 'e')
-    .join('verifiable_service_v as s', 's.entry_id', 'e.vs_id')
-    .whereIn('s.corporation_id', ids)
+  const ecosystems = (await anyOf(
+    versions(ctx, 'ecosystem_v', 'e').join('verifiable_service_v as s', 's.entry_id', 'e.vs_id'),
+    's.corporation_id',
+    ids,
+    'int8'
+  )
     .andWhere((b) => b.whereNull('s.valid_to').orWhere('s.valid_to', '>', ctx.height))
     .where('s.valid_from', '<=', ctx.height)
     .orderBy('e.entry_id')
@@ -107,9 +108,11 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
   }
   const groups = new Map(
     (
-      (await versions(ctx, 'group_state_v', 'g')
-        .whereIn('g.entry_id', groupIds)
-        .select('g.entry_id', 'g.total_weight', 'g.decision_policy')) as Row[]
+      (await anyOf(versions(ctx, 'group_state_v', 'g'), 'g.entry_id', groupIds, 'int8').select(
+        'g.entry_id',
+        'g.total_weight',
+        'g.decision_policy'
+      )) as Row[]
     ).map((r) => [String(r.entry_id), r])
   )
   const memberCount = countBy(
@@ -121,8 +124,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
     'group_id'
   )
   const open = countBy(
-    (await versions(ctx, 'group_proposal_v', 'p')
-      .whereIn('p.group_policy_address', policies)
+    (await anyOf(versions(ctx, 'group_proposal_v', 'p'), 'p.group_policy_address', policies, 'text')
       .where('p.status', 'PROPOSAL_STATUS_SUBMITTED')
       .where('p.voting_period_end', '>', nowNs.toString())
       .groupBy('p.group_policy_address')
@@ -141,7 +143,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
   )
   const network = await networkAt(ctx)
   const active = await activeSponsorships(ctx, rows, nowNs)
-  const tdRows = (await tdAt(ctx).whereIn('t.entry_id', ids).select('t.*')) as Row[]
+  const tdRows = (await anyOf(tdAt(ctx), 't.entry_id', ids, 'int8').select('t.*')) as Row[]
   const tdBodies = await renderSummaries(ctx, tdRows)
   const counted = await readScopeCounters(
     ctx.db,

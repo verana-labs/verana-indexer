@@ -16,7 +16,7 @@ const rank = (role: string): number => ACCREDITATION_ROLES.indexOf(role as (type
 // The party corporations of an ecosystem with the filters applied, as a subquery of `corporation_id`
 function partiesQuery(ctx: RouteCtx, ecosystem: string, controller: string): { text: string; bindings: string[] } {
   const p = ctx.params
-  const [a, d, c, s] = ['a', 'p', 'c', 's'].map((alias) => inForce(ctx.view, alias))
+  const [a, d, s] = ['a', 'p', 's'].map((alias) => inForce(ctx.view, alias))
   const onA = schemaIn(ctx.view, [ecosystem])('a')
   const onD = schemaIn(ctx.view, [ecosystem])('p')
   const where: string[] = ['s.corporation_id <> ?']
@@ -58,17 +58,14 @@ function partiesQuery(ctx: RouteCtx, ecosystem: string, controller: string): { t
     text:
       'SELECT DISTINCT s.corporation_id FROM (' +
       `SELECT a.vs_id, a.schema_id, a.role FROM accreditation_v a WHERE ${a.text} AND a.deleted = false AND ${onA.text}` +
-      ` UNION SELECT p.vs_id, p.schema_id, p.role FROM participation_trust_deposit_v p WHERE ${d.text} AND p.deleted = false AND ${onD.text}` +
-      `) h JOIN credential_schema_v c ON c.entry_id = h.schema_id AND ${c.text} AND c.ecosystem_id = ?` +
-      ` JOIN verifiable_service_v s ON s.entry_id = h.vs_id AND ${s.text}` +
+      ` UNION ALL SELECT p.vs_id, p.schema_id, p.role FROM participation_trust_deposit_v p WHERE ${d.text} AND p.deleted = false AND ${onD.text}` +
+      `) h JOIN verifiable_service_v s ON s.entry_id = h.vs_id AND ${s.text}` +
       ` WHERE ${where.join(' AND ')}`,
     bindings: [
       ...a.bindings,
       ...onA.bindings,
       ...d.bindings,
       ...onD.bindings,
-      ...c.bindings,
-      ecosystem,
       ...s.bindings,
       controller,
       ...filters,
@@ -87,15 +84,15 @@ async function render(ctx: RouteCtx, ecosystem: string, corporations: string[]):
     .select('v.entry_id', 'v.vs_id', 's.vid')) as Row[]
   const own = new Map(owned.map((r) => [String(r.entry_id), r]))
 
+  // the services of the page are read first: the plan then starts from them, not from every deposit of the ecosystem
   const deposits = (await depositsAt(ctx)
-    .join(
+    .withMaterialized(
+      'o',
       atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
         .whereIn('s.corporation_id', corporations)
         .select('s.entry_id as service', 's.corporation_id as owner')
-        .as('o'),
-      'o.service',
-      'v.vs_id'
     )
+    .join('o', 'o.service', 'v.vs_id')
     .whereIn(
       'v.schema_id',
       atHeight(ctx.db('credential_schema_v as c'), ctx.view, { alias: 'c', current: true })

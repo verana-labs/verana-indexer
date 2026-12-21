@@ -10,6 +10,8 @@ import { applyMigrations, openEmptyDb } from './core/harness'
 const dir = path.join(process.cwd(), 'src', 'migrations')
 const BASELINE = 'v5_core_001_baseline'
 const RESOLVER = 'v5_core_002_resolver'
+const PARTIES = 'v5_core_003_ecosystem_parties'
+const CORPORATION_TU = 'v5_core_004_corporation_tu'
 
 const TABLES = [
   'accreditation_ancestors',
@@ -124,10 +126,34 @@ const shape = async (): Promise<unknown> => {
 }
 
 describe('the v5 baseline migration', () => {
-  test('the baseline and the resolver migration are the migrations and their names are valid', () => {
-    expect(listMigrationFiles(dir, '.ts')).toEqual([`${BASELINE}.ts`, `${RESOLVER}.ts`])
-    expect(MIGRATION_NAME.test(BASELINE)).toBe(true)
-    expect(MIGRATION_NAME.test(RESOLVER)).toBe(true)
+  test('the baseline, the resolver, the party count and the corporation tu migrations are the migrations and their names are valid', () => {
+    expect(listMigrationFiles(dir, '.ts')).toEqual([
+      `${BASELINE}.ts`,
+      `${RESOLVER}.ts`,
+      `${PARTIES}.ts`,
+      `${CORPORATION_TU}.ts`,
+    ])
+    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU]) expect(MIGRATION_NAME.test(name)).toBe(true)
+  })
+
+  test('the corporation tu migration adds its table and down removes it', async () => {
+    const tu = await import(path.join(dir, CORPORATION_TU))
+    await applyMigrations(t.db)
+    expect(await tables()).toContain('corporation_tu')
+    await tu.down(t.db)
+    expect(await tables()).not.toContain('corporation_tu')
+    await tu.up(t.db)
+    expect(await tables()).toContain('corporation_tu')
+  })
+
+  test('the party count migration adds its table and down removes it', async () => {
+    const parties = await import(path.join(dir, PARTIES))
+    await applyMigrations(t.db)
+    expect(await tables()).toContain('ecosystem_party_count')
+    await parties.down(t.db)
+    expect(await tables()).not.toContain('ecosystem_party_count')
+    await parties.up(t.db)
+    expect(await tables()).toContain('ecosystem_party_count')
   })
 
   test('the resolver migration adds its tables and down removes exactly them', async () => {

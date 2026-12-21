@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import type { Knex } from 'knex'
-import { type Filter, filterOfParams, resolveFilter, whereSql } from '../../../src/api/indexer/selection'
+import {
+  type Filter,
+  filterOfParams,
+  resolveFilter,
+  selectEventRows,
+  whereSql,
+} from '../../../src/api/indexer/selection'
 import { vsRoutingResolver } from '../../../src/api/verifiable-service/routing'
 import { applyMigrations, openEmptyDb } from '../core/harness'
 
@@ -98,5 +104,34 @@ describe('List Indexer Events with 10,000 listed values', () => {
     expect(first).toHaveLength(1024)
     expect(next).toHaveLength(1024)
     expect(Date.now() - started).toBeLessThan(10_000)
+  })
+
+  const first = (limit: number, afterId: bigint | null = null) => ({
+    kind: 'after-id' as const,
+    limit,
+    afterId,
+    afterBlockHeight: 0n,
+  })
+
+  test('vs_accounts that all match: the default page and the next one are read from the first events', async () => {
+    const accounts = Array.from({ length: 10_000 }, (_, i) => account(1 + i))
+    const filter = filterOfParams({ vs_accounts: accounts })
+    const resolution = await resolveFilter(db, filter, [vsRoutingResolver])
+    const started = Date.now()
+    const one = await selectEventRows(db, filter, 1_000_000, resolution, first(100))
+    const two = await selectEventRows(db, filter, 1_000_000, resolution, first(100, BigInt(one[99].id as string)))
+    const elapsed = Date.now() - started
+    expect(one.map((r) => String(r.id))).toEqual(Array.from({ length: 100 }, (_, i) => String(i + 1)))
+    expect(two.map((r) => String(r.id))).toEqual(Array.from({ length: 100 }, (_, i) => String(i + 101)))
+    expect(elapsed).toBeLessThan(500)
+  })
+
+  test('vs_accounts of one entry: the page is found by the indexes, not by reading the table', async () => {
+    const filter = filterOfParams({ vs_accounts: [account(LIVE)] })
+    const resolution = await resolveFilter(db, filter, [vsRoutingResolver])
+    const started = Date.now()
+    const rows = await selectEventRows(db, filter, 1_000_000, resolution, first(100))
+    expect(rows).toHaveLength(100)
+    expect(Date.now() - started).toBeLessThan(500)
   })
 })

@@ -1,4 +1,5 @@
 import type { Knex } from 'knex'
+import { CORPORATION_TU_TABLE } from '../../modules/co/tu'
 import { barredSql } from '../../modules/td/barred'
 import { councilGroupAt } from '../council/lookup'
 import { sortedPage } from '../derived/sorted_page'
@@ -90,7 +91,13 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
   }
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'v.modified', p.modified_after as bigint)
   await whereTrust(ctx, q, 'v.vs_id', { trusted: p.trusted, q: p.q })
-  const page = await sortedPage(ctx, q, ctx.page, depositTu(ctx))
+  let sort = depositTu(ctx)
+  // at the head the kept tu is walked in order
+  if (ctx.view.current && ctx.page.column !== null) {
+    q.join(`${CORPORATION_TU_TABLE} as r`, 'r.entry_id', 'v.entry_id')
+    sort = { text: 'r.tu', bindings: [] }
+  }
+  const page = await sortedPage(ctx, q, ctx.page, sort)
   const corporations = await renderCorporations(ctx, page.rows)
   await enrich(
     ctx,

@@ -976,10 +976,30 @@ async function recordSnapshot(db: Knex, snap: Snapshot): Promise<void> {
   })
 }
 
+// One database per process and tag, named after the test database, so runs at the same time never drop each other's
+export function worldDbName(tag: string): string {
+  const prefix = String((getConfigForEnv('test').connection as { database?: string }).database ?? 'idx5_m8u3')
+  return `${prefix}_${tag}_${process.pid}`.toLowerCase().replace(/[^a-z0-9_]/g, '_')
+}
+
+async function dropWorldDb(name: string): Promise<void> {
+  const base = getConfigForEnv('test')
+  const admin = knexFactory({
+    ...base,
+    connection: { ...(base.connection as object), database: 'postgres' },
+    pool: { min: 0, max: 1 },
+  })
+  try {
+    await admin.raw('DROP DATABASE IF EXISTS ?? WITH (FORCE)', [name])
+  } finally {
+    await admin.destroy()
+  }
+}
+
 // The real API over a database named after `tag`, seeded with the timeline; the envelopes of every snapshot after
 // the first are recorded as the applier would
 export async function startWorldApi(timeline: Timeline, tag: string): Promise<Api> {
-  const name = `idx5_m8u3_${tag}`.toLowerCase().replace(/[^a-z0-9_]/g, '_')
+  const name = worldDbName(tag)
   await syncRecording(name, '', { to: 0 })
   const base = getConfigForEnv('test')
   const db = knexFactory({
@@ -1028,6 +1048,7 @@ export async function startWorldApi(timeline: Timeline, tag: string): Promise<Ap
       await api.close()
       await node.stop()
       await db.destroy()
+      if (!process.env.IDX5_WORLD_KEEP) await dropWorldDb(name)
     },
   }
   worlds.set(out, live)

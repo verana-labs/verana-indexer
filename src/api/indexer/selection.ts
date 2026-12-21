@@ -2,7 +2,9 @@ import type { Knex } from 'knex'
 import type { ActivityItem, Db } from '../../core/types'
 import { matchesAt } from '../../modules/vs/account_history'
 import {
+  applyAfterIdPage,
   LIST_CAP,
+  type Page,
   type ParamDef,
   ParseError,
   type Parser,
@@ -55,7 +57,17 @@ export const VS_ACCOUNTS_CAP = 10_000
 const idElement: Parser<string> = (raw) => parseUint64(raw).toString()
 const vidElement: Parser<string> = stringParser(2048)
 const exchangeElement: Parser<string> = (raw) => stringParser(256)(raw).toLowerCase()
-const accountElement: Parser<string> = (raw) => parseAccount(raw).text
+// A client sends the same long list again and again: the accounts parsed are kept
+const MAX_PARSED_ACCOUNTS = 50_000
+const parsedAccounts = new Map<string, string>()
+const accountElement: Parser<string> = (raw) => {
+  const known = parsedAccounts.get(raw)
+  if (known !== undefined) return known
+  const text = parseAccount(raw).text
+  if (parsedAccounts.size >= MAX_PARSED_ACCOUNTS) parsedAccounts.clear()
+  parsedAccounts.set(raw, text)
+  return text
+}
 
 interface FieldSpec {
   // query parameter and subscribe field
@@ -362,6 +374,8 @@ export interface Bounds {
   height?: number
   afterId?: string | null
   afterHeight?: string
+  // read the events up to this id as rows, instead of looking the values up in the indexes
+  through?: string
 }
 
 const boundsFragment = (alias: string, bounds: Bounds): Fragment => {
@@ -382,6 +396,40 @@ const boundsFragment = (alias: string, bounds: Bounds): Fragment => {
   return { sql: sql.map((p) => ` AND ${p}`).join(''), bindings }
 }
 
+// The events of the window of a probe, with the columns the selection reads
+const windowRows = (bounds: Bounds): Fragment => {
+  const b = boundsFragment('p', bounds)
+  return {
+    sql: `SELECT p.id, p.height, p.vs_ids, p.vid_refs, p.corp_all, p.corporation_ids, p.accounts, p.exchange_id FROM ${T} p WHERE p.id <= ?${b.sql}`,
+    bindings: [bounds.through, ...b.bindings],
+  }
+}
+
+// The ids of the events whose array column `column` holds a key of `source`: by the GIN index, or, in a probe, by
+// unnesting the rows of the window against the listed values
+const viaArray = (
+  bounds: Bounds,
+  source: Fragment,
+  column: string,
+  key: string,
+  options: { where?: string; corpAll?: boolean } = {}
+): Fragment => {
+  const where = options.where ?? 'true'
+  const corpAll = options.corpAll ? 'a.corp_all AND ' : ''
+  if (bounds.through !== undefined) {
+    const rows = windowRows(bounds)
+    return {
+      sql: `SELECT a.id FROM (${rows.sql}) a CROSS JOIN LATERAL unnest(a.${column}) AS x(k) JOIN ${source.sql} ON ${key} = x.k WHERE ${corpAll}${where}`,
+      bindings: [...rows.bindings, ...source.bindings],
+    }
+  }
+  const a = boundsFragment('a', bounds)
+  return {
+    sql: `SELECT a.id FROM ${source.sql} JOIN ${T} a ON ${corpAll}a.${column} @> ARRAY[${key}] WHERE ${where}${a.sql}`,
+    bindings: [...source.bindings, ...a.bindings],
+  }
+}
+
 interface Window {
   key: string
   lo: number
@@ -395,22 +443,20 @@ const windowsOf = (rows: Window[]): Window[] => {
   return [...seen.values()]
 }
 
+// Rows of int8 values (null: open) as one array per column, so that the planner knows how many rows there are
+const tableOf = (alias: string, rows: (string | number | null)[][]): Fragment => ({
+  sql: `unnest(${rows[0].map(() => '?::int8[]').join(', ')}) AS ${alias}`,
+  bindings: rows[0].map((_, c) => `{${rows.map((row) => (row[c] === null ? 'NULL' : String(row[c]))).join(',')}}`),
+})
+
 // Ids of the events an entry filter selects. Every branch starts from the listed values and reaches the events through
 // one GIN-indexed array column, so the cost follows the matches and not the table
 function entryCandidates(filter: Filter, res: Resolution, bounds: Bounds): Fragment[] {
   const out: Fragment[] = []
-  const a = boundsFragment('a', bounds)
-  const join = (source: string, bindings: unknown[], on: string, where = 'true'): void => {
-    out.push({
-      sql: `SELECT a.id FROM ${source} JOIN ${T} a ON ${on} WHERE ${where}${a.sql}`,
-      bindings: [...bindings, ...a.bindings],
-    })
-  }
-  if (filter.vsIds?.length) {
-    join('unnest(?::int8[]) AS e(v)', [pgArray(filter.vsIds)], 'a.vs_ids @> ARRAY[e.v]')
-  }
+  const ids = (values: string[]): Fragment => ({ sql: 'unnest(?::int8[]) AS e(v)', bindings: [pgArray(values)] })
+  if (filter.vsIds?.length) out.push(viaArray(bounds, ids(filter.vsIds), 'vs_ids', 'e.v'))
   const refs = unique(res.vidRows.map((r) => r.ref))
-  if (refs.length) join('unnest(?::int8[]) AS e(v)', [pgArray(refs)], 'a.vid_refs @> ARRAY[e.v]')
+  if (refs.length) out.push(viaArray(bounds, ids(refs), 'vid_refs', 'e.v'))
   // an account is held at the end of the event's block or of the block before
   const held = [
     ...res.vidRows.map((r) => ({ key: r.entry, lo: r.from, hi: r.to })),
@@ -419,12 +465,11 @@ function entryCandidates(filter: Filter, res: Resolution, bounds: Bounds): Fragm
   const entries = windowsOf(held)
   const window = 'r.lo <= a.height AND (r.hi IS NULL OR a.height <= r.hi)'
   if (entries.length) {
-    join(
-      'jsonb_to_recordset(?::jsonb) AS r(entry int8, lo int8, hi int8)',
-      [JSON.stringify(entries.map((r) => ({ entry: r.key, lo: r.lo, hi: r.hi })))],
-      'a.vs_ids @> ARRAY[r.entry]',
-      window
+    const source = tableOf(
+      'r(entry, lo, hi)',
+      entries.map((r) => [r.key, r.lo, r.hi])
     )
+    out.push(viaArray(bounds, source, 'vs_ids', 'r.entry', { where: window }))
   }
   // corporation-wide events count for an entry from the block that created it
   const owned = windowsOf([
@@ -439,12 +484,11 @@ function entryCandidates(filter: Filter, res: Resolution, bounds: Bounds): Fragm
     ),
   ])
   if (owned.length) {
-    join(
-      'jsonb_to_recordset(?::jsonb) AS r(corporation int8, lo int8, hi int8)',
-      [JSON.stringify(owned.map((r) => ({ corporation: r.key, lo: r.lo, hi: r.hi })))],
-      'a.corp_all AND a.corporation_ids @> ARRAY[r.corporation]',
-      window
+    const source = tableOf(
+      'r(corporation, lo, hi)',
+      owned.map((r) => [r.key, r.lo, r.hi])
     )
+    out.push(viaArray(bounds, source, 'corporation_ids', 'r.corporation', { where: window, corpAll: true }))
   }
   return out
 }
@@ -468,7 +512,8 @@ const unionOf = (parts: Fragment[]): Fragment => ({
 })
 
 // The condition of a filter over `activity_items`; null when every event matches. The selections that name values are
-// ids found through the indexes (`id IN (... UNION ...)`), the others are plain conditions
+// ids found through the indexes (`id IN (... UNION ...)`), the others are plain conditions. With `bounds.through` the
+// ids are found by reading the events up to that id, which is cheaper when most of them match
 export function filterCondition(
   filter: Filter,
   resolution: Resolution = NO_RESOLUTION,
@@ -482,9 +527,16 @@ export function filterCondition(
     if (ids.length && corporationGiven(filter)) {
       const corporation = corporationFragment(filter, resolution, 't')
       const inner = unionOf(ids)
+      const range = bounds.through === undefined ? { sql: '', bindings: [] } : boundsFragment('t', bounds)
+      const through = bounds.through === undefined ? '' : ' AND t.id <= ?'
       found.push({
-        sql: `SELECT t.id FROM ${T} t WHERE t.id IN (${inner.sql}) AND ${corporation.sql}`,
-        bindings: [...inner.bindings, ...corporation.bindings],
+        sql: `SELECT t.id FROM ${T} t WHERE t.id IN (${inner.sql}) AND ${corporation.sql}${through}${range.sql}`,
+        bindings: [
+          ...inner.bindings,
+          ...corporation.bindings,
+          ...(bounds.through === undefined ? [] : [bounds.through]),
+          ...range.bindings,
+        ],
       })
     } else if (ids.length) {
       found.push(unionOf(ids))
@@ -492,18 +544,25 @@ export function filterCondition(
   } else if (corporationGiven(filter)) {
     direct.push(corporationFragment(filter, resolution))
   }
-  const a = boundsFragment('a', bounds)
   if (filter.exchangeIds?.length) {
-    found.push({
-      sql: `SELECT a.id FROM unnest(?::text[]) AS e(v) JOIN ${T} a ON lower(a.exchange_id) = e.v WHERE true${a.sql}`,
-      bindings: [pgArray(filter.exchangeIds), ...a.bindings],
-    })
+    const exchanges = { sql: 'unnest(?::text[]) AS e(v)', bindings: [pgArray(filter.exchangeIds)] }
+    if (bounds.through === undefined) {
+      const a = boundsFragment('a', bounds)
+      found.push({
+        sql: `SELECT a.id FROM ${exchanges.sql} JOIN ${T} a ON lower(a.exchange_id) = e.v WHERE true${a.sql}`,
+        bindings: [...exchanges.bindings, ...a.bindings],
+      })
+    } else {
+      const rows = windowRows(bounds)
+      found.push({
+        sql: `SELECT a.id FROM (${rows.sql}) a JOIN ${exchanges.sql} ON lower(a.exchange_id) = e.v`,
+        bindings: [...rows.bindings, ...exchanges.bindings],
+      })
+    }
   }
   if (filter.accounts?.length) {
-    found.push({
-      sql: `SELECT a.id FROM unnest(?::text[]) AS e(v) JOIN ${T} a ON a.accounts @> ARRAY[e.v] WHERE true${a.sql}`,
-      bindings: [pgArray(filter.accounts), ...a.bindings],
-    })
+    const accounts = { sql: 'unnest(?::text[]) AS e(v)', bindings: [pgArray(filter.accounts)] }
+    found.push(viaArray(bounds, accounts, 'accounts', 'e.v'))
   }
   if (found.length) {
     const ids = unionOf(found)
@@ -515,20 +574,70 @@ export function filterCondition(
   return orOf(direct)
 }
 
-// A `where` callback: no event above the response block, and the selection of the filter
+// A `where` callback: no event above the response block, and the selection of the filter; `through` limits it to the
+// events up to that id and has the ids read from them
 export const whereSql =
   (
     filter: Filter,
     responseHeight: number,
     resolution: Resolution = NO_RESOLUTION,
-    after: { id: bigint | null; height: bigint } | null = null
+    after: { id: bigint | null; height: bigint } | null = null,
+    through: bigint | null = null
   ) =>
   (query: Knex.QueryBuilder): void => {
     query.where(`${T}.height`, '<=', responseHeight)
+    if (through !== null) query.where(`${T}.id`, '<=', through.toString())
     const condition = filterCondition(filter, resolution, {
       height: responseHeight,
       afterId: after?.id?.toString() ?? null,
       afterHeight: after?.height.toString(),
+      through: through?.toString(),
     })
     if (condition) query.whereRaw(condition.sql, condition.bindings as Knex.RawBinding[])
   }
+
+type AfterIdPage = Extract<Page, { kind: 'after-id' }>
+
+// Events a probe reads as rows before the indexes are used: a page of an unselective filter ends within them. The
+// first window is a few pages; when it holds some matches, a second one is sized to hold a page of them
+const PROBE_MAX = 6_000
+const probeStart = (limit: number): number => Math.max(256, limit * 4)
+
+// One page of the events a filter selects, as rows of `activity_items`, ascending by id. The first events after the
+// cursor are read and tested against the filter; when they fill the page, or are all there is, that is the page.
+// Otherwise the selection is looked up in the indexes, which costs by the matches and not by the table.
+export async function selectEventRows(
+  db: Db,
+  filter: Filter,
+  height: number,
+  resolution: Resolution,
+  page: AfterIdPage,
+  start: number = probeStart(page.limit)
+): Promise<Record<string, unknown>[]> {
+  const after = { id: page.afterId, height: page.afterBlockHeight }
+  const columns = { id: `${T}.id`, height: `${T}.height` }
+  const read = (through: bigint | null) =>
+    applyAfterIdPage(
+      db(T)
+        .select(`${T}.*`)
+        .where(whereSql(filter, height, resolution, after, through)),
+      page,
+      columns
+    ) as unknown as Promise<Record<string, unknown>[]>
+  if (isEmptyFilter(filter)) return read(null)
+  let size = start
+  for (let step = 0; step < 2; step++) {
+    // the id that closes a window of `size` events
+    const edge = (await applyAfterIdPage(
+      db(T).select(columns.id).where(columns.height, '<=', height),
+      { ...page, limit: 1 },
+      columns
+    ).offset(size - 1)) as { id: string }[]
+    const rows = await read(edge.length === 0 ? INT64_MAX : BigInt(edge[0].id))
+    if (rows.length >= page.limit || edge.length === 0) return rows
+    const needed = rows.length === 0 ? Number.POSITIVE_INFINITY : Math.ceil((size * page.limit) / rows.length)
+    if (needed > PROBE_MAX) break
+    size = Math.min(PROBE_MAX, Math.ceil(needed * 1.5))
+  }
+  return read(null)
+}

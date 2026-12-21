@@ -11,8 +11,8 @@ services:
       CACHER: redis://redis:6379
       NODE_ENV: production
       NAMESPACE: verana
-      # CometBFT RPC of a node that holds every block and its results from the genesis height
-      CHAIN_RPC: ${CHAIN_RPC:-https://rpc.testnet.verana.network/}
+      # CometBFT RPC of a node that holds every block and its results from the genesis height; an explicit RPC_ENDPOINT wins over the default
+      CHAIN_RPC: ${CHAIN_RPC:-${RPC_ENDPOINT:-https://rpc.testnet.verana.network/}}
       # REST of the node (chain-proxied fields); empty leaves the proxy off
       NODE_REST_URL: ${NODE_REST_URL:-}
       PREVIOUS_CHAIN_RPC: ${PREVIOUS_CHAIN_RPC:-}

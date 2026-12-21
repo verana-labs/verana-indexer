@@ -37,29 +37,45 @@ const discoverSearchRoots = () => {
   )
 }
 
-export const loadEnvFiles = () => {
-  const searchRoots = discoverSearchRoots()
-  const defaultFiles = ['.env', '.env.example', 'docker.env']
-  const candidates = searchRoots.flatMap((rootDir) =>
-    defaultFiles.map((relativePath) => path.resolve(rootDir, relativePath))
-  )
+// Names that set the same thing: a default for one must not shadow an explicit value of another
+const ALIASES: string[][] = [['CHAIN_RPC', 'RPC_ENDPOINT']]
 
-  candidates.forEach((filePath) => {
-    if (!fs.existsSync(filePath)) {
-      return
-    }
+const readEnvFile = (filePath: string): Record<string, string> | undefined => {
+  if (!fs.existsSync(filePath)) {
+    return undefined
+  }
 
-    const normalized = fs
-      .readFileSync(filePath, { encoding: 'utf8' })
-      .split(/\r?\n/)
-      .map((line) => line.trimStart())
-      .join('\n')
+  const normalized = fs
+    .readFileSync(filePath, { encoding: 'utf8' })
+    .split(/\r?\n/)
+    .map((line) => line.trimStart())
+    .join('\n')
 
-    const parsed = dotenv.parse(normalized)
-    Object.entries(parsed).forEach(([key, value]) => {
-      if (process.env[key] === undefined) {
-        process.env[key] = value
+  return dotenv.parse(normalized)
+}
+
+// A value from `.env` is explicit; the example files only fill what is still unset
+export const loadEnvFiles = (env: NodeJS.ProcessEnv = process.env, roots: string[] = discoverSearchRoots()) => {
+  const files = (names: string[]) => roots.flatMap((rootDir) => names.map((name) => path.resolve(rootDir, name)))
+  const apply = (filePaths: string[], defaults: boolean) => {
+    filePaths.forEach((filePath) => {
+      const parsed = readEnvFile(filePath)
+      if (!parsed) {
+        return
       }
+      Object.entries(parsed).forEach(([key, value]) => {
+        if (env[key] !== undefined) {
+          return
+        }
+        const group = ALIASES.find((names) => names.includes(key))
+        if (defaults && group?.some((name) => env[name] !== undefined)) {
+          return
+        }
+        env[key] = value
+      })
     })
-  })
+  }
+
+  apply(files(['.env']), false)
+  apply(files(['.env.example', 'docker.env']), true)
 }

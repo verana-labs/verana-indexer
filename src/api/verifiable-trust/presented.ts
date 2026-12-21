@@ -8,6 +8,7 @@ import { SELF_PRESENTATION } from '../../resolver/presented_index'
 import { stable } from '../../resolver/stream'
 import { badRequest, notFound } from '../framework/errors'
 import type { RouteCtx } from '../framework/route'
+import { headStamp, type PresentedMemo, presentedMemo } from '../trust/cache'
 import { sectionsParser, serviceTypesParser, type TrustRequest, type TrustSection } from '../trust/params'
 import { trustDataOf } from './envelope'
 import { boolParam, didList, limitParam, p, schemaIdList, strictList, textParam } from './params'
@@ -91,7 +92,8 @@ interface Listed {
 export async function listPresented(
   ports: VtPorts,
   params: PresentedParams,
-  height: number
+  height: number,
+  memo?: PresentedMemo
 ): Promise<Record<string, unknown>> {
   if ((params.jsonSchemaDigestSri === undefined) === (params.schemaIds === undefined)) {
     throw badRequest('exactly one of jsonSchemaDigestSri and schemaIds is required')
@@ -133,8 +135,14 @@ export async function listPresented(
   }
   const wantTrusted = params.credentialTrusted ?? true
 
+  // what the kept results of an entry depend on
+  const keptKey = memo
+    ? `k${stable({ s: [...schemaIds], t: wantTrusted, d: params.didTrusted, i: params.ecosystemIds, e: params.ecosystemDids })}`
+    : ''
   // The kept results of an entry the index names; null when it is not listed
-  const keptOf = async (ref: { did: string; vsId: string }): Promise<Listed | null> => {
+  const keptOf = (ref: { did: string; vsId: string }): Promise<Listed | null> =>
+    memo ? memo(`${keptKey}\0${ref.vsId}\0${ref.did}`, () => keptOfEntry(ref)) : keptOfEntry(ref)
+  const keptOfEntry = async (ref: { did: string; vsId: string }): Promise<Listed | null> => {
     const own = presentedByItself(await ev.localCreds(ref)).filter(
       (c) => c.schema !== null && schemaIds.has(c.schema.id)
     )
@@ -156,7 +164,11 @@ export async function listPresented(
   let more = false
   while (!more) {
     const want = Math.max(size + 1 - listed.length, 16)
-    const batch = await view.sel.presentingEntries([...schemaIds], after, want)
+    const ids = [...schemaIds]
+    const from = after
+    const batch = memo
+      ? await memo(`p${ids.join(',')}\0${from}\0${want}`, () => view.sel.presentingEntries(ids, from, want))
+      : await view.sel.presentingEntries(ids, from, want)
     for (const item of await Promise.all(batch.map(keptOf))) {
       if (item === null) continue
       if (listed.length === size) {
@@ -175,7 +187,14 @@ export async function listPresented(
     serviceTypes: params.trustServiceTypes ?? null,
     claims: params.credentialClaims === true,
   }
-  const items = await Promise.all(listed.map((l) => itemOf(view, l, params, request)))
+  const itemKey = memo ? `i${keptKey}${stable(rest)}` : ''
+  const items = await Promise.all(
+    listed.map((l) =>
+      memo
+        ? memo(`${itemKey}\0${l.vsId}\0${l.did}`, () => itemOf(view, l, params, request))
+        : itemOf(view, l, params, request)
+    )
+  )
   return {
     atBlock: String(height),
     items,
@@ -224,5 +243,5 @@ export const presentedParams = () => [
 
 export const presentedHandler =
   (portsFor: (ctx: RouteCtx) => VtPorts) =>
-  (ctx: RouteCtx): Promise<Record<string, unknown>> =>
-    listPresented(portsFor(ctx), ctx.params as PresentedParams, ctx.height)
+  async (ctx: RouteCtx): Promise<Record<string, unknown>> =>
+    listPresented(portsFor(ctx), ctx.params as PresentedParams, ctx.height, presentedMemo(ctx, await headStamp(ctx)))

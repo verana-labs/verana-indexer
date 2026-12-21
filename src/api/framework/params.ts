@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { fromBech32, toBech32 } from '@cosmjs/encoding'
+import { fromBech32 } from '@cosmjs/encoding'
 import { encodeDec18 } from '../../core/encode'
 import { badRequest, quote } from './errors'
 
@@ -147,7 +147,8 @@ export function accountParser(hrp = 'verana', lengths: readonly number[] = [20, 
     }
     if (decoded.prefix !== hrp) return fail(`must have the prefix "${hrp}"`)
     if (!lengths.includes(decoded.data.length)) return fail('has an unexpected length')
-    return { bytes: decoded.data, text: toBech32(hrp, decoded.data) }
+    // a valid bech32 string is all lower case or all upper case: the canonical text is its lower case
+    return { bytes: decoded.data, text: raw.toLowerCase() }
   }
 }
 

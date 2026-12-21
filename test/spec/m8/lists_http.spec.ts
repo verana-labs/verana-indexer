@@ -335,6 +335,18 @@ describe('List Presented Credentials (IDX-VT-QRY-4)', () => {
     expect(vs(body)).toEqual(['2', '4'])
   })
 
+  it('a repeated request, and one that asks for other parts of the same entries, answers as the first did', async () => {
+    const q = 'schemaIds=1&credentialTrusted=false&trustSections=identity,reasons'
+    const first = await presented(q)
+    expect(await presented(q)).toEqual(first)
+    const plain = await presented('schemaIds=1&credentialTrusted=false')
+    expect(vs(plain)).toEqual(vs(first))
+    expect(plain.items[0].identity).toBeUndefined()
+    expect(await presented(q)).toEqual(first)
+    expect(await presented('schemaIds=1&credentialTrusted=false&credentialClaims=true')).not.toEqual(plain)
+    expect(await presented('schemaIds=1&credentialTrusted=false')).toEqual(plain)
+  })
+
   it('credentialTrusted defaults to true: only credentials whose trusted is true', async () => {
     expect(vs(await presented('schemaIds=1'))).toEqual(['4'])
   })

@@ -11,8 +11,8 @@ const owners: RoutingResolver['owners'] = async (db, query) => {
   const rows = (await db('verifiable_service_v')
     .where((b) => {
       if (query.all) return
-      if (entries.length > 0) b.orWhereIn('entry_id', entries)
-      if (corporations.length > 0) b.orWhereIn('corporation_id', corporations)
+      if (entries.length > 0) b.orWhereRaw('entry_id = any(?::int8[])', [entries])
+      if (corporations.length > 0) b.orWhereRaw('corporation_id = any(?::int8[])', [corporations])
     })
     .groupBy('entry_id', 'corporation_id')
     .select('entry_id', 'corporation_id')
@@ -35,9 +35,9 @@ const vidRows: RoutingResolver['vidRows'] = async (db, query) => {
   if (vids.length === 0 && entries.length === 0 && refs.length === 0) return []
   const found = (await db(VID_HISTORY)
     .where((b) => {
-      if (vids.length > 0) b.orWhereIn('vid', vids)
-      if (entries.length > 0) b.orWhereIn('vs_id', entries)
-      if (refs.length > 0) b.orWhereIn('id', refs)
+      if (vids.length > 0) b.orWhereRaw('vid = any(?::text[])', [vids])
+      if (entries.length > 0) b.orWhereRaw('vs_id = any(?::int8[])', [entries])
+      if (refs.length > 0) b.orWhereRaw('id = any(?::int8[])', [refs])
     })
     .orderBy('id')) as Record<string, unknown>[]
   const rows = found.map(vidRowOf)

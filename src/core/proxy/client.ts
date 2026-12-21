@@ -1,4 +1,5 @@
 import { CircuitBreaker } from './breaker'
+import { DEFAULT_PROXY_CONCURRENCY } from './config'
 import type { Deadline } from './deadline'
 import { LruCache } from './lru'
 import { callWithTimeout, fetchTransport, type Transport } from './transport'
@@ -7,9 +8,6 @@ export interface ProxySegment {
   chainId: string
   initialHeight: number
 }
-
-// Node calls in flight at once
-export const PROXY_CONCURRENCY = 16
 
 export interface ProxyClientOptions {
   segmentFor: (height: number) => ProxySegment | undefined
@@ -118,6 +116,8 @@ export class ProxyClient {
   private timeoutMs: number
   private now: () => number
   private sem: Semaphore
+  // node calls in flight at once
+  readonly concurrency: number
   private cache: LruCache<string>
   private flights = new Map<string, Promise<Outcome>>()
   private breakers = new Map<string, CircuitBreaker>()
@@ -130,7 +130,8 @@ export class ProxyClient {
     this.transport = opts.transport ?? fetchTransport
     this.timeoutMs = opts.timeoutMs ?? 2000
     this.now = opts.now ?? Date.now
-    this.sem = new Semaphore(opts.concurrency ?? PROXY_CONCURRENCY)
+    this.concurrency = Math.max(1, opts.concurrency ?? DEFAULT_PROXY_CONCURRENCY)
+    this.sem = new Semaphore(this.concurrency)
     this.cache = new LruCache(opts.cacheSize ?? 10000)
     this.breakerThreshold = opts.breakerThreshold ?? 5
     this.breakerCooldownMs = opts.breakerCooldownMs ?? 10000

@@ -103,7 +103,7 @@ describe('ProxyClient getOrNotFound', () => {
 })
 
 describe('ProxyClient concurrency', () => {
-  it('X8 keeps at most 16 calls in flight and serves the rest first in first out', async () => {
+  it('X8 keeps at most 32 calls in flight by default and serves the rest first in first out', async () => {
     let inFlight = 0
     let max = 0
     const order: string[] = []
@@ -115,9 +115,9 @@ describe('ProxyClient concurrency', () => {
       inFlight--
       return json({})
     })
-    await Promise.all(Array.from({ length: 50 }, (_, i) => client.get(`/r${i}`, 5)))
-    expect(max).toBe(16)
-    expect(order).toEqual(Array.from({ length: 50 }, (_, i) => `${BASE}/r${i}`))
+    await Promise.all(Array.from({ length: 80 }, (_, i) => client.get(`/r${i}`, 5)))
+    expect(max).toBe(32)
+    expect(order).toEqual(Array.from({ length: 80 }, (_, i) => `${BASE}/r${i}`))
   })
 
   it('X8 honours a configured concurrency', async () => {
@@ -135,6 +135,12 @@ describe('ProxyClient concurrency', () => {
     )
     await Promise.all(Array.from({ length: 12 }, (_, i) => client.get(`/r${i}`, 5)))
     expect(max).toBe(3)
+  })
+
+  it('X8 runs at least one call at a time', async () => {
+    const { client } = make(() => json({ a: 1 }), { concurrency: 0 })
+    expect(client.concurrency).toBe(1)
+    expect(await client.get('/r', 5)).toEqual({ a: 1 })
   })
 
   it('X8 frees the slot after a timeout', async () => {

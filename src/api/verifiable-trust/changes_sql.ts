@@ -11,7 +11,7 @@ import {
   type StoredTrigger,
 } from '../../resolver/stream'
 import { type Reliance, relianceOf } from './issuers_sql'
-import { type Bindings, matchesAt, type SelectionSql, selectionSql } from './selection_sql'
+import { type Bindings, entryAt, matchesAt, type SelectionSql, selectionSql } from './selection_sql'
 import type { ChangedBlock, ChangedPage, Selector } from './types'
 
 type Row = Record<string, unknown>
@@ -72,11 +72,40 @@ const PAIRS = 'unnest(CAST(:ue AS int8[]), CAST(:uq AS int8[])) AS u(e, q)'
 // The selector's own condition over the identifiers of an entry `u.e` at the block of the candidate
 const DEPENDENT = { vs: 'u.e', did: 'o.vid', h: 'k.height', t: 'kb.time_ns' }
 
+// The same, for the blocks `hs` of the statement below
+const SEEDED = { vs: 'u.e', did: 'o.vid', h: 'hs.height', t: 'sb.time_ns' }
+
 // Candidate blocks per statement of the issuer search
 const ISSUER_CHUNK = 1000
 
+// The pairs (height, entry) the selector reaches at the blocks that hold a candidate envelope: the entries it selects
+// there, and the entries they rely on there. An entry relies on the entries that hold an issuer DID of an evaluation
+// of one of its identifiers, the evaluation in force at the block or at the block before. The statement leaves the
+// transitive step to the database, one block at a time, so what an earlier block relied on does not count.
+const reliedAt = (where: string, candidates: string): string => `WITH RECURSIVE
+  hs AS MATERIALIZED (SELECT DISTINCT k.height FROM (${candidates}) k),
+  reached(h, e) AS (
+    SELECT DISTINCT hs.height, u.e FROM hs JOIN blocks sb ON sb.height = hs.height
+      CROSS JOIN (SELECT DISTINCT e FROM unnest(CAST(:ue AS int8[])) AS d(e)) u
+      JOIN vid_history o ON o.vs_id = u.e
+      WHERE ${where}
+    UNION
+    SELECT r.h, m.vs_id FROM reached r
+      CROSS JOIN LATERAL (SELECT hh.height, hb.time_ns FROM (VALUES (r.h), (r.h - 1)) hh(height)
+                          JOIN blocks hb ON hb.height = hh.height) x
+      JOIN vid_history o ON o.vs_id = r.e AND o.acquired_height <= x.height
+        AND (o.replaced_height IS NULL OR o.replaced_height > x.height OR o.transition_until > x.time_ns)
+      JOIN did_evaluation_v ev ON ev.did = o.vid AND ${live('ev', 'x.height')}
+        AND ev.did_document_fetched_height IS NOT NULL
+      JOIN resolver_issuer_did i ON i.did = ev.did AND i.eval_from = ev.valid_from
+      JOIN vid_history m ON m.vid = i.issuer_did AND m.acquired_height <= x.height
+        AND (m.replaced_height IS NULL OR m.replaced_height > x.height OR m.transition_until > x.time_ns)
+      WHERE ${entryAt('o.vs_id', 'x.height')} AND ${entryAt('m.vs_id', 'x.height')}
+  )`
+
 // The blocks of the range, ascending, that hold an envelope of an entry the selector selects there or of an issuer it
-// relies on: a superset of the blocks it selects, found by the database; the evaluator decides which of them do.
+// relies on there: the blocks the evaluator selects, found by the database. The reverse index of issuers gives the
+// entries that can matter at all; each block then keeps the entries it relies on at that block.
 // Null when the selector cannot be narrowed.
 export async function issuerHeights(
   db: Db,
@@ -86,7 +115,7 @@ export async function issuerHeights(
   to: number,
   limit: number
 ): Promise<number[] | null> {
-  const sel = selectionSql(selector, DEPENDENT, { prev: true })
+  const sel = selectionSql(selector, SEEDED, { prev: true })
   if (sel.all || sel.reach === null) return null
   const found: number[] = []
   const bind: Bindings = {
@@ -102,9 +131,10 @@ export async function issuerHeights(
     )) as { rows: Row[] }
     if (cands.length === 0) break
     const last = toRowNumber(cands[cands.length - 1].height as string)
+    const candidates = CANDIDATES(CLOSURE, bits !== null)
     const { rows } = (await db.raw(
-      `SELECT DISTINCT k.height FROM (${CANDIDATES(CLOSURE, bits !== null)}) k JOIN blocks kb ON kb.height = k.height
-       WHERE EXISTS (SELECT 1 FROM ${PAIRS} JOIN vid_history o ON o.vs_id = u.e WHERE u.q = k.vs_id AND ${sel.where})
+      `${reliedAt(sel.where, candidates)}
+       SELECT DISTINCT k.height FROM (${candidates}) k JOIN reached r ON r.h = k.height AND r.e = k.vs_id
        ORDER BY k.height LIMIT ${limit - found.length}`,
       { ...bind, lo: String(lo), hi: String(last) }
     )) as { rows: Row[] }

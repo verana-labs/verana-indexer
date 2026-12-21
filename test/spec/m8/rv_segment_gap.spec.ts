@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: probe
 import knexFactory from 'knex'
 import { getConfigForEnv } from '../../../src/knexfile'
+import { worldDbName } from '../../helper/world_seed'
 import { startWorldApi } from './_contract'
 import { CHANGES, get } from './_http'
 import { timelineUpTo } from './_scenario'
@@ -12,7 +13,10 @@ jest.setTimeout(180_000)
 it('List Changes with a selector over the first block of a segment that follows a gap', async () => {
   const api = await startWorldApi(timelineUpTo(3), 'segment_gap')
   const base = getConfigForEnv('test')
-  const db = knexFactory({ ...base, connection: { ...(base.connection as object), database: 'idx5_m8u3_segment_gap' } })
+  const db = knexFactory({
+    ...base,
+    connection: { ...(base.connection as object), database: worldDbName('segment_gap') },
+  })
   try {
     const first = await db('segments').first('*')
     await db('segments').where('seq', first.seq).update({ last_height: '91' })

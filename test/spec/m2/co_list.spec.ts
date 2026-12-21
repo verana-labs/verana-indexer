@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses and recordings
 // IDX-CO-QRY-2 List Corporations (spec L1884-1918): Q18-Q21 of the digest, ruling A11
-import { PROXY_CONCURRENCY } from '../../../src/core/proxy'
+import { DEFAULT_PROXY_CONCURRENCY } from '../../../src/core/proxy'
 import { makeAccount } from '../m1b/_expect'
 import { at, expectOk, expectProblem, get } from '../m1b/_http'
 import { current, former } from './_expected'
@@ -267,7 +267,7 @@ describe('A11 and L181 trust parameters, unknown parameters', () => {
 })
 
 describe('N5 L1945 every listed corporation carries spendable_balance', () => {
-  it('serves it on each row, with at most PROXY_CONCURRENCY node calls at a time, and null for a row the node fails on', async () => {
+  it('serves it on each row, with at most the default concurrency of node calls at a time, and null for a row the node fails on', async () => {
     const all = corps()
     fx.node.spendable.set(all[0].policy_address, [{ denom: 'uvna', amount: '9' }])
     fx.node.spendableDelayMs = 20
@@ -279,9 +279,9 @@ describe('N5 L1945 every listed corporation carries spendable_balance', () => {
         const own = fx.node.spendable.get(c.policy_address)
         expect(c.spendable_balance).toEqual(own ?? [])
       }
-      expect(all.length).toBeGreaterThan(PROXY_CONCURRENCY)
+      expect(all.length).toBeGreaterThan(DEFAULT_PROXY_CONCURRENCY)
       expect(fx.node.spendablePeak).toBeGreaterThan(1)
-      expect(fx.node.spendablePeak).toBeLessThanOrEqual(PROXY_CONCURRENCY)
+      expect(fx.node.spendablePeak).toBeLessThanOrEqual(DEFAULT_PROXY_CONCURRENCY)
       fx.node.spendableMode = 'error'
       const failed = expectOk(await list('limit=1024'))
       for (const c of failed.corporations) expect(c.spendable_balance).toBeNull()

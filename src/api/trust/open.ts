@@ -21,7 +21,15 @@ export function resolverOf(ctx: RouteCtx): Promise<Resolver> {
   return r
 }
 
+// The head's whitelist version, kept for the block it was read at: a version that starts later is not in force there
+const atHead = new WeakMap<object, { block: string; version: number }>()
+
 // The version of the whitelist in force at the response block, for the cache stamp
 export async function whitelistVersionOf(ctx: RouteCtx): Promise<number> {
-  return (await ecsWhitelistAt(ctx.db, ctx.height))?.fromHeight ?? 0
+  const block = `${ctx.view.segment.seq}:${ctx.height}`
+  const held = ctx.view.current ? atHead.get(ctx.config) : undefined
+  if (held && held.block === block) return held.version
+  const version = (await ecsWhitelistAt(ctx.db, ctx.height))?.fromHeight ?? 0
+  if (ctx.view.current) atHead.set(ctx.config, { block, version })
+  return version
 }

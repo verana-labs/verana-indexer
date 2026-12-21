@@ -61,6 +61,7 @@ export const listRoutingResolvers = (): RoutingResolver[] => [...registry.values
 
 export async function ownersOf(db: Db, query: OwnerQuery, resolvers: RoutingResolver[]): Promise<EntryOwner[]> {
   if (!query.all && !query.entries?.length && !query.corporations?.length) return []
+  if (resolvers.length === 1) return (await resolvers[0].owners?.(db, query)) ?? []
   const seen = new Map<string, EntryOwner>()
   for (const resolver of resolvers) {
     for (const row of (await resolver.owners?.(db, query)) ?? []) seen.set(`${row.entry}/${row.corporation}`, row)
@@ -70,6 +71,7 @@ export async function ownersOf(db: Db, query: OwnerQuery, resolvers: RoutingReso
 
 export async function vidRowsOf(db: Db, query: VidQuery, resolvers: RoutingResolver[]): Promise<VidRow[]> {
   if (!query.vids?.length && !query.entries?.length && !query.refs?.length) return []
+  if (resolvers.length === 1) return (await resolvers[0].vidRows?.(db, query)) ?? []
   const seen = new Map<string, VidRow>()
   for (const resolver of resolvers) {
     for (const row of (await resolver.vidRows?.(db, query)) ?? []) seen.set(row.ref, row)
@@ -79,6 +81,7 @@ export async function vidRowsOf(db: Db, query: VidQuery, resolvers: RoutingResol
 
 export async function accountRowsOf(db: Db, accounts: string[], resolvers: RoutingResolver[]): Promise<AccountRow[]> {
   if (accounts.length === 0) return []
+  if (resolvers.length === 1) return (await resolvers[0].accountRows?.(db, accounts)) ?? []
   const seen = new Map<string, AccountRow>()
   for (const resolver of resolvers) {
     for (const row of (await resolver.accountRows?.(db, accounts)) ?? []) {

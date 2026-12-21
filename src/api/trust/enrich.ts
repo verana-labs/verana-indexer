@@ -1,9 +1,8 @@
 import type { Knex } from 'knex'
 import { pgArray } from '../../core/pg_array'
-import { matchesQuery } from '../../resolver/eval'
 import type { Body, RouteCtx } from '../framework'
 import { trustDataOf } from '../verifiable-trust/envelope'
-import { derivedOf, NO_NAMES } from './cache'
+import { derivedOf, envelopeCache, headStamp, NO_NAMES, queryMatcher, selectionCache } from './cache'
 import { resolverOf } from './open'
 import type { TrustRequest } from './params'
 
@@ -32,10 +31,20 @@ export async function enrich(ctx: RouteCtx, targets: readonly Target[], options:
   const request = options.trust
   if (request) {
     const resolver = await resolverOf(ctx)
+    const kept = envelopeCache(ctx, await headStamp(ctx))
+    const shape = envelopeShape(request)
     const envelopes = new Map<string, Body | null>()
     await Promise.all(
       entries.map(async (id) => {
-        envelopes.set(id, await trustDataOf(resolver, id, request))
+        const key = `${id}|${shape}`
+        const held = kept.get(key)
+        if (held !== undefined) {
+          envelopes.set(id, held)
+          return
+        }
+        const made = await trustDataOf(resolver, id, request)
+        kept.put(key, made)
+        envelopes.set(id, made)
       })
     )
     for (const t of targets) {
@@ -44,6 +53,10 @@ export async function enrich(ctx: RouteCtx, targets: readonly Target[], options:
     }
   }
 }
+
+// What the envelope of an entry depends on besides the entry: the shape of the request
+const envelopeShape = (r: TrustRequest): string =>
+  JSON.stringify([r.full, [...r.sections].sort(), r.serviceTypes, r.claims === true])
 
 export interface Filters {
   trusted?: boolean
@@ -54,23 +67,37 @@ export interface Filters {
 // query holds the other filters; `vsColumn` is the column that names the evaluated entry.
 export async function whereTrust(ctx: RouteCtx, q: Knex.QueryBuilder, vsColumn: string, f: Filters): Promise<void> {
   if (f.trusted === undefined && f.q === undefined) return
-  const rows = (await q
+  const distinct = q
     .clone()
     .clearSelect()
     .clearOrder()
-    .select(ctx.db.raw('DISTINCT ?? AS vs', [vsColumn]))) as { vs: string }[]
-  const ids = rows.map((r) => String(r.vs))
-  const derived = await derivedOf(ctx, ids)
+    .select(ctx.db.raw('DISTINCT ?? AS vs', [vsColumn]))
+  // at the head the kept set of a candidate query and a filter holds for the stamp, so a repeat skips both reads
+  const compiled = distinct.toSQL()
+  const key = JSON.stringify([compiled.sql, compiled.bindings, f.trusted ?? null, f.q ?? null])
+  const kept = selectionCache(ctx, await headStamp(ctx))
+  const held = kept.get(key)
+  if (held !== undefined) {
+    if (held === null) q.whereRaw('false')
+    else q.whereRaw(`${vsColumn} = ANY(?::int8[])`, [held])
+    return
+  }
+  const found = (await ctx.db.select(ctx.db.raw('array_agg(d.vs) AS ids')).from(distinct.as('d'))) as {
+    ids: string[] | null
+  }[]
+  const ids = (found[0]?.ids ?? []).map(String)
+  const derived = await derivedOf(ctx, ids, true)
+  const matches = f.q === undefined ? null : queryMatcher(f.q)
   const keep = ids.filter((id) => {
     const d = derived.get(id)
     if (!d) return false
     if (f.trusted !== undefined && d.trusted !== f.trusted) return false
-    if (f.q !== undefined)
-      return matchesQuery(f.q, { service: d.names.service_name, controller: d.names.controller_name }, d.vid ?? '')
-    return true
+    return matches === null || matches(d)
   })
-  if (keep.length === 0) q.whereRaw('false')
-  else q.whereRaw(`${vsColumn} = ANY(?::int8[])`, [pgArray(keep)])
+  const text = keep.length === 0 ? null : pgArray(keep)
+  kept.put(key, text)
+  if (text === null) q.whereRaw('false')
+  else q.whereRaw(`${vsColumn} = ANY(?::int8[])`, [text])
 }
 
 // The entries `Corporation.vs_id` of the corporations, at the response block

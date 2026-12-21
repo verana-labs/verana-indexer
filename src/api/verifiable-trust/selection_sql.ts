@@ -32,7 +32,7 @@ const alias = (prefix: string): string => `${prefix}${++counter % 1_000_000}`
 export const live = (a: string, h: string): string =>
   `${a}.valid_from <= ${h} AND (${a}.valid_to IS NULL OR ${a}.valid_to > ${h})`
 
-const entryAt = (vs: string, h: string): string => {
+export const entryAt = (vs: string, h: string): string => {
   const s = alias('s')
   return `EXISTS (SELECT 1 FROM verifiable_service_v ${s} WHERE ${s}.entry_id = ${vs} AND ${live(s, h)})`
 }
@@ -52,21 +52,29 @@ function childOf(vs: string, h: string, inSet: (vs: string) => string): string {
     WHERE ${c}.vs_id = ${vs} AND ${live(c, h)} AND ${live(v, h)} AND NOT ${c}.deleted AND NOT ${v}.deleted AND ${inSet(`${v}.vs_id`)})`
 }
 
-// Presents a credential of one of `:schemas` itself, at the block (the record, schema and evaluation in force there)
-export function presentsAt(did: string, h: string): string {
+// The rows that show the DID presents a credential of one of `:schemas` itself, at the block (the record, schema and
+// evaluation in force there)
+const presentsFrom = (did: string, h: string): string => {
   const p = alias('p')
   const e = alias('e')
   const r = alias('rec')
   const s = alias('cs')
-  return `EXISTS (SELECT 1 FROM resolver_presented_vtjsc ${p}
+  return `FROM resolver_presented_vtjsc ${p}
     JOIN did_evaluation_v ${e} ON ${e}.did = ${p}.did AND ${e}.valid_from = ${p}.eval_from AND ${live(e, h)}
       AND ${e}.did_document_fetched_height IS NOT NULL
     JOIN vtjsc_record_v ${r} ON ${r}.url = ${p}.url AND ${live(r, h)} AND ${r}.resolves
       AND ${r}.vpr_schema_id = ANY(CAST(:schemas AS int8[]))
     JOIN credential_schema_v ${s} ON ${s}.entry_id = ${r}.vpr_schema_id AND ${live(s, h)}
       AND ${s}.json_schema_digest_sri = ${r}.digest_sri
-    WHERE ${p}.did = ${did})`
+    WHERE ${p}.did = ${did}`
 }
+
+// Presents a credential of one of `:schemas` itself, at the block
+export const presentsAt = (did: string, h: string): string => `EXISTS (SELECT 1 ${presentsFrom(did, h)})`
+
+// The same as a lateral subquery of one row at most: it is tested row by row, where the database would otherwise
+// find every DID that presents before it looks at the first
+export const presentsLateral = (did: string, h: string): string => `(SELECT 1 ${presentsFrom(did, h)} LIMIT 1)`
 
 // The entry's current identifier at the block is a DID that presents one of the schemas
 export function presenterAt(vs: string, did: string, h: string): string {

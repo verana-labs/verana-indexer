@@ -68,7 +68,7 @@ docker build -f docker/Dockerfile -t verana-indexer:dev .
 docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
 ```
 
-`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC`, `NODE_REST_URL`, `PREVIOUS_CHAIN_RPC` and `VPR_ID` can be set in the environment of the compose command. The Helm chart is in `charts/` (see `charts/README.md`).
+`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC` (or `RPC_ENDPOINT`, which wins over the compose default), `NODE_REST_URL`, `PREVIOUS_CHAIN_RPC` and `VPR_ID` can be set in the environment of the compose command; `docker.env` sets no `CHAIN_RPC`, so that an explicit `RPC_ENDPOINT` is not shadowed. The Helm chart is in `charts/` (see `charts/README.md`).
 
 To replay recordings of a chain into an empty database: `pnpm exec tsx src/scripts/replay_cli.ts <recording.jsonl.gz>...`.
 
@@ -86,6 +86,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `VPR_ID` | `vpr_id` when the genesis carries none | the chain id of the first segment |
 | `NODE_REST_URL` | REST of the node for the chain-proxied fields | none |
 | `NODE_REST_URLS` | JSON object of earlier chain ids to their REST URLs | none |
+| `PROXY_CONCURRENCY` | node calls of the API in flight at once, a whole number of at least 1 | `32` |
 | `BLOCK_INTERVAL_MS` | block interval of the chain; the follow poll and the status route use it | `1000` |
 | `APPLY_COMMIT_BLOCKS`, `APPLY_COMMIT_MS` | a commit closes after this many blocks or milliseconds | `500`, `2000` |
 | `PREFETCH_BYTES` | bytes of fetched blocks held ahead of the applier | `67108864` |

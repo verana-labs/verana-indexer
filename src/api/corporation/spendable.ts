@@ -1,5 +1,5 @@
 import { encodeCoins } from '../../core/encode'
-import { asChainProxy, createDeadline, type Deadline, PROXY_CONCURRENCY } from '../../core/proxy'
+import { asChainProxy, createDeadline, type Deadline } from '../../core/proxy'
 import type { Coin } from '../../core/types'
 import type { RouteCtx } from '../framework'
 
@@ -56,6 +56,8 @@ export async function spendableOfAll(ctx: RouteCtx, addresses: string[]): Promis
       out.set(address, await spendableOf(ctx, address, deadline))
     }
   }
-  await Promise.all(Array.from({ length: Math.min(PROXY_CONCURRENCY, unique.length) }, worker))
+  await Promise.all(
+    Array.from({ length: Math.min(asChainProxy(ctx.proxy)?.client.concurrency ?? 1, unique.length) }, worker)
+  )
   return out
 }

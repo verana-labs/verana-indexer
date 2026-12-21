@@ -8,6 +8,7 @@ import {
   type RoutedItem,
   resolveFilter,
   routedOfRow,
+  selectEventRows,
   whereSql,
 } from '../../../../src/api/indexer/selection'
 import { openTestDb, type TestDb } from '../../core/harness'
@@ -158,5 +159,67 @@ describe('B40 whereSql and matches select the same events', () => {
     const expanded = await sqlIds(corp, LAST, await resolveFilter(t.db, corp, [testResolver]))
     expect(expanded.length).toBeGreaterThan(direct.length)
     expect(direct.every((id) => expanded.includes(id))).toBe(true)
+  })
+})
+
+describe('a page read from the first events after the cursor', () => {
+  const page = (limit: number, afterId: bigint | null, afterBlockHeight = 0n) => ({
+    kind: 'after-id' as const,
+    limit,
+    afterId,
+    afterBlockHeight,
+  })
+
+  test('the ids read up to an id are the ids the indexes find up to it (fixed seed)', async () => {
+    for (let n = 0; n < 300; n++) {
+      const filter = randomFilter()
+      const resolution = await resolveFilter(t.db, filter, [testResolver])
+      const through = BigInt(1 + Math.floor(rand() * COUNT))
+      const expected = items.filter((i) => BigInt(i.id) <= through && matches(i, filter, resolution)).map((i) => i.id)
+      const got = (
+        await t
+          .db('activity_items')
+          .select('id')
+          .where(whereSql(filter, LAST, resolution, null, through))
+          .orderBy('id')
+      ).map((r) => String(r.id))
+      expect({ filter, through, ids: got }).toEqual({ filter, through, ids: expected })
+    }
+  })
+
+  test('every page equals the matches after the cursor, whatever the size of the first read', async () => {
+    let probed = 0
+    for (let n = 0; n < 400; n++) {
+      const filter = randomFilter()
+      const height = chance(0.7) ? LAST : 1 + Math.floor(rand() * LAST)
+      const resolution = await resolveFilter(t.db, filter, [testResolver])
+      const limit = pick([1, 3, 10, 50])
+      const afterId = chance(0.5) ? null : BigInt(Math.floor(rand() * COUNT))
+      const afterHeight = chance(0.3) ? BigInt(Math.floor(rand() * LAST)) : 0n
+      const expected = items
+        .filter(
+          (i) =>
+            i.height <= height &&
+            i.height > Number(afterHeight) &&
+            (afterId === null || BigInt(i.id) > afterId) &&
+            matches(i, filter, resolution)
+        )
+        .map((i) => i.id)
+        .slice(0, limit)
+      for (const size of [1, 5, 40, 1000]) {
+        const rows = await selectEventRows(t.db, filter, height, resolution, page(limit, afterId, afterHeight), size)
+        expect({ filter, height, limit, afterId, afterHeight, size, ids: rows.map((r) => String(r.id)) }).toEqual({
+          filter,
+          height,
+          limit,
+          afterId,
+          afterHeight,
+          size,
+          ids: expected,
+        })
+      }
+      if (expected.length > 0) probed++
+    }
+    expect(probed).toBeGreaterThan(200)
   })
 })

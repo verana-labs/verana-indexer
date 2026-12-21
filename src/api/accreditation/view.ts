@@ -1,3 +1,4 @@
+import { pgArray } from '../../core/pg_array'
 import { columnOf, persistedFields, tableNames } from '../../core/store/entity_table'
 import { fromDb } from '../../core/store/values'
 import { type Db, type EntityDef, type Json, toRowNumber, type Version } from '../../core/types'
@@ -53,6 +54,31 @@ async function pick(
   return out
 }
 
+// The services (identifier, corporation) and the schemas (ecosystem) in force at the block, in one statement
+async function servicesAndSchemas(
+  db: Db,
+  vsIds: number[],
+  schemaIds: number[],
+  height: number
+): Promise<{ services: Map<number, Row>; schemas: Map<number, Row> }> {
+  const services = new Map<number, Row>()
+  const schemas = new Map<number, Row>()
+  const rows = (
+    await db.raw(
+      `SELECT 's' AS t, v.entry_id, v.vid, v.corporation_id, NULL::int8 AS ecosystem_id
+         FROM ${tableNames(VERIFIABLE_SERVICE).versions} v
+         WHERE v.entry_id = ANY(?::int8[]) AND v.valid_from <= ?::int8 AND (v.valid_to IS NULL OR v.valid_to > ?::int8)
+       UNION ALL
+       SELECT 'c', v.entry_id, NULL, NULL, v.ecosystem_id
+         FROM ${tableNames(CREDENTIAL_SCHEMA).versions} v
+         WHERE v.entry_id = ANY(?::int8[]) AND v.valid_from <= ?::int8 AND (v.valid_to IS NULL OR v.valid_to > ?::int8)`,
+      [pgArray(vsIds), String(height), String(height), pgArray(schemaIds), String(height), String(height)]
+    )
+  ).rows as Row[]
+  for (const row of rows) (row.t === 's' ? services : schemas).set(Number(row.entry_id), row)
+  return { services, schemas }
+}
+
 interface Join {
   vid: string | null
   corporationId: string | null
@@ -85,8 +111,7 @@ export async function renderAccreditations(
     ]),
   ]
   const schemaIds = [...new Set(versions.map((v) => Number(v.fields.schema_id)))]
-  const services = await pick(db, VERIFIABLE_SERVICE, vsIds, height, ['vid', 'corporation_id'])
-  const schemas = await pick(db, CREDENTIAL_SCHEMA, schemaIds, height, ['ecosystem_id'])
+  const { services, schemas } = await servicesAndSchemas(db, vsIds, schemaIds, height)
   const joinOf = (vsId: number, schemaId: number): Join => {
     const vs = services.get(vsId)
     const schema = schemas.get(schemaId)

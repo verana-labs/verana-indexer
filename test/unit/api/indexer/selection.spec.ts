@@ -91,6 +91,14 @@ describe('B40 B42 query strings', () => {
     }
   })
 
+  test('accounts parsed before are served again, and a bad one still fails every time', () => {
+    const list = accounts(50).join(',')
+    const first = query({ vs_accounts: list }).vsAccounts
+    expect(query({ vs_accounts: list }).vsAccounts).toEqual(first)
+    expect(query({ vs_accounts: account(3).toUpperCase() }).vsAccounts).toEqual([account(3)])
+    for (let i = 0; i < 2; i++) fails(() => query({ vs_accounts: 'verana1abc' }), 'vs_accounts')
+  })
+
   test('network is true or false only', () => {
     for (const bad of ['1', 'True', 'yes', '']) fails(() => query({ network: bad }), 'network')
   })

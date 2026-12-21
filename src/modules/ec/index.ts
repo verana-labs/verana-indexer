@@ -4,6 +4,7 @@ import { pendingSkips } from '../_pending/skips'
 import { archiveEcosystem } from './archive'
 import { createEcosystem } from './create'
 import { ECOSYSTEM } from './entities'
+import { partyCountTick } from './party_count'
 import { seedEcosystems, seedVsRows } from './seed'
 import { updateEcosystem } from './update'
 
@@ -21,5 +22,5 @@ export default defineModule({
   seed: seedEcosystems,
   seedEffects: seedVsRows,
   seedAfter: ['vs'],
-  ticks: [],
+  ticks: [partyCountTick],
 })

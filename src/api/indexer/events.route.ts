@@ -1,6 +1,6 @@
-import { applyAfterIdPage, defineRoute } from '../framework'
+import { defineRoute } from '../framework'
 import { itemOfRow, renderIndexerEvents } from './indexer_event'
-import { filterOfParams, filterParams, resolveFilter, whereSql } from './selection'
+import { filterOfParams, filterParams, resolveFilter, selectEventRows } from './selection'
 
 export default defineRoute({
   path: '/v5/indexer/events',
@@ -14,11 +14,7 @@ export default defineRoute({
     if (ctx.page.kind !== 'after-id') throw new Error('after-id page expected')
     const filter = filterOfParams(ctx.params)
     const resolution = await resolveFilter(ctx.db, filter)
-    const query = ctx
-      .db('activity_items')
-      .select('activity_items.*')
-      .where(whereSql(filter, ctx.height, resolution, { id: ctx.page.afterId, height: ctx.page.afterBlockHeight }))
-    const rows = await applyAfterIdPage(query, ctx.page, { id: 'activity_items.id', height: 'activity_items.height' })
+    const rows = await selectEventRows(ctx.db, filter, ctx.height, resolution, ctx.page)
     const events = await renderIndexerEvents(ctx.db, rows.map(itemOfRow))
     return {
       events,

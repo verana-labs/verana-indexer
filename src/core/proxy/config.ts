@@ -1,6 +1,17 @@
 export interface ProxyConfig {
   currentUrl: string | undefined
   urls: Record<string, string>
+  concurrency: number
+}
+
+// Node calls in flight at once when PROXY_CONCURRENCY is not set
+export const DEFAULT_PROXY_CONCURRENCY = 32
+
+// PROXY_CONCURRENCY: a whole number, at least 1; anything else is the default
+export function proxyConcurrency(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.PROXY_CONCURRENCY?.trim()
+  const n = raw ? Number(raw) : Number.NaN
+  return Number.isInteger(n) ? Math.max(1, n) : DEFAULT_PROXY_CONCURRENCY
 }
 
 const trimUrl = (u: string) => u.trim().replace(/\/+$/, '')
@@ -24,7 +35,7 @@ export function parseProxyConfig(env: NodeJS.ProcessEnv = process.env): ProxyCon
       urls[chainId] = trimUrl(url)
     }
   }
-  return { currentUrl, urls }
+  return { currentUrl, urls, concurrency: proxyConcurrency(env) }
 }
 
 // node URL per chain id; NODE_REST_URL wins for the current chain

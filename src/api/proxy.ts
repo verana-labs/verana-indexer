@@ -22,7 +22,13 @@ export function createChainProxy(state: StateCache, env: NodeJS.ProcessEnv = pro
     return current.segments.find((s) => height >= s.initialHeight && (s.lastHeight === null || height <= s.lastHeight))
   }
   return {
-    client: new ProxyClient({ segmentFor, urls, processedHeight: () => snapshot()?.processedHeight ?? 0, transport }),
+    client: new ProxyClient({
+      segmentFor,
+      urls,
+      processedHeight: () => snapshot()?.processedHeight ?? 0,
+      transport,
+      concurrency: config.concurrency,
+    }),
     node: new NodeStatusClient(config.currentUrl, { transport }),
     abort: () => stopping.abort(),
   }
