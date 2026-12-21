@@ -127,14 +127,21 @@ const TABLES: Record<string, string> = {
     'SELECT x::text t FROM did_evaluation_v x WHERE valid_from <= $TO AND NOT (did_document_fetched_height IS NULL AND did_document_error IS NOT NULL)',
 }
 
-async function fingerprints(): Promise<Record<string, { rows: number; md5: string }>> {
+// The order is bytewise and the text form is pinned, so the fingerprint does not depend on the server's collation or settings
+async function fingerprints(db: Knex, upTo: number): Promise<Record<string, { rows: number; md5: string }>> {
   const out: Record<string, { rows: number; md5: string }> = {}
-  for (const [name, sql] of Object.entries(TABLES)) {
-    const { rows } = await (db as Knex).raw(
-      `SELECT count(*)::int AS rows, md5(coalesce(string_agg(t, '|' ORDER BY t), '')) AS md5 FROM (${sql.replace('$TO', String(expected.upTo))}) x`
-    )
-    out[name] = rows[0] as { rows: number; md5: string }
-  }
+  await db.transaction(async (trx) => {
+    await trx.raw(`SET LOCAL TimeZone = 'UTC'`)
+    await trx.raw(`SET LOCAL DateStyle = 'ISO, MDY'`)
+    await trx.raw(`SET LOCAL extra_float_digits = 1`)
+    await trx.raw(`SET LOCAL bytea_output = 'hex'`)
+    for (const [name, sql] of Object.entries(TABLES)) {
+      const { rows } = await trx.raw(
+        `SELECT count(*)::int AS rows, md5(coalesce(string_agg(t, '|' ORDER BY t COLLATE "C"), '')) AS md5 FROM (${sql.replace('$TO', String(upTo))}) x`
+      )
+      out[name] = rows[0] as { rows: number; md5: string }
+    }
+  })
   return out
 }
 
@@ -192,7 +199,7 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
     }, 120_000)
 
     test('every resolver table equals the live one, row for row', async () => {
-      expect(await fingerprints()).toEqual(expected.tables)
+      expect(await fingerprints(db as Knex, expected.upTo)).toEqual(expected.tables)
     })
 
     test('the WL-ECS list has its second version from the first block after the restart', async () => {
