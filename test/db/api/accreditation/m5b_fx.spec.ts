@@ -67,7 +67,15 @@ describe('a state filter at a past block is one statement over the versioned row
 
 describe('a request reads the state of its entries once', () => {
   test('Get with a corporation reads the shadow and the creation path once and takes the block time from the state', async () => {
-    const id = (await fx.t.db('accreditation_shadow').where('live', true).first('entry_id')).entry_id
+    // An entry with no validator: an ancestor's state is a second read, of another entry
+    const id = (
+      await fx.t
+        .db('accreditation_shadow')
+        .where('live', true)
+        .whereNull('validator_accreditation_id')
+        .orderBy('entry_id')
+        .first('entry_id')
+    ).entry_id
     const sqls = await statementsOf(() => fx.get(`/v5/accreditation/get/${id}?for_corporation_id=1`))
     const count = (re: RegExp): number => sqls.filter((s) => re.test(s)).length
     expect(count(/from "accreditation_shadow"/i)).toBe(1)
