@@ -65,10 +65,14 @@ jobs:
           - { project: spec, shard: 8, total: 10 }
           - { project: spec, shard: 9, total: 10 }
           - { project: spec, shard: 10, total: 10 }
-          - { project: replay, shard: 1, total: 4 }
-          - { project: replay, shard: 2, total: 4 }
-          - { project: replay, shard: 3, total: 4 }
-          - { project: replay, shard: 4, total: 4 }
+          - { project: replay, shard: 1, total: 8 }
+          - { project: replay, shard: 2, total: 8 }
+          - { project: replay, shard: 3, total: 8 }
+          - { project: replay, shard: 4, total: 8 }
+          - { project: replay, shard: 5, total: 8 }
+          - { project: replay, shard: 6, total: 8 }
+          - { project: replay, shard: 7, total: 8 }
+          - { project: replay, shard: 8, total: 8 }
 
     services:
       postgres:
