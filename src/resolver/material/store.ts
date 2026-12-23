@@ -1,4 +1,4 @@
-import { type DidEvaluation, type EvaluationResult, evaluateDid, type VtjscRecord } from './evaluate'
+import { type DidEvaluation, type EvaluationResult, evaluateDid, type RecordState, type VtjscRecord } from './evaluate'
 import { type FetchFn, MaterialFetcher } from './fetcher'
 import { type FetchRecord, type InForce, inForce, type ResourceReader, type ResourceState } from './types'
 
@@ -59,10 +59,11 @@ export async function reevaluate(
   store: MaterialStore,
   reader: ResourceReader,
   did: string,
-  height: number
+  height: number,
+  records: RecordState | null = null
 ): Promise<EvaluationResult> {
   const previous = await store.evaluationAt(did, height)
-  const result = await evaluateDid(did, reader, previous)
+  const result = await evaluateDid(did, reader, previous, records)
   if (result.changed) await store.saveEvaluation(height, result.evaluation)
   return result
 }

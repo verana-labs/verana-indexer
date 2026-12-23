@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
 import { materialHooks } from '../../../src/resolver/hooks'
+import { DbMaterialStore } from '../../../src/resolver/material/db_store'
+import { dbRecordState } from '../../../src/resolver/record_state'
 import { ResolverRunner } from '../../../src/resolver/runner'
 import { ENTITY, WORK_KIND, type WorkKind, type WorkPayload } from '../../../src/resolver/work'
 import { party, publishParty, publishVtjsc, selfVtc } from '../../helper/resolver/party'
 import { didDocument } from '../../helper/resolver/signer'
-import { World } from '../../helper/resolver/world'
+import { seedSegment, World } from '../../helper/resolver/world'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
 import { openTestDb } from '../core/harness'
 
@@ -17,6 +19,7 @@ beforeEach(async () => {
   t = await openTestDb()
   world = await World.start()
   await t.db.raw("UPDATE indexer_state SET vpr_id = 'vna-test' WHERE id = 1")
+  await seedSegment(t.db)
 })
 afterEach(async () => {
   await closeServers()
@@ -82,8 +85,58 @@ async function work(
   })
 }
 
+async function insertEcosystem() {
+  await t.db('ecosystem_v').insert({
+    entry_id: '4',
+    id: '4',
+    valid_from: '1',
+    vs_id: '1',
+    created: '1',
+    archived: false,
+    language: 'en',
+    active_version: 1,
+    modified: '1',
+  })
+  await t.db('ecosystem_vs_history').insert({ ecosystem_id: '4', vs_id: '1', from_at: '1', from_height: '1' })
+}
+
+async function insertSchema(validFrom: number) {
+  await t.db('credential_schema_v').insert({
+    entry_id: '1',
+    valid_from: String(validFrom),
+    id: '1',
+    ecosystem_id: '4',
+    created: '1',
+    archived: false,
+    issuer_grantor_accreditation_validity_period: 0,
+    verifier_grantor_accreditation_validity_period: 0,
+    issuer_accreditation_validity_period: 0,
+    verifier_accreditation_validity_period: 0,
+    holder_accreditation_validity_period: 0,
+    issuer_onboarding_mode: 'OPEN',
+    verifier_onboarding_mode: 'OPEN',
+    verifier_credential_schema_ids: [],
+    holder_onboarding_mode: 'OPEN',
+    subject_kind: 'SUBJECT_KIND_PERSON',
+    presentation_mode: 'NONE',
+    credential_format: 'W3C',
+    credential_anchoring: 'NONE',
+    presentation_validity_period: 0,
+    pricing_asset_type: 'COIN',
+    pricing_asset: 'uvna',
+    digest_algorithm: 'sha384',
+    root_accreditation_ids: [],
+    json_schema_id: 'x',
+    title: 't',
+    description: 'd',
+    json_schema_digest_sri: 'sha384-AAAA',
+    modified: '1',
+  })
+}
+
 // phase 2 of one block, as the applier runs it
 async function phase2(height: number, h = hooks()) {
+  if (!(await t.db('blocks').where('height', String(height)).first())) await block(height, 1000)
   const runner = new ResolverRunner(t.db, h)
   const prepared = await runner.prepare(height)
   const trx = await t.db.transaction()
@@ -226,7 +279,6 @@ describe('phase 2 of the resolver', () => {
     await work(10, WORK_KIND.FETCH_DID, '1', 1, { did: a.p.did })
     await phase2(10)
     const hits = world.hitsOf('a.example', '/.well-known/did.json')
-    await t.db('segments').insert({ seq: 1, chain_id: 'c', kind: 'FIRST', initial_height: '1', genesis_time_ns: '1' })
     await work(30, WORK_KIND.BOOTSTRAP, '*', null, {}, ENTITY.DID)
     const prepared = await phase2(30)
     expect(prepared.fetched.fetchedDids).toBe(1)
@@ -245,48 +297,8 @@ describe('phase 2 of the resolver', () => {
     ])
     await entry(1, 1, eco.did)
     await entry(2, 2, a.did)
-    await t.db('ecosystem_v').insert({
-      entry_id: '4',
-      id: '4',
-      valid_from: '1',
-      vs_id: '1',
-      created: '1',
-      archived: false,
-      language: 'en',
-      active_version: 1,
-      modified: '1',
-    })
-    await t.db('credential_schema_v').insert({
-      entry_id: '1',
-      valid_from: '1',
-      id: '1',
-      ecosystem_id: '4',
-      created: '1',
-      archived: false,
-      issuer_grantor_accreditation_validity_period: 0,
-      verifier_grantor_accreditation_validity_period: 0,
-      issuer_accreditation_validity_period: 0,
-      verifier_accreditation_validity_period: 0,
-      holder_accreditation_validity_period: 0,
-      issuer_onboarding_mode: 'OPEN',
-      verifier_onboarding_mode: 'OPEN',
-      verifier_credential_schema_ids: [],
-      holder_onboarding_mode: 'OPEN',
-      subject_kind: 'SUBJECT_KIND_PERSON',
-      presentation_mode: 'NONE',
-      credential_format: 'W3C',
-      credential_anchoring: 'NONE',
-      presentation_validity_period: 0,
-      pricing_asset_type: 'COIN',
-      pricing_asset: 'uvna',
-      digest_algorithm: 'sha384',
-      root_accreditation_ids: [],
-      json_schema_id: 'x',
-      title: 't',
-      description: 'd',
-      json_schema_digest_sri: 'sha384-x',
-      modified: '1',
-    })
+    await insertEcosystem()
+    await insertSchema(1)
     await work(10, WORK_KIND.FETCH_DID, '2', 2, { did: a.did })
     await phase2(10)
     expect(await t.db('vtjsc_record_v').where({ url: jsc })).toHaveLength(1)
@@ -297,6 +309,79 @@ describe('phase 2 of the resolver', () => {
     await phase2(20)
     const fetches = await t.db('resolver_artifact').where({ url: jsc }).orderBy('fetched_height')
     expect(fetches.map((r) => r.fetched_height)).toEqual(['10', '20'])
+  })
+
+  // IDX-VT-EVAL-12 (L5970): a record names a schema only if it existed at the end of the block of its copy's fetch, and
+  // the Ecosystem DID's fetch brings the VTJSC again whatever it named; the listing block is read at that fetch
+  test('a schema created after the fetch is named at the next fetch, which also gives the listing block', async () => {
+    const eco = party(world, 'e.example')
+    const jsc = publishVtjsc(world, eco, '/jsc.json')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const a = party(world, 'a.example')
+    publishParty(world, a, [
+      { fragment: SERVICE, path: '/vp.json', credentials: [selfVtc(world, a, { schemaUrl: jsc })] },
+    ])
+    await entry(1, 1, eco.did)
+    await entry(2, 2, a.did)
+    await insertEcosystem()
+    await work(10, WORK_KIND.FETCH_DID, '2', 2, { did: a.did })
+    await phase2(10)
+    expect(await t.db('vtjsc_record_v').where({ url: jsc })).toMatchObject([
+      { vpr_ref: 'vpr:verana:vna-test:cs:1', vpr_schema_id: null, listed_from: {} },
+    ])
+    await insertSchema(15)
+    await work(20, WORK_KIND.FETCH_ECOSYSTEM, '4', 4, { ecosystemId: '4' }, ENTITY.ECOSYSTEM)
+    await phase2(20)
+    const records = await t.db('vtjsc_record_v').where({ url: jsc }).orderBy('valid_from')
+    expect(records.map((r) => [r.valid_from, r.vpr_schema_id, r.listed_from, r.proof_valid])).toEqual([
+      ['10', null, {}, false],
+      ['20', '1', { '4': 20 }, true],
+    ])
+    // the state a re-evaluation reads: the schema the record names, whether a vtjscs lists it, what an unlisted one fixes
+    const state = dbRecordState(t.db, 20)
+    expect(await state.namedSchema(jsc)).toBe(1)
+    expect(await state.listed(jsc)).toBe(true)
+    expect(await dbRecordState(t.db, 19).listed(jsc)).toBe(false)
+    expect(await dbRecordState(t.db, 10).namedSchema(jsc)).toBe(1)
+    const [credential] = (await new DbMaterialStore(t.db).evaluationAt(a.did, 20))?.credentials ?? []
+    expect(await state.unlisted(a.did, credential)).toMatchObject({
+      schemaId: '1',
+      ecosystemId: '4',
+      ecsKind: null,
+      public: false,
+      schema: { code: 'SCHEMA_NOT_PUBLIC', rule: 'VT-CRED-W3C-LINKED-VP' },
+      conformance: { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3' },
+    })
+    // a later fetch keeps the block of the first copy that met the condition
+    await work(30, WORK_KIND.FETCH_ECOSYSTEM, '4', 4, { ecosystemId: '4' }, ENTITY.ECOSYSTEM)
+    await phase2(30)
+    const later = await t.db('vtjsc_record_v').where({ url: jsc }).orderBy('valid_from')
+    expect(later.map((r) => [r.valid_from, r.vpr_schema_id, r.listed_from])).toEqual([
+      ['10', null, {}],
+      ['20', '1', { '4': 20 }],
+      ['30', '1', { '4': 20 }],
+    ])
+  })
+
+  test('a copy whose issuer is no identifier of the ecosystem entry is not listed from its fetch', async () => {
+    const eco = party(world, 'e.example')
+    const stranger = party(world, 'd.example')
+    const jsc = publishVtjsc(world, stranger, '/jsc.json')
+    world.setDid('d.example', didDocument({ did: stranger.did, keys: [{ fragment: 'key-1', key: stranger.key }] }))
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const a = party(world, 'a.example')
+    publishParty(world, a, [
+      { fragment: SERVICE, path: '/vp.json', credentials: [selfVtc(world, a, { schemaUrl: jsc })] },
+    ])
+    await entry(1, 1, eco.did)
+    await entry(2, 2, a.did)
+    await entry(3, 3, stranger.did)
+    await insertEcosystem()
+    await insertSchema(1)
+    await work(10, WORK_KIND.FETCH_DID, '2', 2, { did: a.did })
+    await work(10, WORK_KIND.FETCH_DID, '3', 3, { did: stranger.did })
+    await phase2(10)
+    expect(await t.db('vtjsc_record_v').where({ url: jsc })).toMatchObject([{ vpr_schema_id: '1', listed_from: {} }])
   })
 
   test('digest work re-evaluates the DIDs whose credentials carry the digest', async () => {
@@ -332,6 +417,7 @@ describe('phase 2 of the resolver', () => {
     const { p } = service('a.example')
     await entry(7, 1, p.did)
     await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+    await block(10)
     const runner = new ResolverRunner(t.db, hooks())
     const prepared = await runner.prepare(10)
     const bad = await t.db.transaction()

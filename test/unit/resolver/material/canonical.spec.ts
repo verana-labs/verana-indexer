@@ -6,8 +6,7 @@ import {
   digestJcs,
   instantAfter,
   jcs,
-  parseRfc3339,
-  rfc3339ToNs,
+  parseDateTimeStamp,
   sha256Hex,
 } from '../../../../src/resolver/material/canonical'
 import { digestOf, jcsOracle } from '../../../helper/resolver/signer'
@@ -132,35 +131,84 @@ describe('digestJCS', () => {
 })
 
 describe('helpers', () => {
-  test('rfc3339ToNs', () => {
-    expect(rfc3339ToNs('2026-12-01T00:00:00Z')).toBe(1796083200000000000n)
-    expect(rfc3339ToNs('2026-12-01T00:00:00.123456789Z')).toBe(1796083200123456789n)
-    expect(rfc3339ToNs('2026-12-01T02:00:00+02:00')).toBe(1796083200000000000n)
-    expect(rfc3339ToNs('2026-12-01')).toBeNull()
-    expect(rfc3339ToNs('yesterday')).toBeNull()
-    expect(rfc3339ToNs(5)).toBeNull()
-    expect(rfc3339ToNs('2026-13-01T00:00:00Z')).toBeNull()
+  const S = 1_000_000_000n
+  const ns = (text: string): bigint | undefined => parseDateTimeStamp(text)?.ns
+
+  test('parseDateTimeStamp reads full precision and keeps the sub-nanosecond rest', () => {
+    expect(parseDateTimeStamp('2026-12-01T00:00:00Z')).toEqual({ ns: 1796083200n * S, rest: false })
+    expect(parseDateTimeStamp('2026-12-01T00:00:00.123456789Z')).toEqual({ ns: 1796083200123456789n, rest: false })
+    expect(parseDateTimeStamp('2026-12-01T00:00:00.1234567891Z')).toEqual({ ns: 1796083200123456789n, rest: true })
+    expect(parseDateTimeStamp('2026-12-01T00:00:00.1234567890Z')).toEqual({ ns: 1796083200123456789n, rest: false })
+    expect(ns('2026-12-01T02:00:00+02:00')).toBe(1796083200n * S)
+    expect(ns('2026-11-30T20:30:00-03:30')).toBe(1796083200n * S)
   })
 
-  test('parseRfc3339 reads full precision, validates the calendar and keeps the sub-nanosecond rest', () => {
-    expect(parseRfc3339('2026-12-01T00:00:00.1234567891Z')).toEqual({ ns: 1796083200123456789n, rest: true })
-    expect(parseRfc3339('2026-12-01T00:00:00.1234567890Z')).toEqual({ ns: 1796083200123456789n, rest: false })
-    expect(parseRfc3339('2026-12-01t00:00:00z')?.ns).toBe(1796083200000000000n)
-    expect(parseRfc3339('2026-12-01T00:00:60Z')?.ns).toBe(1796083260000000000n)
+  test('the same form without an offset is read as UTC', () => {
+    expect(ns('2026-12-01T00:00:00')).toBe(1796083200n * S)
+    expect(ns('2026-12-01T00:00:00.5')).toBe(1796083200500000000n)
+  })
+
+  // XML Schema 1.1 dateTimeStamp: uppercase T and Z, seconds 00 to 59, hours 00 to 23 or 24:00:00, offsets up to 14:00
+  test('forms outside the XML Schema 1.1 lexical form are not dates', () => {
     for (const bad of [
+      '2026-12-01t00:00:00Z',
+      '2026-12-01T00:00:00z',
+      '2026-12-01T00:00:60Z',
+      '2026-12-01T00:60:00Z',
+      '2026-12-01T25:00:00Z',
+      '2026-12-01T24:00:01Z',
+      '2026-12-01T24:00:00.5Z',
+      '2026-12-01T00:00:00+14:01',
+      '2026-12-01T00:00:00+15:00',
+      '2026-12-01T00:00:00+23:59',
+      '2026-12-01T00:00:00+0100',
+      '2026-12-01T00:00:00+01:60',
+      '2026-12-01T00:00:00.Z',
+      '2026-12-01 00:00:00Z',
+      '2026-12-01',
+      '2026-13-01T00:00:00Z',
+      '2026-00-01T00:00:00Z',
+      '2026-12-00T00:00:00Z',
+      '2026-12-32T00:00:00Z',
       '2026-02-29T00:00:00Z',
       '2026-04-31T00:00:00Z',
-      '2026-12-01T24:00:00Z',
-      '2026-12-01T00:60:00Z',
-      '2026-12-01T00:00:61Z',
-      '2026-12-01T00:00:00+24:00',
-      '2026-12-01T00:00:00',
-      '2026-12-01T00:00:00.Z',
-      '10000-01-01T00:00:00Z',
-      '0000-01-01T00:00:00+01:00',
+      '026-12-01T00:00:00Z',
+      '02026-12-01T00:00:00Z',
+      '+2026-12-01T00:00:00Z',
+      'yesterday',
+      '',
     ])
-      expect([bad, parseRfc3339(bad)]).toEqual([bad, null])
-    expect(parseRfc3339('2028-02-29T00:00:00Z')).not.toBeNull()
+      expect([bad, parseDateTimeStamp(bad)]).toEqual([bad, null])
+    expect(parseDateTimeStamp(5)).toBeNull()
+    expect(parseDateTimeStamp(null)).toBeNull()
+  })
+
+  test('the calendar is proleptic Gregorian', () => {
+    expect(ns('2028-02-29T00:00:00Z')).toBe(1835395200n * S)
+    expect(ns('2000-02-29T00:00:00Z')).toBe(951782400n * S)
+    expect(parseDateTimeStamp('1900-02-29T00:00:00Z')).toBeNull()
+    expect(ns('0000-02-29T00:00:00Z')).toBe((-62167219200n + 59n * 86400n) * S)
+  })
+
+  test('24:00:00 is the end of the day, the start of the next', () => {
+    expect(ns('2026-12-01T24:00:00Z')).toBe(1796169600n * S)
+    expect(ns('2026-12-01T24:00:00.000Z')).toBe(1796169600n * S)
+    expect(ns('2026-12-31T24:00:00Z')).toBe(ns('2027-01-01T00:00:00Z'))
+  })
+
+  test('offsets reach 14:00 and 13:59', () => {
+    expect(ns('2026-12-01T14:00:00+14:00')).toBe(1796083200n * S)
+    expect(ns('2026-11-30T10:00:00-14:00')).toBe(1796083200n * S + 0n)
+    expect(ns('2026-12-01T13:59:00+13:59')).toBe(1796083200n * S)
+  })
+
+  test('years outside 0001 to 9999 are dates, at full precision', () => {
+    expect(ns('0000-01-01T00:00:00Z')).toBe(-62167219200n * S)
+    expect(ns('-0001-01-01T00:00:00Z')).toBe(-62198755200n * S)
+    expect(ns('-0004-01-01T00:00:00Z')).toBe(-62293449600n * S)
+    expect(ns('9999-12-31T23:59:59Z')).toBe((253402300800n - 1n) * S)
+    expect(ns('10000-01-01T00:00:00Z')).toBe(253402300800n * S)
+    expect(ns('12026-01-01T00:00:00Z')).toBe(317336745600n * S)
   })
 
   test('instantAfter: an instant with a rest is after the whole nanosecond it starts with', () => {

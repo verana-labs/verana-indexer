@@ -1,5 +1,6 @@
 // issuerAuthorizations: the NO_DIGEST authorization test of one schema for a DID, at the evaluated time
 
+import { windowEndOf } from '../../modules/vs/vid_history'
 import { OPEN_MODE } from './credential'
 import type { Evaluator, PairEval } from './evaluator'
 import type { Exclusion } from './exclusion'
@@ -29,7 +30,7 @@ const failure = (rule: string, code: FailureCode): Failure => ({ rule, code })
 // Each part of `expiresAtTime` that can end is one helper (IDX-VT-EVAL-5): a date that is still to come, or the past
 // date of an end with nothing in its place
 
-// The latest `effective_until` among the entries that pass, none when one of them has none
+// The latest `effective_until` among the entries that pass, none when one of them has none or none passes
 const entriesEnd = (passing: AccreditationRow[]): Ns | null =>
   passing.length > 0 && passing.every((a) => a.effectiveUntil !== null)
     ? latest(passing.map((a) => a.effectiveUntil as Ns))
@@ -59,10 +60,8 @@ function acceptanceDate(acceptance: AcceptanceRow | null, at: Ns): Ns | null {
 function closedWindowsDate(rows: IdentifierRow[], at: Ns): Ns | null {
   return latest(
     rows
-      .filter(
-        (r) => r.acquiredAt <= at && r.replacedAt !== null && r.transitionUntil !== null && at >= r.transitionUntil
-      )
-      .map((r) => r.transitionUntil as Ns)
+      .filter((r) => r.acquiredAt <= at && r.replacedAt !== null && at >= (windowEndOf(r) as Ns))
+      .map((r) => windowEndOf(r) as Ns)
   )
 }
 
@@ -127,7 +126,7 @@ export async function issuerAuthorization(
   // while the OPEN mode authorizes, the ISSUER entries give no date, neither past nor future
   const viaOpen = openHolds
   const expiresAtTime = earliest([
-    viaOpen ? null : pick !== null ? entriesEnd(recognized) : entriesEndedDate(accs, T),
+    viaOpen ? null : pick !== null ? entriesEnd(recognized.filter((a) => !a.excludedAbove)) : entriesEndedDate(accs, T),
     acceptanceDate(acceptance, T),
     entry?.role === 'FORMER' ? entry.transitionUntil : null,
     entries.length === 0 ? closedWindowsDate(rows, T) : null,

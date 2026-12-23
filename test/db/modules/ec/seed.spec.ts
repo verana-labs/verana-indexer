@@ -5,7 +5,7 @@ import { corporationOf } from '../../../../src/core/store/policy_map'
 import type { GenesisInfo } from '../../../../src/core/types'
 import co from '../../../../src/modules/co'
 import ec from '../../../../src/modules/ec'
-import { vsRowsOf } from '../../../../src/modules/ec/vs_history'
+import { vsRowsOf, windowEndOf } from '../../../../src/modules/ec/vs_history'
 import gf from '../../../../src/modules/gf'
 import vs from '../../../../src/modules/vs'
 import { blockCtx, openTestDb, type TestDb } from '../../core/harness'
@@ -249,9 +249,18 @@ describe('restart from an export', () => {
       [2, 10, null],
     ])
     expect(rows[0].until).toBe(RESTART_TIME)
-    expect(rows[0].transitionUntil).toBe(RESTART_TIME)
+    expect(rows[0].transitionUntil).toBeNull()
+    expect(windowEndOf(rows[0])).toBe(RESTART_TIME)
+    expect(windowEndOf(rows[1])).toBeNull()
     expect(rows[1].from).toBe(RESTART_TIME)
     expect(await live('1')).toMatchObject({ vs_id: '2' })
+  })
+
+  test('E26 a row closed with no window serves a null transition_until and is a window that ended at genesis_time', async () => {
+    await first()
+    await seed(10, RESTART_TIME, state([ecosystem(1, 2), ecosystem(2, 3)]), true)
+    const [closed] = await t.db('ecosystem_vs_history').where({ ecosystem_id: '1', vs_id: '1' })
+    expect([closed.until_at, closed.until_height, closed.transition_until]).toEqual([String(RESTART_TIME), '10', null])
   })
 
   test('E26 an equal vs_id leaves the identifier rows alone', async () => {

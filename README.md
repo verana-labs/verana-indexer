@@ -96,7 +96,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
-| `ECS_WHITELIST` | Ecosystem ids of the WL-ECS list (decimal ids of the indexed VPR, not DIDs), comma or space separated; an entry that is not an id stops the start; each change is kept as a version that is in force from the next block, and shown by Get Indexer Status | empty |
+| `ECS_WHITELIST` | Entries of the WL-ECS list, comma or space separated, each `ID@TIME`: a decimal id of the indexed VPR (not a DID) and the time the operator listed it (`dateTimeStamp`, a value with no offset is UTC). An entry with no time or an invalid one is void, as is one whose Ecosystem does not exist or was created after the time. An item whose id is not an id stops the start; each change of the entries is kept as a version that is in force from the next block, and the ids in force are shown by Get Indexer Status | empty |
 | `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses; a public network must leave it off | `false` |
 | `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | fetches in flight at once, and per host | `32`, `4` |
 

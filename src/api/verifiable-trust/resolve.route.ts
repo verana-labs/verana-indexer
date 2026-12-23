@@ -52,7 +52,7 @@ async function resolve(ctx: RouteCtx): Promise<Record<string, unknown>> {
     ...(req.issuerAuthorizations ? { issuerAuthorizations: req.issuerAuthorizations } : {}),
   })
   if (outcome.kind === 'not_found') throw notFound('no verifiable service held this identifier at or before the block')
-  if (outcome.kind === 'bad_vs_id') throw badRequest('vsId names an entry this identifier does not match')
+  if (outcome.kind === 'bad_vs_id') throw badRequest('vsId names an entry that neither holds nor held this identifier')
   const body = outcome.body
   const vsId = body.vsId as string
   if (req.corporation) {

@@ -1,13 +1,16 @@
 import type { Db } from '../core/types'
 import { toRowNumber } from '../core/types'
+import { qualifiesForListing } from './eval/vtjscs'
 import { jcs } from './material/canonical'
 import { DbMaterialStore } from './material/db_store'
 import { documentUrl } from './material/did_web'
-import { vtjscRecord } from './material/evaluate'
+import { type VtjscRecord, vtjscRecord } from './material/evaluate'
 import { type DidFetch, type FetchFn, transportFetch } from './material/fetcher'
 import { blockFetcher, reevaluate, storeReader } from './material/store'
 import type { FetchRecord } from './material/types'
+import { dbRecordState } from './record_state'
 import type { FetchWave, Outcome, ResolverHooks, StoredWork, Target, WorkContext } from './runner'
+import { listingWorldAt } from './state/listing_world'
 import { recordEnvelopes } from './stream/store'
 import { WORK_KIND } from './work'
 
@@ -93,21 +96,35 @@ async function noMaterial(db: Db): Promise<string[]> {
   return (rows as Row[]).map((r) => r.vid as string)
 }
 
+async function vprIdOf(db: Db): Promise<string> {
+  const state = (await db('indexer_state').where('id', 1).first('vpr_id')) as Row | undefined
+  return (state?.vpr_id as string | null) ?? ''
+}
+
+// Whether the schema exists in the state at the end of the block
+async function schemaExists(db: Db, height: number, schemaId: number): Promise<boolean> {
+  const row = await db('credential_schema_v')
+    .where('entry_id', String(schemaId))
+    .where('valid_from', '<=', String(height))
+    .first('entry_id')
+  return row !== undefined
+}
+
 // The VTJSCs a credential result of the Ecosystems owned through `did` references
-async function ecosystemVtjscs(db: Db, dids: readonly string[]): Promise<string[]> {
+async function ecosystemVtjscs(db: Db, dids: readonly string[], vprId: string): Promise<string[]> {
   if (dids.length === 0) return []
   const { rows } = await db.raw(
     `SELECT DISTINCT r.url FROM ecosystem_v e
      JOIN vid_history h ON h.vs_id = e.vs_id AND h.replaced_at IS NULL
      JOIN credential_schema_v s ON s.ecosystem_id = e.entry_id AND s.valid_to IS NULL
-     JOIN vtjsc_record_v r ON r.vpr_schema_id = s.entry_id AND r.valid_to IS NULL AND r.resolves
+     JOIN vtjsc_record_v r ON r.vpr_ref = ? || s.entry_id::text AND r.valid_to IS NULL AND r.resolves
      WHERE e.valid_to IS NULL AND h.vid = ANY(?::text[])
        AND EXISTS (
          SELECT 1 FROM resolver_vtjsc_did d
          JOIN did_evaluation_v ev ON ev.did = d.did AND ev.valid_from = d.eval_from AND ev.valid_to IS NULL
          WHERE d.url = r.url)
      ORDER BY r.url`,
-    [[...dids]]
+    [`vpr:verana:${vprId}:cs:`, [...dids]]
   )
   return (rows as Row[]).map((r) => r.url as string)
 }
@@ -196,6 +213,17 @@ async function pool<T, R>(items: readonly T[], limit: number, fn: (item: T) => P
   return out
 }
 
+// The ecosystem whose listing condition the copy of a record meets at the end of its fetch block
+async function listingBlock(db: Db, height: number, record: VtjscRecord): Promise<{ ecosystemId: string } | null> {
+  if (record.vprSchemaId === null) return null
+  const schemaId = String(record.vprSchemaId)
+  const world = await listingWorldAt(db, height, [schemaId])
+  const ecosystemId = world.ecosystemOf(schemaId)
+  if (ecosystemId === null) return null
+  const version = { schemaId, signerDid: record.signerDid, proofValid: record.proof?.valid ?? null }
+  return qualifiesForListing(version, ecosystemId, world) ? { ecosystemId } : null
+}
+
 // What a record of a VTJSC holds, for comparing a new one with the stored one
 const sameRecord = (a: unknown, b: unknown): boolean => jcs(a as never) === jcs(b as never)
 
@@ -218,7 +246,7 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       for (const r of done) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
       await db.transaction((trx) => new DbMaterialStore(trx).saveFetches(done, true))
     }
-    await fetcher.fetchVtjscs(await ecosystemVtjscs(db, dids))
+    await fetcher.fetchVtjscs(await ecosystemVtjscs(db, dids, await vprIdOf(db)))
     const records = fetcher.records()
     for (const r of records) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
     const fetched = results.filter((r) => r.status === 'FETCHED')
@@ -251,12 +279,15 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       await store.saveFetches(ctx.fetched.records, true)
       const urls = ctx.fetched.vtjscUrls
       if (urls.length === 0) return
-      const state = (await trx('indexer_state').where('id', 1).first('vpr_id')) as Row | undefined
-      const vprId = (state?.vpr_id as string | null) ?? ''
+      const vprId = await vprIdOf(trx)
       const reader = storeReader(store, ctx.height)
       for (const url of urls) {
-        const record = await vtjscRecord(url, reader, vprId)
+        const record = await vtjscRecord(url, reader, vprId, (id, at) => schemaExists(trx, at, id))
         const before = await store.vtjscRecordAt(url, ctx.height)
+        record.listedFrom = { ...(before?.listedFrom ?? {}) }
+        // the condition is read at the block of the copy, which a failed fetch does not replace
+        const listedAt = record.fetchedHeight === ctx.height ? await listingBlock(trx, ctx.height, record) : null
+        if (listedAt !== null) record.listedFrom[listedAt.ecosystemId] ??= ctx.height
         if (!before || !sameRecord(before, record)) await store.saveVtjscRecord(ctx.height, record)
       }
     },
@@ -297,7 +328,13 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       let changed = current.byDid.get(target.did)
       if (!changed) {
         const store = new DbMaterialStore(trx)
-        changed = reevaluate(store, storeReader(store, ctx.height), target.did, ctx.height).then((r) => r.changed)
+        changed = reevaluate(
+          store,
+          storeReader(store, ctx.height),
+          target.did,
+          ctx.height,
+          dbRecordState(trx, ctx.height)
+        ).then((r) => r.changed)
         current.byDid.set(target.did, changed)
       }
       return { target, changed: await changed }

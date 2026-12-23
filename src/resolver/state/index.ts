@@ -2,7 +2,7 @@ import { readApiState } from '../../api/framework/state'
 import { blockTimeNs } from '../../core/store/block_time'
 import type { Db } from '../../core/types'
 import type { EvalContext } from '../eval/types'
-import { ecsWhitelistAt } from '../whitelist'
+import { ecsInForce } from '../whitelist'
 import type { StatePoint } from './loader'
 import { SqlStateReader } from './reader'
 
@@ -36,12 +36,12 @@ export async function statePointAt(db: Db, height?: number, options: StatePointO
 // What the evaluation is asked for at a point: the indexed VPR, the history flag, the whitelist version in force
 export async function evalContextAt(db: Db, point: StatePoint): Promise<EvalContext> {
   const state = await readApiState(db)
-  const version = await ecsWhitelistAt(db, point.height)
+  const ecs = await ecsInForce(db, point.height)
   return {
     vprId: state.vprId ?? '',
     height: point.height,
     time: point.timeNs,
-    ecsWhitelist: version?.ecosystemIds ?? [],
+    ecsWhitelist: ecs.ids,
     historyComplete: state.historyComplete,
   }
 }

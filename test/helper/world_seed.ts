@@ -9,7 +9,6 @@ import { ensurePartition } from '../../src/core/store/partitions'
 import type { Trx } from '../../src/core/types'
 import { compositeKey } from '../../src/core/types'
 import { getConfigForEnv } from '../../src/knexfile'
-import { schemaIdOfRef } from '../../src/resolver/material/vtjsc'
 import { SELF_PRESENTATION } from '../../src/resolver/presented_index'
 import { openState } from '../../src/resolver/state'
 import { recordBlock, sqlView, writeRecord } from '../../src/resolver/stream'
@@ -29,7 +28,7 @@ import type {
 } from '../spec/m8/_contract'
 import { documentOf, instantNs, modelDigest, modelMethod, schemaTextOf, timeAt } from '../spec/m8/_world'
 import { notifyProcessed, startApi, syncRecording } from './api_harness'
-import { presentedIds } from './m8_seams'
+import { fetchOf, presentedIds, storedSchemaOf, storedVtjsc } from './m8_seams'
 
 type Row = Record<string, unknown>
 
@@ -169,6 +168,7 @@ export async function seedWorld(db: Knex, timeline: Timeline): Promise<SeedRepor
     await db('ecs_whitelist_version').insert({
       from_height: String(s.state.ecsWhitelistFromHeight),
       ecosystem_ids: [...s.state.ecsWhitelist],
+      entries: JSON.stringify(s.state.ecsWhitelist.map((id) => ({ id, listed: '9999-12-31T23:59:59Z' }))),
     })
   }
   let peg: string | null = null
@@ -643,7 +643,7 @@ export async function seedWorld(db: Knex, timeline: Timeline): Promise<SeedRepor
   )
 
   // material ----------------------------------------------------------------------------------------------------------------
-  await seedMaterial(db, snaps, nsAt, ns, timeline.vprId)
+  await seedMaterial(db, snaps, nsAt, ns, timeline.vprId, clock)
 
   // counters ---------------------------------------------------------------------------------------------------------------
   const counters: Row[] = []
@@ -778,8 +778,11 @@ async function seedMaterial(
   snaps: Snap[],
   nsAt: (h: number) => bigint,
   ns: (iso: string | null | undefined) => string | null,
-  vprId: string
+  vprId: string,
+  clockOf: Timeline['clock']
 ): Promise<void> {
+  // the state of the last snapshot at or before a block
+  const stateAt = (h: number): State => (snaps.filter((x) => x.height <= h).at(-1) ?? snaps[0]).state
   const evals = versions(snaps, (s) => {
     const m = new Map<string, { row: Row; extra?: unknown }>()
     for (const e of s.evaluations) m.set(e.did, { row: { did: e.did, _e: e }, extra: e })
@@ -848,6 +851,8 @@ async function seedMaterial(
         signature_valid: p.signatureValid,
         error: p.error,
         detail: jsonOf({
+          fetchedAtBlock: fetchOf(clockOf, e, p).fetchedAtBlock,
+          fetchedAtTime: fetchOf(clockOf, e, p).fetchedAtTime?.toString() ?? null,
           credentialIds: presentedIds(e, p),
           notYetValid: (p.notYetValid ?? []).map((n) => ({ id: n.id, validFromNs: ns(n.validFrom) })),
         }),
@@ -874,7 +879,14 @@ async function seedMaterial(
         proof_error: null,
         proof_method: c.proof.verificationMethod,
         proof_key: c.proof.key === null ? null : modelDigest(c.proof.key),
-        detail: jsonOf({ document: documentOf(c) }),
+        vtjsc_schema_id: storedSchemaOf(stateAt(v.from), vprId, c),
+        unlisted: c.unlisted === undefined || c.unlisted === null ? null : jsonOf(c.unlisted),
+        detail: jsonOf({
+          document: documentOf(c),
+          datesValid: c.datesValid ?? true,
+          validFromNs: ns(c.validFrom),
+          validUntilNs: ns(c.validUntil),
+        }),
       })
       const own = e.presentations.some(
         (p) =>
@@ -884,7 +896,13 @@ async function seedMaterial(
           SELF_PRESENTATION.test(p.serviceId)
       )
       if (own && c.vtjscUrl !== null) {
-        presented.set(`${c.vtjscUrl}|${e.did}|${v.from}`, { url: c.vtjscUrl, did: e.did, eval_from: String(v.from) })
+        const schemaId = storedSchemaOf(stateAt(v.from), vprId, c)
+        presented.set(`${c.vtjscUrl}|${schemaId}|${e.did}|${v.from}`, {
+          url: c.vtjscUrl,
+          schema_id: schemaId,
+          did: e.did,
+          eval_from: String(v.from),
+        })
       }
       if (c.issuerDid !== null) {
         issuers.set(`${c.issuerDid}|${e.did}|${v.from}`, {
@@ -907,7 +925,11 @@ async function seedMaterial(
     'vtjsc_record_v',
     versions(snaps, (s) => {
       const m = new Map<string, { row: Row }>()
-      for (const r of s.vtjsc)
+      for (const r of s.vtjsc) {
+        const stored = (({ vprSchemaId, listedFrom }) => ({
+          vpr_schema_id: vprSchemaId === null ? null : String(vprSchemaId),
+          listed_from: jsonOf(listedFrom),
+        }))(storedVtjsc(s, vprId, r))
         m.set(r.url, {
           row: {
             url: r.url,
@@ -915,7 +937,7 @@ async function seedMaterial(
             resolves: r.resolves,
             error: null,
             vpr_ref: r.vprRef,
-            vpr_schema_id: schemaIdOfRef(r.vprRef, vprId),
+            ...stored,
             digest_sri: r.digestSri,
             signer_did: r.signerDid,
             proof_valid: r.proof.ok,
@@ -925,6 +947,7 @@ async function seedMaterial(
             detail: jsonOf({}),
           },
         })
+      }
       return m
     }).map(stamp)
   )

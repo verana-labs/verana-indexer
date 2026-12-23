@@ -185,11 +185,22 @@ describe('over the database', () => {
     expect(await ports.heightsWithEnvelopes(1, 10, 10, ['service', 'trust'])).toEqual([10])
     expect(await ports.heightsWithEnvelopes(1, 10, 10, ['trust', 'credentials'])).toEqual([])
     const out = (await listChanges(ports, { fromBlock: 1, dids: ['did:web:a.test'], channels: ['service'] }, 10)) as {
-      blocks: { block: string; changes: { did: string; service: unknown }[] }[]
+      blocks: { block: string; ecsWhitelistFromHeight: string; changes: { did: string; service: unknown }[] }[]
       nextFromBlock: string | null
     }
     expect(out.nextFromBlock).toBeNull()
     expect(out.blocks.map((b) => b.block)).toEqual(['10'])
+    // no WL-ECS version yet: the initial height of the segment (L6930)
+    expect(out.blocks[0].ecsWhitelistFromHeight).toBe('1')
+    await t.db('ecs_whitelist_version').insert({ from_height: '9', ecosystem_ids: [], entries: '[]' })
+    const versioned = (await listChanges(
+      ports,
+      { fromBlock: 1, dids: ['did:web:a.test'], channels: ['service'] },
+      10
+    )) as {
+      blocks: { ecsWhitelistFromHeight: string }[]
+    }
+    expect(versioned.blocks.map((b) => b.ecsWhitelistFromHeight)).toEqual(['9'])
     expect(out.blocks[0].changes[0]).toMatchObject({ did: 'did:web:a.test', vsId: '2', service: { msgTypes: ['X'] } })
     const none = (await listChanges(ports, { fromBlock: 1, dids: ['did:web:c.test'], channels: ['service'] }, 10)) as {
       blocks: unknown[]

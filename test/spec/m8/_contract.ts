@@ -7,6 +7,7 @@
 //  - `Timeline` is a sequence of States by block. The HTTP seam seeds it into a database (one snapshot = the state
 //    from its block on, versioned like the real tables) and starts the real API over it.
 // The seams are loaded from `test/helper/m8_seams.ts`, which the implementation provides.
+import type { UnlistedOutcome } from '../../../src/resolver/material/evaluate'
 import type { Api } from '../m1b/_harness'
 
 export type Iso = string
@@ -238,12 +239,21 @@ export interface CredentialSpec {
   // digestJCS under both algorithms; null for another container
   digests: { sha384: string; sha512: string } | null
   proof: ProofSpec
+  // `validFrom` and `validUntil` are each absent or valid; true when absent
+  datesValid?: boolean
+  // the schema its VTJSC record named at the last fetch of the DID's material; the one its record names now when absent
+  vtjscSchemaId?: string | null
+  // for a record that no `vtjscs` lists: the schema, classification and checks 3 and 4 fixed at the re-evaluation
+  unlisted?: UnlistedOutcome | null
 }
 
 export interface PresentationSpec {
   serviceId: string
   endpoint: string
   fetched: boolean
+  // the block of the fetch in force and its time; the DID Document's block when absent, null when not fetched
+  fetchedAtBlock?: number | null
+  fetchedAtTime?: Iso | null
   signatureValid: boolean | null
   error: FetchErrorCode | null
   credentialKeys: string[]
@@ -274,6 +284,11 @@ export interface VtjscRecordSpec {
   digestSri: string | null
   signerDid: string | null
   proof: ProofSpec
+  // the schema its reference names when that schema existed at its fetch; derived from the reference when absent
+  vprSchemaId?: string | null
+  // per ecosystem id, the block of its first copy that met the listing condition; every block from 0 when absent and
+  // the copy qualifies
+  listedFrom?: Record<string, number>
 }
 
 export interface State {

@@ -1,3 +1,4 @@
+import { windowEndOf } from '../../modules/vs/vid_history'
 import type { IdentifierRow, MatchRole, Ns } from './types'
 import { compareIds } from './util'
 
@@ -98,17 +99,40 @@ export function chooseEntry(entries: EntryMatch[]): EntryMatch | null {
   return best
 }
 
-// The entry that last held the string when no row matches at T
+// Is `a` later than `b` as the last holder: an open row, else the later end of window, on a tie the later replacement
+function heldLater(a: IdentifierRow, b: IdentifierRow): boolean {
+  if (a.replacedAt === null || b.replacedAt === null) return a.replacedAt === null && b.replacedAt !== null
+  const x = windowEndOf(a) as Ns
+  const y = windowEndOf(b) as Ns
+  return x > y || (x === y && (a.replacedOrder ?? BigInt(0)) > (b.replacedOrder ?? BigInt(0)))
+}
+
+// The row of the entry that last held the string: the window that ended last, a row closed with no window included
 export function lastHolder(rows: IdentifierRow[]): IdentifierRow | null {
   let best: IdentifierRow | null = null
-  for (const r of rows) {
-    if (!best) {
-      best = r
-      continue
-    }
-    const a = r.replacedAt ?? BigInt(Number.MAX_SAFE_INTEGER)
-    const b = best.replacedAt ?? BigInt(Number.MAX_SAFE_INTEGER)
-    if (a > b || (a === b && (r.replacedOrder ?? BigInt(0)) > (best.replacedOrder ?? BigInt(0)))) best = r
-  }
+  for (const r of rows) if (best === null || heldLater(r, best)) best = r
   return best
+}
+
+// The entry Resolve evaluates for a DID, as an entry that holds or held it (a row of the DID and that entry was opened
+// at or before H, which `rows` are): the request's `vsId` when it names one, else the CURRENT match, else the FORMER
+// match replaced first, else the last entry that held the DID. `match` is null when the DID does not match the entry
+// at T; the result is null when `vsId` names an entry that never held the DID, or there is no row
+export interface EvaluatedEntry {
+  vsId: string
+  corporationId: string
+  match: EntryMatch | null
+}
+
+export function evaluatedEntry(rows: IdentifierRow[], at: Ns, vsId?: string): EvaluatedEntry | null {
+  const entries = groupByEntry(lookup(rows, at))
+  if (vsId !== undefined) {
+    const held = rows.find((r) => r.vsId === vsId)
+    if (!held) return null
+    return { vsId, corporationId: held.corporationId, match: entries.find((e) => e.vsId === vsId) ?? null }
+  }
+  const chosen = chooseEntry(entries)
+  if (chosen) return { vsId: chosen.vsId, corporationId: chosen.corporationId, match: chosen }
+  const last = lastHolder(rows)
+  return last ? { vsId: last.vsId, corporationId: last.corporationId, match: null } : null
 }

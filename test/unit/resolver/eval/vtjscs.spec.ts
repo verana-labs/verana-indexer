@@ -1,8 +1,8 @@
 import { describe, expect, test } from '@jest/globals'
-import { type ListingWorld, listed, qualifiesForListing } from '../../../../src/resolver/eval/vtjscs'
+import { type ListingWorld, qualifiesForListing } from '../../../../src/resolver/eval/vtjscs'
 
-// L6084: listed from the first copy that named a schema of the ecosystem with an issuer that is or was an identifier of
-// its entry (or a former entry) and a proof that verified; then while a copy is in force
+// L6086: a copy qualifies when it named a schema of the ecosystem, with an issuer that is or was an identifier of its
+// entry (or a former entry) and a proof that verified; the block of the first such copy is stored per ecosystem
 const world: ListingWorld = {
   ecosystemOf: (schema) => (schema === '1' || schema === '2' ? 'E1' : schema === '9' ? 'E2' : null),
   identifiersOf: (eco) => new Set(eco === 'E1' ? ['did:e', 'did:old'] : ['did:other']),
@@ -29,23 +29,5 @@ describe('qualifiesForListing', () => {
     ['a proof not verified', v('1', 'did:e', null)],
   ])('not for %s', (_n, version) => {
     expect(qualifiesForListing(version, 'E1', world)).toBe(false)
-  })
-})
-
-describe('listed', () => {
-  test('from the first qualifying copy, and after it whatever the proof of the copy in force', () => {
-    expect(listed([v('1', 'did:e', false), v('1', 'did:e', true)], 'E1', world)).toBe(true)
-    expect(listed([v('1', 'did:e', true), v('1', 'did:e', false)], 'E1', world)).toBe(true)
-    expect(listed([v('1', 'did:e', true), v('1', 'did:x', false)], 'E1', world)).toBe(true)
-  })
-
-  test('not while no copy qualified', () => {
-    expect(listed([v('1', 'did:e', false), v('1', 'did:x', true)], 'E1', world)).toBe(false)
-    expect(listed([], 'E1', world)).toBe(false)
-  })
-
-  test('not when the copy in force names no schema of the ecosystem', () => {
-    expect(listed([v('1', 'did:e', true), v('9', 'did:e', true)], 'E1', world)).toBe(false)
-    expect(listed([v('1', 'did:e', true), v(null, null, null)], 'E1', world)).toBe(false)
   })
 })

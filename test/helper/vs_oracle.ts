@@ -61,7 +61,6 @@ export async function readVsOracle(files: string[]): Promise<VsOracle> {
       if (row.kind === 'header') {
         // a continuation of the earlier chain has no genesis
         if (row.genesis === undefined) continue
-        const genesisTime = nsOf(row.genesis.genesis_time)
         const initial = Number(row.initial_height)
         for (const e of row.genesis.app_state.vs.verifiable_services ?? []) {
           const id = Number(e.id)
@@ -78,7 +77,7 @@ export async function readVsOracle(files: string[]): Promise<VsOracle> {
             })
           } else if (current.vid !== e.vid) {
             current.replacedHeight = initial
-            current.transitionUntil = genesisTime
+            current.transitionUntil = null
             openRow(id, e.vid, initial)
           }
         }
@@ -136,7 +135,13 @@ export function holdersAt(
   const holding = rows.filter((r) => r.replacedHeight === null || r.replacedHeight > height)
   const current = holding.sort((a, b) => a.vsId - b.vsId)[0] ?? null
   const former = rows
-    .filter((r) => r.replacedHeight !== null && r.replacedHeight <= height && time < (r.transitionUntil as bigint))
+    .filter(
+      (r) =>
+        r.replacedHeight !== null &&
+        r.replacedHeight <= height &&
+        r.transitionUntil !== null &&
+        time < r.transitionUntil
+    )
     .sort((a, b) => (b.replacedHeight as number) - (a.replacedHeight as number) || rows.indexOf(b) - rows.indexOf(a))
   return { current, former }
 }
@@ -145,11 +150,11 @@ export function holdersAt(
 // when none is; null while it still matches
 export function lastMatching(oracle: VsOracle, row: OracleRow): number | null {
   if (row.replacedHeight === null) return null
-  const until = row.transitionUntil as bigint
+  const until = row.transitionUntil
   let last = row.replacedHeight - 1
   let open = false
   for (const [h, time] of oracle.blockTimes) {
-    if (h < (row.replacedHeight as number) || time >= until) continue
+    if (until === null || h < (row.replacedHeight as number) || time >= until) continue
     last = Math.max(last, h)
     if (h === oracle.tip) open = true
   }

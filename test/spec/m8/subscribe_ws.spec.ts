@@ -69,6 +69,8 @@ describe('protocol', () => {
     expect([a.block, b.block]).toEqual([String(h1), String(h2)])
     expect(a.changes).toEqual([])
     expect(sameInstant(a.blockTime, T(h1))).toBe(true)
+    // every block message names the first block of the WL-ECS version in force (L6898)
+    expect([a.ecsWhitelistFromHeight, b.ecsWhitelistFromHeight]).toEqual(['1', '1'])
     ws.close()
   })
 
@@ -317,7 +319,14 @@ describe('List Changes returns what the stream delivered', () => {
       const delivered = (await ws.blocks(STEPS.length)).filter((m) => m.changes.length > 0)
       ws.close()
       const res = await get(live, `${CHANGES}?fromBlock=91&dids=${DID.a}&channels=trust,credentials`)
-      expect(res.json.blocks).toEqual(delivered.map(({ block, blockTime, changes }) => ({ block, blockTime, changes })))
+      expect(res.json.blocks).toEqual(
+        delivered.map(({ block, blockTime, ecsWhitelistFromHeight, changes }) => ({
+          block,
+          blockTime,
+          ecsWhitelistFromHeight,
+          changes,
+        }))
+      )
     } finally {
       await live.close()
     }
@@ -326,6 +335,29 @@ describe('List Changes returns what the stream delivered', () => {
   it('a block where only dates passed gives an empty page and nextFromBlock null', async () => {
     const res = await get(api, `${CHANGES}?fromBlock=${BASE_HEIGHT + STEPS.length}&dids=${DID.c}&channels=trust`)
     expect(res.json).toMatchObject({ blocks: [], nextFromBlock: null })
+  })
+
+  it('each block names the version of the WL-ECS list in force there; a new version gives no envelope of its own (L6930)', async () => {
+    const page = (from: number, did: string) => get(api, `${CHANGES}?fromBlock=${from}&dids=${did}&channels=trust`)
+    const before = await page(BASE_HEIGHT + 1, DID.a)
+    expect(before.json.blocks.map((b: any) => b.ecsWhitelistFromHeight)).toEqual(before.json.blocks.map(() => '1'))
+    // the version starts at a block with no change for C, then C changes two blocks later
+    const h = chain.height + 1
+    await chain.step((s) => {
+      s.ecsWhitelistFromHeight = h
+    })
+    expect((await page(h, DID.c)).json).toMatchObject({ blocks: [], nextFromBlock: null })
+    const h2 = await chain.step(
+      (s) => {
+        const { proof } = ev(s, DID.c).credentials[0]
+        proof.ok = !proof.ok
+      },
+      { events: [EVT('ac', 'trigger_resolver', { vs_id: '4', vid: DID.c }, 31)], fetches: [DID.c] }
+    )
+    const after = await page(h, DID.c)
+    conforms('changes', 'ListChangesResponse', after.json)
+    expect(after.json.blocks.map((b: any) => [b.block, b.ecsWhitelistFromHeight])).toEqual([[String(h2), String(h)]])
+    expect((await page(BASE_HEIGHT + 1, DID.a)).json.blocks[0].ecsWhitelistFromHeight).toBe('1')
   })
 })
 

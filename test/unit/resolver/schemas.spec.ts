@@ -7,7 +7,7 @@ describe('vendored resolver schemas', () => {
   test('every file of the folder is loaded, and the pin names the commit', () => {
     expect(readdirSync(defaultSchemaDir()).sort()).toEqual([...VT_SCHEMA_FILES])
     const pin = readFileSync(path.join(defaultSchemaDir(), '..', '..', 'SOURCE'), 'utf8')
-    expect(pin).toMatch(/commit 0ee6bd7/)
+    expect(pin).toMatch(/commit 3ce1f15/)
   })
 
   test('all files compile, cross-file references included', () => {

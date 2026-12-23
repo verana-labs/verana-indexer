@@ -1,8 +1,8 @@
-import { parseEcsWhitelist } from './whitelist'
+import { type EcsEntry, parseEcsWhitelist } from './whitelist'
 
 export interface ResolverSettings {
-  // Ecosystem ids of the WL-ECS list
-  ecsWhitelist: string[]
+  // entries of the WL-ECS list: an Ecosystem id and the time the operator listed it
+  ecsWhitelist: EcsEntry[]
   // local test network only: private addresses may be fetched
   allowPrivate: boolean
   // local test network only: host name suffixes whose addresses may be private (a redirect elsewhere is still refused)

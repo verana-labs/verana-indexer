@@ -82,7 +82,7 @@ async function syncRows(trx: Trx, ecosystems: Exported[], height: number, genesi
       const current = open.get(e.id)
       if (current === e.vsId) continue
       if (current !== undefined) {
-        await closeVsRow(trx, { ecosystemId: e.id, at: genesisTime, height, transitionUntil: genesisTime })
+        await closeVsRow(trx, { ecosystemId: e.id, at: genesisTime, height, transitionUntil: null })
         await openVsRow(trx, { ecosystemId: e.id, vsId: e.vsId, at: genesisTime, height })
       } else {
         const first = !known.has(e.id)

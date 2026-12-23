@@ -864,7 +864,7 @@ ResolveCredential	subject	derived	M8a	pending	6026
 ResolveCredential	issuedAtTime	derived	M8a	pending	6027	
 ResolveCredential	expiresAtTime	derived	M8a	pending	6028	
 ResolveCredential	trusted	derived	M8a	pending	6029	
-ResolveCredential	failure	derived	M8a	pending	6030	code CREDENTIAL_NOT_CONFORMANT in check 3 (TR-3)
+ResolveCredential	failure	derived	M8a	pending	6030	codes SCHEMA_NOT_RESOLVED, SCHEMA_NOT_PUBLIC, CREDENTIAL_NOT_CONFORMANT in check 3 (TR-3); CREDENTIAL_DATE_INVALID in check 6 (TR-2)
 ResolveCredential	claims	derived	M8a	pending	6031	
 ResolveCredential	evidence	derived	M8a	pending	6032	
 ResolveEvidence	identifiers	derived	M8a	pending	6038	

@@ -126,6 +126,11 @@ interface Subjects {
 
 type ResolveBody = Json | null
 
+interface Fetched {
+  fetchedAtBlock?: unknown
+  fetchedAtTime?: unknown
+}
+
 // Pairs compared at once; the Resolve bodies of a chunk are dropped before the next one
 const RESOLVE_CHUNK = 128
 
@@ -175,7 +180,7 @@ class Recorder {
 
   // contents -------------------------------------------------------------------------------------------------------------
 
-  // Resolve with `evidence` for the pair; null when the DID does not match the entry at the block
+  // Resolve with `evidence` for the pair at the view's block, `match` null when the DID no longer matches the entry
   private body(view: StreamView | null, p: PairRef): Promise<ResolveBody> {
     if (view === null) return Promise.resolve(null)
     let m = this.bodies.get(view)
@@ -213,9 +218,9 @@ class Recorder {
     return out
   }
 
-  // presentations and services as the Resolve body of the pair lists them
-  private async materialContent(view: StreamView | null, p: PairRef, kind: 'presentations' | 'services') {
-    if (view === null || !(await isPair(view, p))) return null
+  // presentations and services as the Resolve body of the pair lists them; the fetch block and time of a presentation are
+  // not part of what is compared
+  private async materialContent(view: StreamView, p: PairRef, kind: 'presentations' | 'services') {
     const m = await view.reader.material(p.did)
     const evidence = ((await this.body(view, p))?.evidence ?? null) as Json | null
     if (kind === 'services') {
@@ -225,7 +230,10 @@ class Recorder {
       }
     }
     return {
-      presentations: (m?.presentations ?? []).map((x) => ({ ...x, credentialKeys: [...x.credentialKeys].sort(cmp) })),
+      presentations: (m?.presentations ?? []).map((x) => {
+        const { fetchedAtBlock: _block, fetchedAtTime: _time, ...rest } = x as typeof x & Fetched
+        return { ...rest, credentialKeys: [...x.credentialKeys].sort(cmp) }
+      }),
       vtjscs: evidence?.vtjscs ?? null,
     }
   }
@@ -324,6 +332,8 @@ class Recorder {
         if (!did) continue
         if (vs) this.src.pair({ did, vsId: vs }, 'identifiers', idx)
         for (const p of await pairsOfDid(cur, did)) this.src.pair(p, 'identifiers', idx)
+        // the pair a DID had at the block before and no longer has: the entry that held it last, when another entry takes the string
+        if (this.prev) for (const p of await pairsOfDid(this.prev, did)) this.src.pair(p, 'identifiers', idx)
       }
     }
 
@@ -422,20 +432,23 @@ class Recorder {
 
   // contents compared ---------------------------------------------------------------------------------------------------------
 
-  private async pairBits(p: PairRef, sources: Map<Bit, Set<number>>): Promise<Map<Bit, unknown>> {
+  // `departed`: the DID matches other entries at the block and no longer its own, which it matched at the block before.
+  // The pair exists at the end of the block for this one envelope, with `match` null.
+  private async pairBits(p: PairRef, sources: Map<Bit, Set<number>>, departed: boolean): Promise<Map<Bit, unknown>> {
     const { prev, cur } = this
     const out = new Map<Bit, unknown>()
     const compare = async (bit: Bit, content: (v: StreamView | null) => Promise<unknown>): Promise<boolean> => {
       if (!sources.has(bit)) return false
       return !same(await content(prev), await content(cur))
     }
-    const exists = async (v: StreamView | null) => v !== null && (await isPair(v, p))
+    const exists = async (v: StreamView | null) => v !== null && ((departed && v === cur) || (await isPair(v, p)))
     const gated = (f: (v: StreamView) => Promise<unknown>) => async (v: StreamView | null) =>
       v !== null && (await exists(v)) ? f(v) : null
 
     if (sources.has('trust') || sources.has('credentials') || sources.has('identifiers')) {
       const body = await this.body(cur, p)
-      const before = await this.body(prev, p)
+      // a pair that did not exist at the block before has empty content there
+      const before = (await exists(prev)) ? await this.body(prev, p) : null
       if (body && sources.has('trust') && !same(this.trustOf(before), this.trustOf(body))) {
         out.set('trust', this.trustPayload(body, p))
       }
@@ -443,9 +456,20 @@ class Recorder {
       const ids = (b: ResolveBody) => (b ? (b.evidence as Json).identifiers : null)
       if (sources.has('identifiers') && !same(ids(before), ids(body))) out.set('identifiers', true)
     }
-    if (await compare('presentations', (v) => this.materialContent(v, p, 'presentations')))
+    if (
+      await compare(
+        'presentations',
+        gated((v) => this.materialContent(v, p, 'presentations'))
+      )
+    )
       out.set('presentations', true)
-    if (await compare('services', (v) => this.materialContent(v, p, 'services'))) out.set('services', true)
+    if (
+      await compare(
+        'services',
+        gated((v) => this.materialContent(v, p, 'services'))
+      )
+    )
+      out.set('services', true)
     for (const dep of [false, true]) {
       const bit: Bit = dep ? 'accreditationsDeposit' : 'accreditations'
       if (
@@ -524,19 +548,38 @@ class Recorder {
     return [...by.entries()].sort(([a], [b]) => a - b).map(([i, bits]) => ({ ...this.triggers[i], bits: [...bits] }))
   }
 
+  // the pair was one at the block before, and the DID matches other entries now but not the entry
+  private async departed(p: PairRef): Promise<boolean> {
+    if (this.prev === null || (await matchesOf(this.cur, p.did)).length === 0) return false
+    return isPair(this.prev, p)
+  }
+
+  // The match of a departed pair changes at the block: what Resolve derives for it is compared whenever it is named
+  private withResolved(bits: Map<Bit, Set<number>>): Map<Bit, Set<number>> {
+    const out = new Map(bits)
+    const named = bits.get('identifiers')
+    if (named)
+      for (const bit of ['trust', 'credentials'] as const) out.set(bit, new Set([...named, ...(bits.get(bit) ?? [])]))
+    return out
+  }
+
   async run(): Promise<BlockRecord> {
     if (this.block.genesis) await this.genesisSources(this.block.genesis, 0)
     for (const [i, ev] of this.block.events.entries()) await this.eventSources(ev, this.eventBase + i)
     await this.fetchSources()
 
     const pairs: PairEnvelope[] = []
-    // a pair whose DID matches other entries but not its own gets no envelope: those entries carry the change
-    const entries: { ref: PairRef; bits: Map<Bit, Set<number>> }[] = []
-    for (const e of this.src.pairs.values()) if (await isPair(this.cur, e.ref)) entries.push(e)
+    // a pair whose DID matches other entries but not its own gets an envelope at this block only; after it, those
+    // entries carry the change
+    const entries: { ref: PairRef; bits: Map<Bit, Set<number>>; departed: boolean }[] = []
+    for (const e of this.src.pairs.values()) {
+      if (await isPair(this.cur, e.ref)) entries.push({ ...e, departed: false })
+      else if (await this.departed(e.ref)) entries.push({ ...e, bits: this.withResolved(e.bits), departed: true })
+    }
     const results: Map<Bit, unknown>[] = []
     for (let at = 0; at < entries.length; at += RESOLVE_CHUNK) {
       const part = entries.slice(at, at + RESOLVE_CHUNK)
-      results.push(...(await Promise.all(part.map((e) => this.pairBits(e.ref, e.bits)))))
+      results.push(...(await Promise.all(part.map((e) => this.pairBits(e.ref, e.bits, e.departed)))))
       // a pair's bodies are read only by its own comparison
       this.bodies.clear()
     }

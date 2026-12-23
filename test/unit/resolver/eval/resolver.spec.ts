@@ -4,7 +4,7 @@ import { createResolver, credentialsOf, resolve } from '../../../../src/resolver
 import type { StateReader } from '../../../../src/resolver/eval/types'
 import { contextOf, readerOf } from '../../../helper/m8_seams'
 import type { EvalPoint } from '../../../spec/m8/_contract'
-import { baseline, cr, DID, ev, mkEvaluation, point, resultOf, withProbe } from '../../../spec/m8/_world'
+import { baseline, cr, DID, ev, mkEvaluation, point, resultOf, vtj, withProbe } from '../../../spec/m8/_world'
 
 const setup = (p: EvalPoint) => ({ reader: readerOf(p), ctx: contextOf(p) })
 
@@ -126,5 +126,101 @@ describe('Resolver', () => {
     expect(body(full).services).toHaveLength(1)
     expect(resultOf(body(full), 'sc-a').claims).toEqual({ name: 'Alpha Service' })
     expect(resultOf(body(plain), 'sc-a').claims).toBeUndefined()
+  })
+})
+
+// L5799: valid dates are compared as instants at full precision; one before the year 0001 or after the year 9999 is
+// returned, and enters `expiresAtTime`, as the first instant of 0001 or the last of 9999
+interface Probed {
+  trusted: boolean
+  failure: { code: string } | null
+  expiresAtTime: string | null
+  evidence: { validFrom: string | null; validUntil: string | null }
+}
+
+describe('dates outside the years 0001 to 9999 (L5799)', () => {
+  const secs = (n: string): bigint => BigInt(n) * BigInt(1_000_000_000)
+  const YEAR_12026 = secs('317336745600')
+  const YEAR_MINUS_4 = secs('-62293536000')
+  const FIRST = '0001-01-01T00:00:00Z'
+  const LAST = '9999-12-31T23:59:59.999999999Z'
+
+  async function probeWith(dates: { validFrom?: bigint; validUntil?: bigint }, request = {}): Promise<Probed> {
+    const { reader, ctx } = setup(point(withProbe()))
+    const wrapped: StateReader = {
+      ...reader,
+      material: async (did) => {
+        const m = await reader.material(did)
+        return m && { ...m, credentials: m.credentials.map((c) => (c.key === 'p' ? { ...c, ...dates } : c)) }
+      },
+    }
+    const out = await resolve(wrapped, ctx, { did: DID.c, ...request })
+    if (out.kind !== 'ok') throw new Error(out.kind)
+    return resultOf(out.body, 'p') as Probed
+  }
+
+  it('a validUntil after 9999 is after T: the credential passes, and its end is the last instant of 9999', async () => {
+    const p = await probeWith({ validUntil: YEAR_12026 }, { evidence: true })
+    expect(p).toMatchObject({ trusted: true, failure: null, expiresAtTime: LAST })
+    expect(p.evidence.validUntil).toBe(LAST)
+  })
+
+  it('a validFrom before 0001 is returned as the first instant of 0001, and is long past', async () => {
+    const p = await probeWith({ validFrom: YEAR_MINUS_4 }, { evidence: true })
+    expect(p).toMatchObject({ trusted: true, failure: null })
+    expect(p.evidence.validFrom).toBe(FIRST)
+  })
+
+  it('a validUntil before 0001 has ended: CREDENTIAL_EXPIRED, with the first instant of 0001 as its end', async () => {
+    const p = await probeWith({ validUntil: YEAR_MINUS_4 }, { evidence: true })
+    expect(p).toMatchObject({ trusted: false, failure: { code: 'CREDENTIAL_EXPIRED' }, expiresAtTime: FIRST })
+    expect(p.evidence.validUntil).toBe(FIRST)
+  })
+
+  it('a date inside the range keeps its full precision', async () => {
+    const at = BigInt('1771000000123456789')
+    const p = await probeWith(
+      { validUntil: at + BigInt(86400) * BigInt(1_000_000_000) * BigInt(365) },
+      { evidence: true }
+    )
+    expect(p.evidence.validUntil).toMatch(/\.[0-9]{9}Z$/)
+  })
+})
+
+// L5970: the schema a record names for a credential is the one it names at H when it is the one stored with the
+// credential, and none otherwise; credentialsOf follows
+describe('the schema of a credential and its stored schema (L5970)', () => {
+  const failureOf = async (s: ReturnType<typeof withProbe>) => {
+    const { reader, ctx } = setup(point(s))
+    const out = await credentialsOf(reader, ctx, DID.c, '4')
+    return out.find((c) => c.id === 'https://creds.test/p.json')
+  }
+
+  it('the record names the stored schema: the credential is read under it', async () => {
+    const s = withProbe()
+    cr(s, 'p').vtjscSchemaId = '3'
+    expect(await failureOf(s)).toMatchObject({ schemaId: '3', trusted: true })
+  })
+
+  it('the record names another schema than the stored one: SCHEMA_NOT_RESOLVED, no schema, not read under the other', async () => {
+    const s = withProbe()
+    cr(s, 'p').vtjscSchemaId = '2'
+    expect(await failureOf(s)).toMatchObject({
+      schemaId: null,
+      trusted: false,
+      failure: { code: 'SCHEMA_NOT_RESOLVED' },
+    })
+  })
+
+  it('nothing stored for the credential: SCHEMA_NOT_RESOLVED', async () => {
+    const s = withProbe()
+    cr(s, 'p').vtjscSchemaId = null
+    expect(await failureOf(s)).toMatchObject({ schemaId: null, failure: { code: 'SCHEMA_NOT_RESOLVED' } })
+  })
+
+  it('a record that names a schema that did not exist at its fetch names none', async () => {
+    const s = withProbe()
+    vtj(s, '3').vprSchemaId = null
+    expect(await failureOf(s)).toMatchObject({ schemaId: null, failure: { code: 'SCHEMA_NOT_RESOLVED' } })
   })
 })

@@ -15,8 +15,9 @@ import type {
   ResolveRequest,
   StateReader,
   VtjscListing,
+  VtjscRow,
 } from '../../src/resolver/eval/types'
-import { type ListingWorld, listed as listedRecord } from '../../src/resolver/eval/vtjscs'
+import { type ListingWorld, qualifiesForListing } from '../../src/resolver/eval/vtjscs'
 import { schemaIdOfRef } from '../../src/resolver/material/vtjsc'
 import type {
   BlockInput,
@@ -38,6 +39,58 @@ export const presentedIds = (
   p: { credentialKeys: string[]; credentialIds?: (string | null)[] }
 ): (string | null)[] =>
   p.credentialIds ?? p.credentialKeys.map((k) => e.credentials.find((c) => c.key === k)?.id ?? null)
+
+// What a VTJSC record stores besides its bytes: the schema its reference names when that schema existed, and per ecosystem
+// the block of its first qualifying copy (every block from 0 when the model does not say)
+export function storedVtjsc(
+  s: EvalPoint['state'],
+  vprId: string,
+  r: EvalPoint['state']['vtjsc'][number]
+): { vprSchemaId: string | null; listedFrom: Record<string, number> } {
+  const id = r.resolves ? schemaIdOfRef(r.vprRef, vprId) : null
+  const named = id !== null && s.schemas.some((x) => x.id === String(id)) ? String(id) : null
+  const vprSchemaId = r.vprSchemaId === undefined ? named : r.vprSchemaId
+  const ecosystemId = s.schemas.find((x) => x.id === vprSchemaId)?.ecosystemId
+  const world: ListingWorld = {
+    ecosystemOf: (schemaId) => s.schemas.find((x) => x.id === schemaId)?.ecosystemId ?? null,
+    identifiersOf: (eco) => {
+      const e = s.ecosystems.find((x) => x.id === eco)
+      const entries = new Set([e?.vsId, ...(e?.vsHistory.map((h) => h.vsId) ?? [])])
+      return new Set(s.services.filter((x) => entries.has(x.id)).flatMap((x) => x.vids.map((v) => v.vid)))
+    },
+  }
+  const qualifies =
+    ecosystemId !== undefined &&
+    qualifiesForListing({ schemaId: vprSchemaId, signerDid: r.signerDid, proofValid: r.proof.ok }, ecosystemId, world)
+  return {
+    vprSchemaId,
+    listedFrom: r.listedFrom ?? (qualifies && ecosystemId !== undefined ? { [ecosystemId]: 0 } : {}),
+  }
+}
+
+// The block of the fetch of a presentation in force and its time: the DID Document's block unless the model says
+export function fetchOf(
+  clock: EvalPoint['clock'],
+  e: EvalPoint['state']['evaluations'][number],
+  x: { fetched: boolean; fetchedAtBlock?: number | null; fetchedAtTime?: string | null }
+): { fetchedAtBlock: number | null; fetchedAtTime: bigint | null } {
+  const block = x.fetched ? (x.fetchedAtBlock !== undefined ? x.fetchedAtBlock : e.didDocumentFetchedAtBlock) : null
+  const iso = x.fetchedAtTime !== undefined ? x.fetchedAtTime : block === null ? null : timeAt(clock, block)
+  return { fetchedAtBlock: block, fetchedAtTime: iso === null ? null : parseTimeNs(iso) }
+}
+
+// The schema the record of a credential named at the last fetch of its DID's material: the one the record names now
+// unless the model says
+export function storedSchemaOf(
+  s: EvalPoint['state'],
+  vprId: string,
+  c: { vtjscUrl: string | null; vtjscSchemaId?: string | null }
+): string | null {
+  if (c.vtjscSchemaId !== undefined) return c.vtjscSchemaId
+  const r = c.vtjscUrl === null ? undefined : s.vtjsc.find((v) => v.url === c.vtjscUrl)
+  const id = r?.resolves ? schemaIdOfRef(r.vprRef, vprId) : null
+  return id === null ? null : String(id)
+}
 
 export function readerOf(p: EvalPoint): StateReader {
   const s = p.state
@@ -78,6 +131,15 @@ export function readerOf(p: EvalPoint): StateReader {
     ...(x.error === undefined ? {} : { error: x.error }),
     verificationMethod: x.verificationMethod,
     digestSri: x.key === null ? null : modelDigest(x.key),
+  })
+  const vtjscRow = (r: EvalPoint['state']['vtjsc'][number]): VtjscRow => ({
+    url: r.url,
+    resolves: r.resolves,
+    vprRef: r.vprRef,
+    digestSri: r.digestSri,
+    signerDid: r.signerDid,
+    ...storedVtjsc(s, p.vprId, r),
+    proof: proof(r.proof),
   })
   return {
     async identifierRows(vid) {
@@ -138,6 +200,7 @@ export function readerOf(p: EvalPoint): StateReader {
               .map((h) => ({
                 formerVsId: h.vsId,
                 untilHeight: h.untilHeight as number,
+                until: at(h.untilHeight as number),
                 transitionUntil: ns(h.transitionUntil),
               })),
           }
@@ -145,26 +208,18 @@ export function readerOf(p: EvalPoint): StateReader {
     },
     async vtjsc(url) {
       const r = s.vtjsc.find((v) => v.url === url)
-      return r ? { ...r, proof: proof(r.proof) } : null
+      return r ? vtjscRow(r) : null
     },
     async vtjscsOf(vsId) {
       const ecosystems = s.ecosystems.filter((e) => e.vsId === vsId)
-      const world: ListingWorld = {
-        ecosystemOf: (schemaId) => s.schemas.find((x) => x.id === schemaId)?.ecosystemId ?? null,
-        identifiersOf: (ecosystemId) => {
-          const e = s.ecosystems.find((x) => x.id === ecosystemId)
-          const entries = new Set([e?.vsId, ...(e?.vsHistory.map((h) => h.vsId) ?? [])])
-          return new Set(s.services.filter((x) => entries.has(x.id)).flatMap((x) => x.vids.map((v) => v.vid)))
-        },
-      }
       const out: VtjscListing[] = []
       for (const r of s.vtjsc) {
-        const schemaId = schemaIdOfRef(r.vprRef, p.vprId)
-        const schema = s.schemas.find((x) => x.id === String(schemaId))
+        const row = vtjscRow(r)
+        const schema = s.schemas.find((x) => x.id === row.vprSchemaId)
         if (schema === undefined || r.signerDid === null || !ecosystems.some((e) => e.id === schema.ecosystemId))
           continue
-        const version = { schemaId: schema.id, signerDid: r.signerDid, proofValid: r.proof.ok }
-        if (!listedRecord([version], schema.ecosystemId, world)) continue
+        const from = row.listedFrom[schema.ecosystemId]
+        if (from === undefined || from > H) continue
         const used = proof(r.proof)
         out.push({
           url: r.url,
@@ -199,6 +254,7 @@ export function readerOf(p: EvalPoint): StateReader {
           serviceId: x.serviceId,
           endpoint: x.endpoint,
           fetched: x.fetched,
+          ...fetchOf(p.clock, e, x),
           signatureValid: x.signatureValid,
           error: x.error as FetchError | null,
           credentialKeys: x.credentialKeys,
@@ -214,11 +270,14 @@ export function readerOf(p: EvalPoint): StateReader {
           vtjscUrl: c.vtjscUrl,
           validFrom: ns(c.validFrom),
           validUntil: ns(c.validUntil),
+          datesValid: c.datesValid ?? true,
           validUntilRest: false,
           claims: c.claims,
           document: documentOf(c),
           digests: c.digests ? { sha384: b64(c.digests.sha384), sha512: b64(c.digests.sha512) } : null,
           proof: proof(c.proof),
+          vtjscSchemaId: storedSchemaOf(s, p.vprId, c),
+          unlisted: c.unlisted ?? null,
         })),
       }
     },

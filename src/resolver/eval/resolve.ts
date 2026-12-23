@@ -5,7 +5,7 @@ import type { CheckTable } from './check_table'
 import { EvalCx } from './context'
 import { type CredResult, Evaluator, type PairEval } from './evaluator'
 import type { Exclusion } from './exclusion'
-import { chooseEntry, type EntryMatch, groupByEntry, lastHolder, lookup } from './matching'
+import { evaluatedEntry, lookup } from './matching'
 import { resolvedNamesOf } from './names'
 import type {
   CredentialsOfResult,
@@ -20,7 +20,7 @@ import type {
   VerificationMethodRef,
   VtjscListing,
 } from './types'
-import { compareIds, isoOf, isoOrNull } from './util'
+import { clampNs, compareIds, isoClampedOrNull, isoOf, isoOrNull } from './util'
 
 type Json = Record<string, unknown>
 
@@ -92,23 +92,11 @@ export class Resolver {
     const T = cx.time
     const rows = await cx.rows(req.did)
     if (!rows.length) return { kind: 'not_found' }
-    const entries = groupByEntry(lookup(rows, T))
-    let chosen: EntryMatch | null
-    if (req.vsId !== undefined) {
-      chosen = entries.find((e) => e.vsId === req.vsId) ?? null
-      // the last entry that held the DID is accepted when the DID matches none
-      if (!chosen && !(entries.length === 0 && lastHolder(rows)?.vsId === req.vsId)) return { kind: 'bad_vs_id' }
-    } else chosen = chooseEntry(entries)
-    let ref: PairRef
-    let corporationId: string
-    if (chosen) {
-      ref = { did: req.did, vsId: chosen.vsId }
-      corporationId = chosen.corporationId
-    } else {
-      const last = lastHolder(rows) as NonNullable<ReturnType<typeof lastHolder>>
-      ref = { did: req.did, vsId: last.vsId }
-      corporationId = last.corporationId
-    }
+    const evaluated = evaluatedEntry(rows, T, req.vsId)
+    if (!evaluated) return { kind: 'bad_vs_id' }
+    const chosen = evaluated.match
+    const ref: PairRef = { did: req.did, vsId: evaluated.vsId }
+    const corporationId = evaluated.corporationId
     const pe = await ev.pair(ref)
     const results = await ev.results(pe)
     const trusted = await ev.trusted(ref)
@@ -195,9 +183,11 @@ export class Resolver {
       serviceId: p.serviceId,
       endpoint: p.endpoint,
       fetched: p.fetched,
+      fetchedAtBlock: p.fetchedAtBlock === null ? null : String(p.fetchedAtBlock),
+      fetchedAtTime: isoOrNull(p.fetchedAtTime),
       signatureValid: p.signatureValid,
       credentialIds: p.credentialIds,
-      notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFrom: isoOf(n.validFrom) })),
+      notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFrom: isoOf(clampNs(n.validFrom)) })),
       error: p.error,
     }))
   }
@@ -288,8 +278,8 @@ export class Resolver {
           }
         : null,
       exclusions: l.exclusions.map(exclusionJson),
-      validFrom: isoOrNull(c.validFrom),
-      validUntil: isoOrNull(c.validUntil),
+      validFrom: isoClampedOrNull(c.validFrom),
+      validUntil: isoClampedOrNull(c.validUntil),
     }
   }
 }

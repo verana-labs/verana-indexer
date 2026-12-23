@@ -41,6 +41,9 @@ export interface PresentationRecord {
   signatureValid: boolean | null
   signature: { code: ProofCode; detail: string | null } | null
   artifact: ArtifactRef | null
+  // the block of the fetch in force and its time in nanoseconds; null when nothing was fetched
+  fetchedAtBlock: number | null
+  fetchedAtTime: bigint | null
   // the ids of every credential it carries, those disregarded included
   credentialIds: (string | null)[]
   // identities of the credentials it carries that count; none when it is not signed by the controller
@@ -64,6 +67,8 @@ export interface CredentialRecord {
   // digits after the nanosecond that are not all zero
   validFromRest: boolean
   validUntilRest: boolean
+  // `validFrom` and `validUntil` are each absent or a `dateTimeStamp`
+  datesValid: boolean
   claims: Record<string, unknown> | null
   // the credential as carried; null for another container
   document: Record<string, unknown> | null
@@ -73,6 +78,40 @@ export interface CredentialRecord {
   presentations: number[]
   // null for another container than a W3C VTC
   proof: ProofOutcome | null
+  // the schema the `vpr:` reference of its VTJSC record named at the last fetch of the DID's material, whether or not
+  // that schema existed; null when the record had no copy in force or its reference did not resolve
+  vtjscSchemaId: number | null
+  // for a record that no `vtjscs` lists: what its re-evaluation fixes
+  unlisted: UnlistedOutcome | null
+}
+
+export interface CheckOutcome {
+  code: string | null
+  rule: string | null
+  unknown: boolean
+}
+
+// The schema a record names for a credential, its classification and the outcome of checks 3 and 4, as fixed at the
+// re-evaluation of the DID that presents the credential
+export interface UnlistedOutcome {
+  schemaId: string | null
+  ecosystemId: string | null
+  ecsKind: string | null
+  // the schema's `presentation_mode` is `PRESENTATION_MODE_PUBLIC`
+  public: boolean
+  schema: CheckOutcome
+  conformance: CheckOutcome
+  vtjscSigner: CheckOutcome
+}
+
+// What a re-evaluation reads of the indexed state at its block
+export interface RecordState {
+  // the schema the `vpr:` reference of the VTJSC record in force names; null when it has no copy in force or no reference
+  namedSchema(url: string): Promise<number | null>
+  // a `vtjscs` lists the record
+  listed(url: string): Promise<boolean>
+  // what the re-evaluation fixes for a credential whose record no `vtjscs` lists
+  unlisted(did: string, credential: CredentialRecord): Promise<UnlistedOutcome>
 }
 
 export type DidMethod = 'WEB' | 'UNSUPPORTED' | 'NOT_A_DID'
@@ -161,7 +200,8 @@ const noSigner = (): ProofOutcome => ({
 export async function evaluateDid(
   did: string,
   reader: ResourceReader,
-  previous: DidEvaluation | null = null
+  previous: DidEvaluation | null = null,
+  records: RecordState | null = null
 ): Promise<EvaluationResult> {
   const mapped = documentUrl(did)
   const empty: DidEvaluation = {
@@ -217,6 +257,8 @@ export async function evaluateDid(
         signatureValid: null,
         signature: null,
         artifact: vp ? ref(vp) : null,
+        fetchedAtBlock: vp ? vp.height : null,
+        fetchedAtTime: vp ? await reader.timeOfHeight(vp.height) : null,
         credentialIds: [],
         credentialIdentities: [],
         notYetValid: [],
@@ -242,13 +284,12 @@ export async function evaluateDid(
       record.signatureValid = read.signatureValid
       record.signature = { code: read.signature.code, detail: read.signature.detail ?? null }
       record.credentialIds = read.credentialIds
-      if (read.signatureValid)
-        signed.push({ record, credentials: read.credentials, time: await reader.timeOfHeight(vp.height) })
+      if (read.signatureValid) signed.push({ record, credentials: read.credentials, time: record.fetchedAtTime })
     }
   }
 
-  // a credential whose `validFrom` is later than the latest fetch of a signed presentation that carries it, or that has a
-  // date that is not an RFC 3339 date-time, is disregarded (IDX-VT-EVAL-3)
+  // a credential with valid dates whose `validFrom` is later than the latest fetch of a signed presentation that carries
+  // it is disregarded
   const latestFetch = new Map<string, bigint | null>()
   for (const p of signed)
     for (const c of p.credentials) {
@@ -260,11 +301,15 @@ export async function evaluateDid(
     }
   const notYetValid = (c: ReadCredential): boolean => {
     const time = latestFetch.get(c.identity) ?? null
-    return c.validFromNs !== null && time !== null && instantAfter({ ns: c.validFromNs, rest: c.validFromRest }, time)
+    return (
+      c.datesValid &&
+      c.validFromNs !== null &&
+      time !== null &&
+      instantAfter({ ns: c.validFromNs, rest: c.validFromRest }, time)
+    )
   }
   for (const p of signed) {
     for (const c of p.credentials) {
-      if (!c.datesValid) continue
       if (notYetValid(c)) {
         p.record.notYetValid.push({ id: c.id, validFromNs: c.validFromNs as bigint })
         continue
@@ -276,14 +321,34 @@ export async function evaluateDid(
     }
   }
 
+  const fetchedNow = fetchedAnew(previous, evaluation)
   for (const { record, read } of found.values()) {
+    const earlier = previous?.credentials.find((c) => c.identity === record.identity) ?? null
     if (read.format === 'W3C_VTC' && read.document) {
-      const before = previous?.credentials.find((c) => c.identity === record.identity)?.proof ?? null
-      record.proof = await proofOf(read, signers, before, counts)
+      record.proof = await proofOf(read, signers, earlier?.proof ?? null, counts)
+    }
+    if (record.vtjscUrl !== null) {
+      // the schema is read again only when the material of the DID was fetched
+      record.vtjscSchemaId =
+        records && (fetchedNow || !earlier)
+          ? await records.namedSchema(record.vtjscUrl)
+          : (earlier?.vtjscSchemaId ?? null)
+      if (records && record.format === 'W3C_VTC' && !(await records.listed(record.vtjscUrl)))
+        record.unlisted = await records.unlisted(did, record)
     }
     evaluation.credentials.push(record)
   }
   return done(evaluation)
+}
+
+// A fetch of the DID's own material (its DID Document or a presentation) is in force that `previous` did not read
+function fetchedAnew(previous: DidEvaluation | null, now: DidEvaluation): boolean {
+  if (previous === null) return true
+  if (previous.didDocument.fetchedHeight !== now.didDocument.fetchedHeight) return true
+  if (previous.presentations.length !== now.presentations.length) return true
+  return now.presentations.some(
+    (p, i) => previous.presentations[i].artifact?.fetchedHeight !== p.artifact?.fetchedHeight
+  )
 }
 
 async function proofOf(
@@ -319,12 +384,15 @@ function credentialRecord(c: ReadCredential, ord: number): CredentialRecord {
     validUntilNs: c.validUntilNs,
     validFromRest: c.validFromRest,
     validUntilRest: c.validUntilRest,
+    datesValid: c.datesValid,
     claims: c.claims,
     document: c.format === 'W3C_VTC' ? c.document : null,
     digestSha384: c.digestSha384,
     digestSha512: c.digestSha512,
     presentations: [ord],
     proof: null,
+    vtjscSchemaId: null,
+    unlisted: null,
   }
 }
 
@@ -352,13 +420,22 @@ export interface VtjscRecord {
   resolves: boolean
   signerDid: string | null
   vprRef: string | null
-  // the schema of the indexed VPR the reference names
+  // the schema of the indexed VPR the reference names, when it existed at the end of the block of the fetch
   vprSchemaId: number | null
+  // per ecosystem, the block of the first copy that met the listing condition at its fetch
+  listedFrom: Record<string, number>
   digestSri: string | null
   proof: ProofOutcome | null
 }
 
-export async function vtjscRecord(url: string, reader: ResourceReader, vprId: string): Promise<VtjscRecord> {
+// `exists` tells whether a schema exists in the state at the end of a block; the record names a schema only if it did
+// at the block of its copy
+export async function vtjscRecord(
+  url: string,
+  reader: ResourceReader,
+  vprId: string,
+  exists: (schemaId: number, height: number) => Promise<boolean> = async () => true
+): Promise<VtjscRecord> {
   const { copy, error } = await reader.inForce(url)
   const base: VtjscRecord = {
     url,
@@ -369,18 +446,20 @@ export async function vtjscRecord(url: string, reader: ResourceReader, vprId: st
     signerDid: null,
     vprRef: null,
     vprSchemaId: null,
+    listedFrom: {},
     digestSri: null,
     proof: null,
   }
   const read = copy ? readVtjsc(copy.bytes, url) : null
   if (!read) return base
   const signer = read.signerDid ? await new Signers(reader).of(read.signerDid) : null
+  const named = schemaIdOfRef(read.vprRef, vprId)
   return {
     ...base,
     resolves: true,
     signerDid: read.signerDid,
     vprRef: read.vprRef,
-    vprSchemaId: schemaIdOfRef(read.vprRef, vprId),
+    vprSchemaId: named !== null && (await exists(named, copy?.height as number)) ? named : null,
     digestSri: read.digestSri,
     proof: signer ? outcome(verifyVtjsc(read, signer.doc), signer.ref) : noSigner(),
   }

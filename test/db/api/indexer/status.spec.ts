@@ -117,6 +117,40 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
     })
   })
 
+  test('ecs_whitelist holds the ids in force, the entries of the version that are not void (L5272)', async () => {
+    const { db } = f.fx.t
+    const eco = { entry_id: '9001' }
+    await db('ecosystem_v').insert({
+      entry_id: eco.entry_id,
+      valid_from: '1',
+      id: eco.entry_id,
+      vs_id: '1',
+      created: '1',
+      archived: false,
+      language: 'en',
+      active_version: 1,
+      modified: '1',
+    })
+    const late = '9999-12-31T23:59:59Z'
+    await db('ecs_whitelist_version').insert({
+      from_height: '1',
+      ecosystem_ids: [eco.entry_id, '99999', '99998'],
+      entries: JSON.stringify([
+        { id: eco.entry_id, listed: late },
+        { id: '99998', listed: null },
+        { id: '99999', listed: late },
+      ]),
+    })
+    try {
+      const body = (await f.get(URL)).json
+      expect(body.ecs_whitelist).toEqual([String(eco.entry_id)])
+      expect(body.ecs_whitelist_from_height).toBe('1')
+    } finally {
+      await db('ecs_whitelist_version').delete()
+      await db('ecosystem_v').where('entry_id', eco.entry_id).delete()
+    }
+  })
+
   test('B34 the body has no block_height field', async () => {
     expect((await f.get(URL)).json).not.toHaveProperty('block_height')
   })

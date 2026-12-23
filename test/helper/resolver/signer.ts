@@ -219,7 +219,7 @@ export function vp(o: { holder: string; credentials: unknown[]; sign: SignOption
       holder: o.holder,
       verifiableCredential: o.credentials,
     },
-    { purpose: 'authentication', ...o.sign }
+    o.sign
   )
 }
 

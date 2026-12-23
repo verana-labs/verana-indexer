@@ -31,7 +31,7 @@ async function syncVidRows(trx: Trx, entries: Exported[], height: number, genesi
       const current = open.get(e.id)
       if (current === e.vid) continue
       if (current !== undefined) {
-        await closeVidRow(trx, { vsId: e.id, at: genesisTime, height, transitionUntil: genesisTime })
+        await closeVidRow(trx, { vsId: e.id, at: genesisTime, height, transitionUntil: null })
         await openVidRow(trx, { vsId: e.id, vid: e.vid, at: genesisTime, height })
       } else {
         const first = !known.has(e.id)

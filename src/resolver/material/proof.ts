@@ -147,7 +147,7 @@ function fail(code: ProofCode, detail?: string): ProofVerdict {
 }
 
 export interface VerifyOptions {
-  // accepted proofPurpose values: a credential ['assertionMethod'], a presentation ['authentication', 'assertionMethod']
+  // accepted proofPurpose values: ['assertionMethod'] for a credential, a VTJSC and a Linked VP
   purposes: readonly string[]
 }
 

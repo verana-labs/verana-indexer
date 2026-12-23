@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { defineModule, type EntityDef } from '../../../../src/core/types'
 import { type FetchWave, noHooks, type ResolverHooks, ResolverRunner } from '../../../../src/resolver/runner'
+import type { EcsEntry } from '../../../../src/resolver/whitelist'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../../fixtures/core/apply/blocks'
 import { control } from '../../../fixtures/modules_m1a/control'
 import { NUMERIC } from '../../../fixtures/modules_m1a/fx_core'
@@ -348,18 +349,32 @@ describe('the change stream rows', () => {
 })
 
 describe('the ECS whitelist versions', () => {
-  const run = (list: string[], blocks = emptyBlocks(1, 3, T0)) =>
+  const listed = (...ids: string[]): EcsEntry[] => ids.map((id) => ({ id, listed: '2026-01-01T00:00:00Z' }))
+  const run = (list: EcsEntry[], blocks = emptyBlocks(1, 3, T0)) =>
     makeApplier(t, new MemorySource(doc, blocks), { ecsWhitelist: list }).run()
   const versions = () => t.db('ecs_whitelist_version').orderBy('from_height')
 
   test('the first start opens a version at the first block it processes', async () => {
-    await run(['2', '1'])
+    await run(listed('2', '1'))
     expect((await versions()).map((v) => [v.from_height, v.ecosystem_ids])).toEqual([['1', ['1', '2']]])
+    expect((await versions())[0].entries).toEqual(listed('1', '2'))
+  })
+
+  test('a restart with the same ids and times opens nothing; another time opens a version', async () => {
+    await run(listed('1'))
+    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 6, T0)), { ecsWhitelist: listed('1') }).run()
+    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 9, T0)), {
+      ecsWhitelist: [{ id: '1', listed: '2026-02-01T00:00:00Z' }],
+    }).run()
+    expect((await versions()).map((v) => [v.from_height, v.entries[0].listed])).toEqual([
+      ['1', '2026-01-01T00:00:00Z'],
+      ['7', '2026-02-01T00:00:00Z'],
+    ])
   })
 
   test('the same list opens nothing, another one opens a version at the next block', async () => {
-    await run(['1'])
-    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 6, T0)), { ecsWhitelist: ['1'] }).run()
+    await run(listed('1'))
+    await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 6, T0)), { ecsWhitelist: listed('1') }).run()
     await makeApplier(t, new MemorySource(doc, emptyBlocks(1, 9, T0)), { ecsWhitelist: [] }).run()
     expect((await versions()).map((v) => [v.from_height, v.ecosystem_ids])).toEqual([
       ['1', ['1']],

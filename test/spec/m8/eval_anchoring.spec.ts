@@ -274,6 +274,54 @@ describe('EVAL-6: the holder relationship', () => {
     expect(p.evidence.holderAccreditationId).toBe('20')
   })
 
+  // L5868, L5920: only the entries check 10 does not exclude enter expiresAtTime; when none is left, the credential
+  // has no passing entry and the past date of an entry that passed check 9 until then applies
+  describe('expiresAtTime: the entries check 10 does not exclude', () => {
+    const excluded = (s: State, id: string): void => {
+      ;(s.accreditations.find((a) => a.id === id) as any).excludedAbove = true
+    }
+    const second = (s: State, over: Partial<ReturnType<typeof mkAccreditation>>): void => {
+      s.accreditations.push(mkAccreditation('21', '4', '3', 'HOLDER', { validatorAccreditationId: '10', ...over }))
+    }
+
+    it('an excluded entry gives no date: the latest of the others', async () => {
+      const s = holderWorld({ effectiveUntil: T(400) })
+      second(s, { effectiveUntil: T(300) })
+      excluded(s, '20')
+      const p = await probe(s)
+      expect(p.failure).toBeNull()
+      at(p.expiresAtTime, T(300))
+    })
+
+    it('an excluded entry with no end does not make the date none', async () => {
+      const s = holderWorld({ effectiveUntil: null })
+      second(s, { effectiveUntil: T(300) })
+      excluded(s, '20')
+      at((await probe(s)).expiresAtTime, T(300))
+    })
+
+    it('a kept entry with no end makes it none, whatever the excluded ones say', async () => {
+      const s = holderWorld({ effectiveUntil: T(400) })
+      second(s, { effectiveUntil: null })
+      excluded(s, '20')
+      at((await probe(s)).expiresAtTime, null)
+    })
+
+    it('every passing entry excluded: none passes, so no future date, and the past end of an entry that ended', async () => {
+      const s = holderWorld({ effectiveUntil: T(400) })
+      second(s, { effectiveUntil: T(300) })
+      excluded(s, '20')
+      excluded(s, '21')
+      const p = await probe(s)
+      expect(failureOf(p)).toEqual({ rule: 'TR-12', code: 'EXCLUDED' })
+      at(p.expiresAtTime, null)
+      s.accreditations.push(
+        mkAccreditation('22', '4', '3', 'HOLDER', { validatorAccreditationId: '10', effectiveUntil: T(95) })
+      )
+      at((await probe(s)).expiresAtTime, T(95))
+    })
+  })
+
   it('the lowest id among the entries check 10 does not exclude; else the lowest id', async () => {
     const two = (): State => {
       const s = holderWorld()
@@ -560,6 +608,66 @@ describe('EVAL-10: expiresAtTime of a credential', () => {
       at((await probe(s)).expiresAtTime, T(90))
     })
 
+    // L1155, L5920: a row closed with no window has a `transition_until` of null; its window ends at its `replaced_at`
+    describe('a row closed with no window', () => {
+      it('never matches as FORMER, and its past date is its replacement', async () => {
+        const s = withProbe()
+        rotate(s, [
+          { from: 10, to: 80, until: null },
+          { from: 80, to: null, until: null, vid: b2 },
+        ])
+        const p = await probe(s)
+        expect(p.failure.code).toBe('IDENTIFIER_NOT_MATCHED')
+        at(p.expiresAtTime, T(80))
+      })
+
+      it('the latest end among the rows that closed, windows and no windows together', async () => {
+        const s = withProbe()
+        rotate(s, [
+          { from: 10, to: 40, until: T(60) },
+          { from: 45, to: 80, until: null },
+          { from: 80, to: null, until: null, vid: b2 },
+        ])
+        at((await probe(s)).expiresAtTime, T(80))
+      })
+
+      it('an anchoring paid by an entry the issuer matched through such a row gives its replacement', async () => {
+        const s = withProbe()
+        rotate(s, [
+          { from: 10, to: 80, until: null },
+          { from: 80, to: null, until: null, vid: b2 },
+        ])
+        svc(s, '4').vids.push({ vid: DID.b, acquiredHeight: 85, replacedHeight: null, transitionUntil: null })
+        const lost = await probe(s)
+        expect(lost.failure.code).toBe('NOT_ANCHORED')
+        at(lost.expiresAtTime, T(80))
+      })
+
+      it('the VTJSC issuer: the ecosystem moved with no window, the signer held the former entry', async () => {
+        const s = withProbe()
+        s.ecosystems[0].vsId = '4'
+        s.ecosystems[0].vsHistory = [
+          { vsId: '1', fromHeight: 5, untilHeight: 70, transitionUntil: null },
+          { vsId: '4', fromHeight: 70, untilHeight: null, transitionUntil: null },
+        ]
+        const p = await probe(s)
+        expect(p.failure.code).toBe('VTJSC_ISSUER_MISMATCH')
+        at(p.expiresAtTime, T(70))
+      })
+
+      it('the ecosystem move with a window gives the end of that window', async () => {
+        const s = withProbe()
+        s.ecosystems[0].vsId = '4'
+        s.ecosystems[0].vsHistory = [
+          { vsId: '1', fromHeight: 5, untilHeight: 70, transitionUntil: T(90) },
+          { vsId: '4', fromHeight: 70, untilHeight: null, transitionUntil: null },
+        ]
+        const p = await probe(s)
+        expect(p.failure.code).toBe('VTJSC_ISSUER_MISMATCH')
+        at(p.expiresAtTime, T(90))
+      })
+    })
+
     it('a window still open at T is not a past date', async () => {
       const s = withProbe()
       rotate(s, [
@@ -764,6 +872,24 @@ describe('EVAL-5 and the issuerAuthorizations section (NO_DIGEST, TR-5 at the ev
       const s = world(mode)
       s.accreditations.push(issuer('30', { effectiveUntil: T(250) }), issuer('31'))
       at((await authz(s)).expiresAtTime, DIGEST_EXPIRES)
+    })
+
+    // L5866: only the entries that pass the first condition with excluded_above false; one with it true gives no date
+    it('an entry with excluded_above gives no date: the others decide', async () => {
+      const s = world(mode)
+      s.accreditations.push(
+        issuer('30', { effectiveUntil: null, excludedAbove: true }),
+        issuer('31', { effectiveUntil: T(300) })
+      )
+      at((await authz(s)).expiresAtTime, T(300))
+    })
+
+    it('only entries with excluded_above: no date, and no past date either', async () => {
+      const s = world(mode)
+      s.accreditations.push(issuer('30', { effectiveUntil: T(250), excludedAbove: true }))
+      const x = await authz(s)
+      expect(x.failure.code).toBe('EXCLUDED')
+      at(x.expiresAtTime, DIGEST_EXPIRES)
     })
 
     it('an entry that does not pass gives no date while another one passes', async () => {

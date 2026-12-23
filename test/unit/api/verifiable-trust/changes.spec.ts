@@ -36,6 +36,7 @@ function ports(): VtPorts {
     timeOf: async () => 1_700_000_000_000_000_000n,
     indexedDids: async () => [],
     nextHeight: async () => null,
+    ecsFromHeight: async (h) => (h < 2000 ? 1 : 2000),
     changedBlocks: async (_selector, _bits, from, _to, limit) => {
       const heights = [...held.keys()].filter((h) => h >= from).sort((a, b) => a - b)
       const blocks = heights.slice(0, limit).map((height) => ({
@@ -51,10 +52,11 @@ function ports(): VtPorts {
 describe('List Changes from the database', () => {
   test('a page renders the selected blocks and ends at the next one the database names', async () => {
     const page = (await listChanges(ports(), { fromBlock: 2508, limit: 2, channels: ['trust'] }, 3000)) as {
-      blocks: { block: string; changes: { did: string }[] }[]
+      blocks: { block: string; ecsWhitelistFromHeight: string; changes: { did: string }[] }[]
       nextFromBlock: string | null
     }
     expect(page.blocks.map((b) => b.block)).toEqual(['2508', '2509'])
+    expect(page.blocks.map((b) => b.ecsWhitelistFromHeight)).toEqual(['2000', '2000'])
     expect(page.blocks[0].changes[0].did).toBe(DID_B)
     expect(page.nextFromBlock).toBe('3000')
   })
@@ -66,8 +68,9 @@ describe('List Changes next block with includeIssuers', () => {
       ports(),
       { fromBlock: 1, dids: [DID_A], includeIssuers: true, channels: ['trust'] },
       3000
-    )) as { blocks: { block: string }[]; nextFromBlock: string | null }
+    )) as { blocks: { block: string; ecsWhitelistFromHeight: string }[]; nextFromBlock: string | null }
     expect(page.blocks.map((b) => b.block)).toEqual(['3000'])
+    expect(page.blocks[0].ecsWhitelistFromHeight).toBe('2000')
     expect(page.nextFromBlock).toBeNull()
   })
 

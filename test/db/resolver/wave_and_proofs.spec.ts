@@ -6,7 +6,7 @@ import { SqlStateReader } from '../../../src/resolver/state'
 import { ENTITY, WORK_KIND, type WorkKind, type WorkPayload } from '../../../src/resolver/work'
 import { party, publishParty, publishVtjsc, selfVtc } from '../../helper/resolver/party'
 import { createKey, signDocument, sriOracle } from '../../helper/resolver/signer'
-import { World } from '../../helper/resolver/world'
+import { seedSegment, World } from '../../helper/resolver/world'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
 import { openTestDb } from '../core/harness'
 
@@ -17,6 +17,7 @@ beforeEach(async () => {
   t = await openTestDb()
   world = await World.start()
   await t.db.raw("UPDATE indexer_state SET vpr_id = 'vna-test' WHERE id = 1")
+  await seedSegment(t.db)
 })
 afterEach(async () => {
   await closeServers()

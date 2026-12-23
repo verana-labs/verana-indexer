@@ -4,7 +4,6 @@ import {
   conforms,
   declares2020,
 } from '../../../../src/resolver/eval/conformance'
-import { LinearRegExp, RegexBudgetError } from '../../../../src/resolver/eval/linear_regexp'
 
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
 const schema = (extra: Record<string, unknown>, uri: string = D2020): string =>
@@ -51,20 +50,18 @@ describe('conforms', () => {
   })
 })
 
-describe('JSON Schema 2020-12 only', () => {
-  const spellings = [
-    'https://json-schema.org/draft/2020-12/schema',
-    'http://json-schema.org/draft/2020-12/schema',
-    'https://json-schema.org/draft/2020-12/schema#',
-    'http://json-schema.org/draft/2020-12/schema#',
-  ]
-  it.each(spellings)('%s validates', (uri) => {
-    expect(declares2020({ $schema: uri })).toBe(true)
-    expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }, uri), { a: 1 })).toBe(true)
-    expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }, uri), { a: 'x' })).toBe(false)
+describe('JSON Schema 2020-12 only: exactly its $schema (L5823)', () => {
+  it('the exact $schema validates', () => {
+    expect(declares2020({ $schema: D2020 })).toBe(true)
+    expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }), { a: 1 })).toBe(true)
+    expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }), { a: 'x' })).toBe(false)
   })
 
   const others = [
+    'http://json-schema.org/draft/2020-12/schema',
+    'https://json-schema.org/draft/2020-12/schema#',
+    'http://json-schema.org/draft/2020-12/schema#',
+    ' https://json-schema.org/draft/2020-12/schema',
     'http://json-schema.org/draft-04/schema#',
     'http://json-schema.org/draft-04/schema',
     'http://json-schema.org/draft-06/schema#',
@@ -127,7 +124,7 @@ describe('format is an annotation', () => {
   })
 })
 
-describe('nothing is fetched: $ref outside the schema fails', () => {
+describe('nothing is fetched: a reference outside the schema fails (L5824)', () => {
   it('an absolute and a relative $ref', () => {
     expect(ok(schema({ $ref: 'https://x.test/other.json' }), {})).toBe(false)
     expect(ok(schema({ properties: { a: { $ref: 'other.json' } } }), {})).toBe(false)
@@ -154,8 +151,22 @@ describe('nothing is fetched: $ref outside the schema fails', () => {
     expect(ok(schema({ properties: { $ref: { type: 'string' } } }), { $ref: 'x' })).toBe(true)
   })
 
-  it('a reference inside that points nowhere fails to compile', () => {
+  it('a reference that points to nothing fails, `#/definitions/a` included', () => {
     expect(ok(schema({ properties: { a: { $ref: '#/$defs/missing' } } }), {})).toBe(false)
+    expect(ok(schema({ definitions: { a: { type: 'object' } }, $ref: '#/definitions/a' }), {})).toBe(false)
+  })
+})
+
+describe('numbers and keywords of the limit', () => {
+  it('dependencies asserts nothing (L5832)', () => {
+    expect(ok(schema({ dependencies: { a: ['b'] } }), { a: 1 })).toBe(true)
+  })
+
+  it('a non-integer multipleOf fails, an integer one tests the double (L5821, L5826)', () => {
+    expect(ok(schema({ multipleOf: 0.5 }), 1)).toBe(false)
+    expect(ok(JSON.stringify({ $schema: D2020, multipleOf: 1 }), 1e21)).toBe(true)
+    expect(ok(JSON.stringify({ $schema: D2020, multipleOf: 7 }), 21)).toBe(true)
+    expect(ok(JSON.stringify({ $schema: D2020, multipleOf: 7 }), 22)).toBe(false)
   })
 })
 
@@ -225,26 +236,10 @@ describe('patterns run on a linear-time engine', () => {
       ['^[^a-c]+$', 'xyz\n', true],
       ['^[^a-c]+$', 'xay', false],
       ['^[\\w-]+$', 'a-b', true],
-      ['^[\\b]$', '\b', true],
       ['^[]$', '', false],
       ['^[^]$', '\n', true],
-      ['^\\p{L}+$', 'aé', true],
-      ['^\\p{L}+$', 'a1', false],
-      ['^\\p{Letter}+$', 'aé', true],
-      ['^\\p{Lu}\\P{Lu}$', 'Ab', true],
-      ['^\\p{Alphabetic}+$', 'aé', true],
-      ['^\\p{Alphabetic}+$', 'a1', false],
-      ['^\\p{Emoji}$', '\u{1f600}', true],
-      ['^\\p{Script=Greek}+$', 'αβγ', true],
-      ['^\\p{sc=Greek}+$', 'abc', false],
-      ['^\\p{General_Category=Nd}+$', '12', true],
-      ['^[\\p{L}\\d]+$', 'a1é', true],
-      ['\\bfoo\\b', 'a foo b', true],
-      ['\\bfoo\\b', 'afoob', false],
-      ['\\Boo\\B', 'foob', true],
       ['^(ab)+$', 'abab', true],
       ['^(?:ab)+$', 'aba', false],
-      ['^(?<x>ab)+$', 'abab', true],
       ['^(a|b|cd)$', 'cd', true],
       ['^a{2,3}$', 'aaa', true],
       ['^a{2,3}$', 'aaaa', false],
@@ -253,8 +248,7 @@ describe('patterns run on a linear-time engine', () => {
       ['^a*?b$', 'aab', true],
       ['^a+?$', 'aa', true],
       ['^a??$', '', true],
-      ['^\\x41\\u0042\\u{43}\\cJ$', 'ABC\n', true],
-      ['^\\0$', '\0', true],
+      ['^\\x41\\u0042\\u{43}$', 'ABC', true],
       ['^\\.\\*\\/$', '.*/', true],
       ['^\\u{1F600}$', '\u{1f600}', true],
       ['^[\\u{1F600}-\\u{1F64F}]$', '\u{1f610}', true],
@@ -271,7 +265,7 @@ describe('patterns run on a linear-time engine', () => {
     })
   })
 
-  describe('the syntax limit: a backreference, a lookaround, or no ECMA-262 u pattern at all', () => {
+  describe('outside the limit of [TR-3]: the schema validates nothing (L5834)', () => {
     it.each([
       ['a backreference', '^(a)\\1$', 'aa'],
       ['a named backreference', '^(?<x>a)\\k<x>$', 'aa'],
@@ -280,24 +274,36 @@ describe('patterns run on a linear-time engine', () => {
       ['a lookbehind', '(?<=a)b', 'ab'],
       ['a negative lookbehind', '(?<!a)b', 'cb'],
       ['a lookahead deep inside a group', '^(?:a|(?:b(?=c)))$', 'a'],
+      ['a Unicode property', '^\\p{L}+$', 'a'],
+      ['a named group', '^(?<x>ab)+$', 'abab'],
+      ['an inline modifier', '(?i:a)b', 'ab'],
+      ['a word boundary', '\\bfoo\\b', 'a foo b'],
+      ['a non-word boundary', '\\Boo\\B', 'foob'],
+      ['a backspace class', '^[\\b]$', '\b'],
+      ['a null escape', '^\\0$', '\0'],
+      ['an escaped hyphen outside a class', '^\\-$', '-'],
+      ['a range with a class escape', '^[\\w-.]$', 'a'],
+      ['a repetition without a lower count', '^a{,5}$', 'a'],
       ['a syntax error', '^(a', 'a'],
       ['a lone quantifier', '*a', 'a'],
-      ['an unknown property', '^\\p{Nope}$', 'a'],
       ['an identity escape the u flag refuses', '^\\a$', 'a'],
+      ['a count above 1000', '^a{1001}$', 'a'.repeat(1001)],
+      ['nested counts above 1000', '^(?:a{50}){50}$', 'a'.repeat(2500)],
     ])('%s fails', (_name, pattern, value) => {
       expect(matches(pattern, value)).toBe(false)
+      // the schema fails whatever the credential is
+      expect(ok(schema({ properties: { never: { type: 'string', pattern } } }), {})).toBe(false)
     })
 
     it.each([
       ['a non-capturing group', '^(?:ab)+$', 'abab'],
       ['\\S', '^\\S+$', 'ab'],
-      ['script extensions', '^\\p{Script_Extensions=Greek}$', 'α'],
       ['a lone surrogate escape', '^\\uD800$', '\ud800'],
-      ['a count above 1000', '^a{1001}$', 'a'.repeat(1001)],
-      ['nested counts above 1000', '^(?:a{50}){50}$', 'a'.repeat(2500)],
+      ['a count of 1000', '^a{1000}$', 'a'.repeat(1000)],
+      ['counts that multiply to 1000', '^(?:a{20}){50}$', 'a'.repeat(1000)],
       ['a lazy quantifier', '^a+?$', 'aa'],
-      ['a property of no Unicode category', '^\\p{Emoji}$', '\u{1f600}'],
-    ])('%s does not fail', (_name, pattern, value) => {
+      ['an escaped solidus', '^\\/$', '/'],
+    ])('%s is within the limit', (_name, pattern, value) => {
       expect(matches(pattern, value)).toBe(true)
     })
 
@@ -306,29 +312,23 @@ describe('patterns run on a linear-time engine', () => {
       expect(ok(text, {})).toBe(false)
     })
 
-    it('a failing pattern fails the schema even when the document would not meet it', () => {
-      const text = schema({ properties: { never: { type: 'string', pattern: '(?=x)x' } } })
-      expect(ok(text, {})).toBe(false)
+    it('inside const too, whether or not validation reaches it', () => {
+      expect(ok(schema({ const: { pattern: '(?=x)x' } }), { pattern: '(?=x)x' })).toBe(false)
     })
   })
 })
 
-describe('a pattern that cannot be built or finished fails check 3 (L5818)', () => {
-  afterEach(() => jest.restoreAllMocks())
-
-  it('a match that throws fails the schema, and the next schema is judged on its own', () => {
-    const text = schema({ properties: { a: { type: 'string', pattern: '^x$' } } })
-    const stub = jest.spyOn(LinearRegExp.prototype, 'test').mockImplementation(() => {
-      throw new RegexBudgetError('over budget')
-    })
-    expect(conforms(text, { a: 'x' })).toEqual({ ok: false })
-    stub.mockRestore()
-    clearConformanceCache()
-    expect(conforms(text, { a: 'x' })).toEqual({ ok: true })
+describe('a pattern within the limit always builds and finishes (L5834)', () => {
+  it('a pattern of 1,000 repetitions on 200,000 characters gives its answer', () => {
+    const text = schema({ properties: { a: { type: 'string', pattern: '^(?:a{1000}){1}x$' } } })
+    expect(ok(text, { a: `${'a'.repeat(1000)}x` })).toBe(true)
+    expect(ok(text, { a: 'a'.repeat(200_000) })).toBe(false)
   })
 
-  it('a pattern over the build budget fails the schema', () => {
-    const text = schema({ properties: { a: { type: 'string', pattern: '(?:a{1000}){1000}' } } })
-    expect(conforms(text, {})).toEqual({ ok: false })
+  it('a pattern of four counted sets within the limit builds', () => {
+    const text = schema({
+      properties: { a: { type: 'string', pattern: '^(?:[^a]{1000}\\w{1000}\\s{1000}.{1000}){1}$' } },
+    })
+    expect(conforms(text, {}).ok).toBe(true)
   })
 })

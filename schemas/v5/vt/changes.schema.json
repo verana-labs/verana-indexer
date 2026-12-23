@@ -68,23 +68,25 @@
 
     "BlockMessage": {
       "type": "object",
-      "required": ["type", "block", "blockTime", "changes"],
+      "required": ["type", "block", "blockTime", "ecsWhitelistFromHeight", "changes"],
       "description": "One per processed block, in increasing `block` order. An empty `changes` is the heartbeat.",
       "properties": {
         "type": { "const": "block" },
         "block": { "$ref": "#/$defs/Height" },
         "blockTime": { "$ref": "#/$defs/Timestamp" },
+        "ecsWhitelistFromHeight": { "$ref": "#/$defs/Height", "description": "First block of the version of the WL-ECS list in force at `block` (IDX-VT-EVAL-1), as `ecs_whitelist_from_height` of Get Indexer Status. A new version gives no envelope: a follower that reads a value later than the last block it applied applies the new version to the results it holds at this block (Resolver Change Stream)." },
         "changes": { "type": "array", "items": { "$ref": "#/$defs/ChangeEnvelope" } }
       }
     },
 
     "BlockEntry": {
       "type": "object",
-      "required": ["block", "blockTime", "changes"],
+      "required": ["block", "blockTime", "ecsWhitelistFromHeight", "changes"],
       "description": "One block of a List Changes response: a `BlockMessage` without `type`.",
       "properties": {
         "block": { "$ref": "#/$defs/Height" },
         "blockTime": { "$ref": "#/$defs/Timestamp" },
+        "ecsWhitelistFromHeight": { "$ref": "#/$defs/Height", "description": "As in `BlockMessage`." },
         "changes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ChangeEnvelope" } }
       }
     },
@@ -127,14 +129,14 @@
         "presentations": { "type": "boolean" },
         "services": { "type": "boolean" },
         "statistics": {
-          "description": "Inline counters and deposits that changed, when `statistics` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or matches none.",
+          "description": "Inline counters and deposits that changed, when `statistics` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or does not match it.",
           "oneOf": [
             { "const": false },
             { "$ref": "#/$defs/StatisticsChange" }
           ]
         },
         "service": {
-          "description": "Inline VS account terms of the entry, when `service` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or matches none.",
+          "description": "Inline VS account terms of the entry, when `service` is subscribed and set; `false` when subscribed and not set, and always on the envelope of a DID that matches its entry as a former identifier, or does not match it.",
           "oneOf": [
             { "const": false },
             { "$ref": "#/$defs/ServiceChange" }
@@ -188,7 +190,7 @@
         "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its eight codes, or null." },
         "vsId": { "$ref": "#/$defs/Id" },
         "corporationId": { "$ref": "#/$defs/Id" },
-        "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the DID matches no entry at the block's time, as the former identifier of a rotation with a zero transition does at the block of the rotation, where `includeIssuers` still follows it from the block before." },
+        "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the entry held the DID before and the DID no longer matches it at the block's time, as the former identifier of a rotation with a zero transition does at the block of the rotation, where `includeIssuers` still follows it from the block before." },
         "transitionUntil": { "$ref": "#/$defs/Timestamp", "description": "With `match` FORMER only: the end of the transition window." }
       }
     },

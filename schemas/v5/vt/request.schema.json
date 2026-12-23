@@ -15,7 +15,7 @@
     },
     "vsId": {
       "$ref": "#/$defs/Id",
-      "description": "Evaluate the DID for this entry. It MUST be an entry the DID matches at the evaluated time or, when the DID matches none, the last entry that held it (`match` null), else HTTP 400. Default: the entry of its CURRENT match, else of its FORMER match with the earliest `replaced_at` (on a tie, the one replaced first in event order)."
+      "description": "Evaluate the DID for this entry. It MUST be an entry that holds or held the DID at the evaluated block: one the DID matches at the evaluated time, or one whose rows of the DID are all closed, with their windows ended or with none, for which `match` is then null; else HTTP 400. Default: the entry of its CURRENT match, else of its FORMER match with the earliest `replaced_at` (on a tie, the one replaced first in event order), else the last entry that held it (IDX-VT-EVAL-2)."
     },
     "credentialClaims": {
       "type": "boolean",

@@ -1,10 +1,9 @@
 import { Buffer } from 'node:buffer'
-import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import type { DidMaterial, VtjscRow } from '../../../src/resolver/eval/types'
 import { didKeysOf, SqlStateReader } from '../../../src/resolver/state'
 import { sriOracle } from '../../helper/resolver/signer'
-import { openEmptyDb } from '../core/harness'
+import { applyMigrations, openEmptyDb } from '../core/harness'
 
 // The material the resolver stores, read back at a block: the version in force, keys from the stored DID Document,
 // presentations with the credentials they carry, and the reads of one turn going to one statement
@@ -20,6 +19,16 @@ const DOC_ONE = {
     `${DID}#k1`,
     { id: `${DID}#k3`, type: 'Multikey', controller: DID, publicKeyMultibase: 'z6MkThree' },
   ],
+}
+// what the re-evaluation fixed for a record that no `vtjscs` lists
+const UNLISTED = {
+  schemaId: '4',
+  ecosystemId: '1',
+  ecsKind: null,
+  public: true,
+  schema: { code: null, rule: null, unknown: false },
+  conformance: { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3', unknown: false },
+  vtjscSigner: { code: null, rule: null, unknown: false },
 }
 const DOC_TWO = { id: DID, verificationMethod: [{ id: `${DID}#k1`, type: 'Multikey', publicKeyMultibase: 'z6MkNew' }] }
 const FOREIGN = {
@@ -43,7 +52,7 @@ async function blob(name: string, body: unknown, height: number): Promise<number
 
 beforeAll(async () => {
   t = await openEmptyDb()
-  await (await import(path.join(process.cwd(), 'src', 'migrations', 'v5_core_002_resolver'))).up(t.db)
+  await applyMigrations(t.db)
   const one = await blob('one', DOC_ONE, 10)
   const two = await blob('two', DOC_TWO, 20)
   const foreign = await blob('foreign', FOREIGN, 30)
@@ -86,7 +95,12 @@ beforeAll(async () => {
       endpoint: 'https://a.test/vp1',
       fetched: true,
       signature_valid: true,
-      detail: JSON.stringify({ credentialIds: ['urn:c:1'], notYetValid: [{ id: 'urn:c:9', validFromNs: '7' }] }),
+      detail: JSON.stringify({
+        fetchedAtBlock: 10,
+        fetchedAtTime: '1000',
+        credentialIds: ['urn:c:1'],
+        notYetValid: [{ id: 'urn:c:9', validFromNs: '7' }],
+      }),
     },
     {
       did: DID,
@@ -119,7 +133,10 @@ beforeAll(async () => {
       subject_id: DID,
       vtjsc_url: 'https://i.test/s.json',
       valid_from_ns: '5',
-      valid_until_ns: null,
+      valid_until_ns: '9223372036854775807',
+      vtjsc_schema_id: '4',
+      unlisted: JSON.stringify(UNLISTED),
+      detail: JSON.stringify({ datesValid: true, validFromNs: '5', validUntilNs: '317336745600000000000' }),
       claims: JSON.stringify({ name: 'A' }),
       digest_sha384: 'x384',
       digest_sha512: 'x512',
@@ -163,6 +180,8 @@ beforeAll(async () => {
       valid_to: '25',
       resolves: true,
       vpr_ref: 'vpr:verana:1:cs:4',
+      vpr_schema_id: '4',
+      listed_from: JSON.stringify({ '1': 12 }),
       digest_sri: 'sha384-a',
       signer_did: 'did:web:e.test',
       proof_valid: true,
@@ -214,6 +233,8 @@ describe('own evaluations in force at a block', () => {
         serviceId: `${DID}#vpr-schemas-1-vtc-vp`,
         endpoint: 'https://a.test/vp1',
         fetched: true,
+        fetchedAtBlock: 10,
+        fetchedAtTime: 1000n,
         signatureValid: true,
         error: null,
         credentialKeys: ['id-1'],
@@ -224,6 +245,8 @@ describe('own evaluations in force at a block', () => {
         serviceId: `${DID}#vpr-schemas-2-vtc-vp`,
         endpoint: 'https://a.test/vp2',
         fetched: false,
+        fetchedAtBlock: null,
+        fetchedAtTime: null,
         signatureValid: null,
         error: 'TIMEOUT',
         credentialKeys: ['id-1', 'id-2'],
@@ -240,12 +263,15 @@ describe('own evaluations in force at a block', () => {
         subjectId: DID,
         vtjscUrl: 'https://i.test/s.json',
         validFrom: BigInt(5),
-        validUntil: null,
+        validUntil: BigInt('317336745600000000000'),
+        datesValid: true,
         validUntilRest: false,
         claims: { name: 'A' },
         digests: { sha384: 'x384', sha512: 'x512' },
         document: null,
         proof: { ok: true, error: null, verificationMethod: 'did:web:i.test#k', digestSri: 'sha384-issuer' },
+        vtjscSchemaId: '4',
+        unlisted: UNLISTED,
       },
       {
         key: 'id-2',
@@ -256,11 +282,14 @@ describe('own evaluations in force at a block', () => {
         vtjscUrl: null,
         validFrom: null,
         validUntil: null,
+        datesValid: true,
         validUntilRest: false,
         claims: {},
         digests: null,
         document: null,
         proof: { ok: null, error: null, verificationMethod: null, digestSri: null },
+        vtjscSchemaId: null,
+        unlisted: null,
       },
     ])
   })
@@ -295,6 +324,8 @@ describe('own evaluations in force at a block', () => {
       vprRef: 'vpr:verana:1:cs:4',
       digestSri: 'sha384-a',
       signerDid: 'did:web:e.test',
+      vprSchemaId: '4',
+      listedFrom: { '1': 12 },
       proof: { ok: true, error: null, verificationMethod: 'did:web:e.test#k', digestSri: 'sha384-eco' },
     }
     expect(await at(9).vtjsc(want.url)).toBeNull()
@@ -305,6 +336,8 @@ describe('own evaluations in force at a block', () => {
       vprRef: null,
       digestSri: null,
       signerDid: null,
+      vprSchemaId: null,
+      listedFrom: {},
       proof: { ok: null, error: null, verificationMethod: null, digestSri: null },
     })
   })

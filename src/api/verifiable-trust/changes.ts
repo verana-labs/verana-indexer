@@ -158,7 +158,7 @@ export async function listChanges(
 }
 
 interface Page {
-  blocks: { block: string; blockTime: string; changes: WireEnvelope[] }[]
+  blocks: { block: string; blockTime: string; ecsWhitelistFromHeight: string; changes: WireEnvelope[] }[]
   next: number | null
 }
 
@@ -176,7 +176,10 @@ async function sqlBlocks(
   const blocks: Page['blocks'] = []
   for (const b of found.blocks) {
     const changes = b.envelopes.flatMap((e) => renderEnvelope(e, channels) ?? [])
-    if (changes.length > 0) blocks.push({ block: String(b.height), blockTime: timeText(b.timeNs), changes })
+    if (changes.length > 0) {
+      const ecsWhitelistFromHeight = String(await ports.ecsFromHeight(b.height))
+      blocks.push({ block: String(b.height), blockTime: timeText(b.timeNs), ecsWhitelistFromHeight, changes })
+    }
   }
   return { blocks, next: found.next }
 }
@@ -202,7 +205,8 @@ async function scanBlocks(
       const changes = await changesAt(h)
       if (changes.length === 0) continue
       if (blocks.length === limit) return { blocks, next: h }
-      blocks.push({ block: String(h), blockTime: timeText(await ports.timeOf(h)), changes })
+      const ecsWhitelistFromHeight = String(await ports.ecsFromHeight(h))
+      blocks.push({ block: String(h), blockTime: timeText(await ports.timeOf(h)), ecsWhitelistFromHeight, changes })
     }
     // fewer than a chunk: the scan reached the end of the range
     if (heights.length < CHUNK) break

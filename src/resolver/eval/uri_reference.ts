@@ -1,47 +1,4 @@
-// RFC 3986: the URI-reference grammar of section 4.1 and the reference resolution of section 5.2. Pure, no library.
-
-const PCT = '%[0-9A-Fa-f]{2}'
-const UNRESERVED = '[A-Za-z0-9\\-._~]'
-const SUB_DELIMS = "[!$&'()*+,;=]"
-const PCHAR = `(?:${UNRESERVED}|${PCT}|${SUB_DELIMS}|[:@])`
-const SEGMENT = `${PCHAR}*`
-const SEGMENT_NZ = `${PCHAR}+`
-const SEGMENT_NZ_NC = `(?:${UNRESERVED}|${PCT}|${SUB_DELIMS}|@)+`
-const SCHEME = '[A-Za-z][A-Za-z0-9+.\\-]*'
-const USERINFO = `(?:${UNRESERVED}|${PCT}|${SUB_DELIMS}|:)*`
-const DEC_OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
-const IPV4 = `${DEC_OCTET}(?:\\.${DEC_OCTET}){3}`
-const H16 = '[0-9A-Fa-f]{1,4}'
-const LS32 = `(?:${H16}:${H16}|${IPV4})`
-const IPV6 = [
-  `(?:${H16}:){6}${LS32}`,
-  `::(?:${H16}:){5}${LS32}`,
-  `(?:${H16})?::(?:${H16}:){4}${LS32}`,
-  `(?:(?:${H16}:){0,1}${H16})?::(?:${H16}:){3}${LS32}`,
-  `(?:(?:${H16}:){0,2}${H16})?::(?:${H16}:){2}${LS32}`,
-  `(?:(?:${H16}:){0,3}${H16})?::${H16}:${LS32}`,
-  `(?:(?:${H16}:){0,4}${H16})?::${LS32}`,
-  `(?:(?:${H16}:){0,5}${H16})?::${H16}`,
-  `(?:(?:${H16}:){0,6}${H16})?::`,
-].join('|')
-const IPV_FUTURE = `v[0-9A-Fa-f]+\\.(?:${UNRESERVED}|${SUB_DELIMS}|:)+`
-const IP_LITERAL = `\\[(?:${IPV6}|${IPV_FUTURE})\\]`
-const REG_NAME = `(?:${UNRESERVED}|${PCT}|${SUB_DELIMS})*`
-const HOST = `(?:${IP_LITERAL}|${IPV4}|${REG_NAME})`
-const AUTHORITY = `(?:${USERINFO}@)?${HOST}(?::[0-9]*)?`
-const PATH_ABEMPTY = `(?:/${SEGMENT})*`
-const PATH_ABSOLUTE = `/(?:${SEGMENT_NZ}(?:/${SEGMENT})*)?`
-const PATH_NOSCHEME = `${SEGMENT_NZ_NC}(?:/${SEGMENT})*`
-const PATH_ROOTLESS = `${SEGMENT_NZ}(?:/${SEGMENT})*`
-const QUERY = `(?:${PCHAR}|[/?])*`
-const FRAGMENT = QUERY
-const HIER_PART = `(?://${AUTHORITY}${PATH_ABEMPTY}|${PATH_ABSOLUTE}|${PATH_ROOTLESS}|)`
-const RELATIVE_PART = `(?://${AUTHORITY}${PATH_ABEMPTY}|${PATH_ABSOLUTE}|${PATH_NOSCHEME}|)`
-const TAIL = `(?:\\?${QUERY})?(?:#${FRAGMENT})?`
-const URI_REFERENCE = new RegExp(`^(?:${SCHEME}:${HIER_PART}|${RELATIVE_PART})${TAIL}$`)
-
-// `text` is a URI-reference (RFC 3986 section 4.1): a URI or a relative reference
-export const isUriReference = (text: string): boolean => URI_REFERENCE.test(text)
+// RFC 3986 reference resolution (section 5.2), as the resolver Ajv reads `$id` and `$ref` with. Pure, no library.
 
 interface Parts {
   scheme?: string

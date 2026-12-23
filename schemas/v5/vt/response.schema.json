@@ -17,9 +17,9 @@
   ],
   "properties": {
     "did": { "$ref": "#/$defs/Vid", "description": "Echo of the resolved identifier." },
-    "vsId": { "$ref": "#/$defs/Id", "description": "The entry the DID is evaluated for: the request's `vsId`, else its CURRENT match, else its FORMER match with the earliest `replaced_at` (on a tie, the one replaced first in event order); when it matches none at the evaluated time, the last entry that held it." },
+    "vsId": { "$ref": "#/$defs/Id", "description": "The entry the DID is evaluated for: the request's `vsId`, else its CURRENT match, else its FORMER match with the earliest `replaced_at` (on a tie, the one replaced first in event order); when it matches none at the evaluated time, the last entry that held it: the entry of its row whose window ended last, a row closed with no window included; on a tie, the entry of the row replaced last in event order (IDX-VT-EVAL-2)." },
     "corporationId": { "$ref": "#/$defs/Id", "description": "`VerifiableService.corporation_id` of `vsId`." },
-    "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID matches `vsId` as CURRENT at the evaluated time; FORMER when it matches through a former identifier; null when the DID matches no entry at the evaluated time." },
+    "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID matches `vsId` as CURRENT at the evaluated time; FORMER when it matches through a former identifier; null when `vsId` held the DID before and the DID no longer matches it at the evaluated time (IDX-VT-EVAL-2)." },
     "transitionUntil": { "$ref": "#/$defs/Timestamp", "description": "With `match` FORMER only: the end of its transition window." },
     "trusted": { "type": "boolean", "description": "The DID qualifies as a Verifiable Service per VS-REQ-1 to VS-REQ-4 at the evaluated time: `failure` is null and every relied-on credential passes, its issuer check included (IDX-VT-EVAL-9)." },
     "evaluatedAtTime": { "$ref": "#/$defs/Timestamp", "description": "Time of the response block." },
@@ -153,6 +153,7 @@
             "HOLDER_NOT_RECOGNIZED",
             "IDENTIFIER_NOT_MATCHED",
             "EXCLUDED",
+            "CREDENTIAL_DATE_INVALID",
             "CREDENTIAL_EXPIRED",
             "SERVICE_CREDENTIAL_MISSING",
             "SERVICE_CREDENTIAL_NOT_UNIQUE",
@@ -264,15 +265,15 @@
       "properties": {
         "id": { "type": ["string", "null"], "description": "The credential's `id`." },
         "presentedBy": { "$ref": "#/$defs/Did", "description": "Only on the identity credentials of VS-REQ-4: the DID that presents them, the current identifier of the entry the issuer of the Service credential matches." },
-        "schemaId": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }], "description": "The CredentialSchema the VTJSC record names at the evaluated block; null when the record does not resolve, names no CredentialSchema of this VPR, or its digestSRI does not match that schema's json_schema." },
+        "schemaId": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }], "description": "The CredentialSchema the VTJSC record names for the credential at the evaluated block (IDX-VT-EVAL-12); null when the record does not resolve, names no CredentialSchema of this VPR or another one than when the material of the DID that presents the credential was last fetched, or its digestSRI does not match that schema's json_schema." },
         "ecosystemId": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
         "ecsKind": { "oneOf": [{ "$ref": "#/$defs/EcsKind" }, { "type": "null" }], "description": "Per ECS-EC, from the schema's `json_schema` digest; null for other schemas and when schemaId is null." },
         "issuer": { "$ref": "#/$defs/IssuerRef" },
         "subject": { "$ref": "#/$defs/FormerMatch", "description": "Present only when the result relies on a former identifier of the subject (the subject DID matches its entry through a former identifier); only match and transitionUntil; the full subject match stays in `evidence.subject`." },
         "issuedAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "Effective issuance time (TR-4); null for NO_DIGEST or when not anchored." },
-        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The end of the credential's own validity: the earliest of `validUntil`, the `expires` of the Digest row the kept anchoring relied on, the `transition_until` of each FORMER match the result relies on, the presenting DID's own included, and the latest `effective_until` among the HOLDER entries that pass the holder check; a closed window with no other match in its place, or an ended HOLDER entry, gives the past date of its end. Nothing comes from the issuer's own trust. null when none applies (IDX-VT-EVAL-10)." },
+        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The end of the credential's own validity: the earliest of `validUntil`, the `expires` of the Digest row the kept anchoring relied on, the `transition_until` of each FORMER match the result relies on, the presenting DID's own included, and the latest `effective_until` among the HOLDER entries that pass the holder check and that check 10 does not exclude; a closed window with no other match in its place, or an ended HOLDER entry, gives the past date of its end. Nothing comes from the issuer's own trust. null when none applies (IDX-VT-EVAL-10)." },
         "trusted": { "type": ["boolean", "null"], "description": "The credential passes at the evaluated time, its issuer check included; null with ANCHORING_UNKNOWN only." },
-        "failure": { "oneOf": [{ "allOf": [{ "$ref": "#/$defs/Failure" }, { "properties": { "code": { "enum": ["SUBJECT_MISMATCH", "SIGNATURE_INVALID", "DID_DOCUMENT_NOT_FETCHED", "IDENTIFIER_NOT_MATCHED", "SCHEMA_NOT_RESOLVED", "SCHEMA_NOT_PUBLIC", "CREDENTIAL_NOT_CONFORMANT", "VTJSC_ISSUER_MISMATCH", "VTJSC_SIGNATURE_INVALID", "ECOSYSTEM_NOT_WHITELISTED", "CREDENTIAL_EXPIRED", "NOT_ANCHORED", "ANCHORING_UNKNOWN", "DIGEST_REVOKED", "DIGEST_EXPIRED", "ISSUER_NOT_AUTHORIZED", "HOLDER_NOT_RECOGNIZED", "EXCLUDED", "ISSUER_NOT_VS"] } } }] }, { "type": "null" }], "description": "The first check that fails, with a code of Credential evaluation; null exactly when `trusted` is true." },
+        "failure": { "oneOf": [{ "allOf": [{ "$ref": "#/$defs/Failure" }, { "properties": { "code": { "enum": ["SUBJECT_MISMATCH", "SIGNATURE_INVALID", "DID_DOCUMENT_NOT_FETCHED", "IDENTIFIER_NOT_MATCHED", "SCHEMA_NOT_RESOLVED", "SCHEMA_NOT_PUBLIC", "CREDENTIAL_NOT_CONFORMANT", "VTJSC_ISSUER_MISMATCH", "VTJSC_SIGNATURE_INVALID", "ECOSYSTEM_NOT_WHITELISTED", "CREDENTIAL_DATE_INVALID", "CREDENTIAL_EXPIRED", "NOT_ANCHORED", "ANCHORING_UNKNOWN", "DIGEST_REVOKED", "DIGEST_EXPIRED", "ISSUER_NOT_AUTHORIZED", "HOLDER_NOT_RECOGNIZED", "EXCLUDED", "ISSUER_NOT_VS"] } } }] }, { "type": "null" }], "description": "The first check that fails, with a code of Credential evaluation; null exactly when `trusted` is true." },
         "claims": { "type": "object", "description": "The `credentialSubject` claims, when `credentialClaims` is requested." },
         "evidence": { "$ref": "#/$defs/CredentialEvidence", "description": "With the `evidence` request member only." }
       }
@@ -300,9 +301,9 @@
         "identifiers": { "type": "array", "items": { "$ref": "#/$defs/IdentifierMatch" }, "description": "Every entry the DID matches at the evaluated time." },
         "didDocumentFetchedAtBlock": { "oneOf": [{ "$ref": "#/$defs/Height" }, { "type": "null" }], "description": "Block of the fetch of the DID Document in force; null when no DID Document of the DID is in force." },
         "didDocumentError": { "oneOf": [{ "$ref": "#/$defs/FetchError" }, { "type": "null" }], "description": "The failure of the last fetch of the DID Document (IDX-VT-FETCH-1); with `didDocumentFetchedAtBlock` set, the earlier copy is in force (IDX-VT-FETCH-8). null after a successful fetch, and when no fetch of the DID Document was made." },
-        "ecsWhitelist": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Id" }, "description": "The ecosystem ids of the resolver's WL-ECS list applied for TR-7, in its version in force at the response block (IDX-VT-EVAL-1)." },
+        "ecsWhitelist": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Id" }, "description": "The ecosystem ids of the resolver's WL-ECS list applied for TR-7 that are in force at the response block: those of the entries of its version in force then that are not void (IDX-VT-EVAL-1)." },
         "verificationMethods": { "type": "array", "items": { "$ref": "#/$defs/VerificationMethodRef" }, "description": "The verification methods that the DID Document in force lists under `assertionMethod`, in that order; empty when no DID Document of the DID is in force (IDX-VT-EVAL-12)." },
-        "vtjscs": { "type": "array", "items": { "$ref": "#/$defs/VtjscRecord" }, "description": "The VTJSC records whose `vpr:` reference names, at the response block, a CredentialSchema of an ecosystem the DID identifies, archived ecosystems and archived schemas included; each listed from its first copy that named a schema of that ecosystem with an `issuer` that is or was an identifier of the ecosystem's entry, or of its former entry, and a proof that verified at its fetch, and from then on while a copy of it is in force (IDX-VT-FETCH-8); ordered by `url`, empty when the DID identifies none." }
+        "vtjscs": { "type": "array", "items": { "$ref": "#/$defs/VtjscRecord" }, "description": "The VTJSC records whose `vpr:` reference names, at the response block, a CredentialSchema of an ecosystem the DID identifies, archived ecosystems and archived schemas included; a copy naming a schema only when the schema existed at the end of the block of its fetch; each listed from its first copy that met, read at the end of the block of its fetch, the listing condition for that ecosystem: it named a CredentialSchema of that ecosystem that existed then, its `issuer` was then, or had been before, an identifier of the ecosystem's entry, or of an entry that identified the ecosystem before, and its proof verified; and from then on while a copy of it is in force (IDX-VT-FETCH-8); ordered by `url`, empty when the DID identifies none." }
       }
     },
 
@@ -370,8 +371,8 @@
         "holderAccreditationId": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }], "description": "The matched HOLDER entry at the evaluated block; null when the schema needs none, when no HOLDER entry passes the holder check, and when the schema or the kept anchoring is missing." },
         "digestEntry": { "oneOf": [{ "$ref": "#/$defs/DigestState" }, { "type": "null" }] },
         "exclusions": { "type": "array", "items": { "$ref": "#/$defs/Exclusion" }, "description": "Read at the evaluated block." },
-        "validFrom": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
-        "validUntil": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] }
+        "validFrom": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The credential's, in UTC (IDX-VT-EVAL-3); null when absent or not valid." },
+        "validUntil": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "As validFrom." }
       }
     },
 
@@ -540,7 +541,7 @@
         "issuerAccreditationId": { "oneOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
         "gfAcceptance": { "oneOf": [{ "$ref": "#/$defs/GfAcceptance" }, { "type": "null" }] },
         "exclusions": { "type": "array", "items": { "$ref": "#/$defs/Exclusion" } },
-        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest of: the latest `effective_until` among the ISSUER entries that pass the authorization, none when one of them has no `effective_until`; the `acceptance_deadline` while in grace; the `transition_until` of the DID's FORMER match; and the DID's own `expiresAtTime`. While ISSUER_ONBOARDING_MODE_OPEN authorizes the issuer, its ISSUER entries give no date, neither past nor future, and while Check Acceptance returns `is_controller`, the `acceptance_deadline` gives none. A part that ended at or before the evaluated time with nothing in its place gives the past date of its end: with no ISSUER entry that passes, the latest end of one that authorized the issuer until then; an `acceptance_deadline` that passed with no acceptance; a closed window of the DID. null when none (IDX-VT-EVAL-5)." },
+        "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest of: the latest `effective_until` among the ISSUER entries that pass the first condition (`recognized`) with `excluded_above` false, none when one of them has no `effective_until`; the `acceptance_deadline` while in grace; the `transition_until` of the DID's FORMER match; and the DID's own `expiresAtTime`. While ISSUER_ONBOARDING_MODE_OPEN authorizes the issuer, its ISSUER entries give no date, neither past nor future, and while Check Acceptance returns `is_controller`, the `acceptance_deadline` gives none. A part that ended at or before the evaluated time with nothing in its place gives the past date of its end: with no ISSUER entry that passes the first condition, the latest end of one that passed it until then; an entry that passes it with `excluded_above` true gives no date; an `acceptance_deadline` that passed with no acceptance; a closed window of the DID. null when none (IDX-VT-EVAL-5)." },
         "failure": {
           "oneOf": [
             {
@@ -593,9 +594,14 @@
 
     "Presentation": {
       "type": "object",
-      "required": ["presentedBy", "serviceId", "endpoint", "fetched", "signatureValid", "credentialIds", "notYetValid", "error"],
+      "required": ["presentedBy", "serviceId", "endpoint", "fetched", "fetchedAtBlock", "fetchedAtTime", "signatureValid", "credentialIds", "notYetValid", "error"],
       "description": "One LinkedVerifiablePresentation service entry of a DID Document read by the evaluation.",
       "allOf": [
+        {
+          "if": { "required": ["fetched"], "properties": { "fetched": { "const": true } } },
+          "then": { "properties": { "fetchedAtBlock": { "$ref": "#/$defs/Height" }, "fetchedAtTime": { "$ref": "#/$defs/Timestamp" } } },
+          "else": { "properties": { "fetchedAtBlock": { "type": "null" }, "fetchedAtTime": { "type": "null" } } }
+        },
         {
           "if": { "required": ["signatureValid"], "properties": { "signatureValid": { "const": true } } },
           "else": { "properties": { "notYetValid": { "maxItems": 0 } } }
@@ -606,6 +612,8 @@
         "serviceId": { "type": "string" },
         "endpoint": { "type": "string" },
         "fetched": { "type": "boolean" },
+        "fetchedAtBlock": { "oneOf": [{ "$ref": "#/$defs/Height" }, { "type": "null" }], "description": "Block of the fetch in force; null when `fetched` is false." },
+        "fetchedAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "Time of that block. IDX-VT-EVAL-3 compares `validFrom` with the latest `fetchedAtTime` among the signed presentations that carry the credential; null when `fetched` is false." },
         "signatureValid": { "type": ["boolean", "null"], "description": "null when `fetched` is false." },
         "credentialIds": { "type": "array", "items": { "type": ["string", "null"] } },
         "notYetValid": {

@@ -131,6 +131,7 @@ function expectedEcosystem(t: Tables, r: Row, h: number): EcosystemRow {
       .map((m) => ({
         formerVsId: idOf(m.vs_id),
         untilHeight: Number(m.until_height),
+        until: ns(m.until_at) as bigint,
         transitionUntil: ns(m.transition_until),
       })),
   }
@@ -666,19 +667,37 @@ describe.each([
     }
   })
 
-  test('the context carries the indexed VPR, the history flag and the whitelist version in force at the block', async () => {
+  test('the context carries the indexed VPR, the history flag and the ids in force at the block from the version in force there', async () => {
     await t.db('indexer_state').update({ vpr_id: '7', history_complete: true })
-    await syncEcsWhitelist(t.db, ['1'], first)
-    await syncEcsWhitelist(t.db, ['1', '2'], last)
-    const early = await evalContextAt(t.db, await statePointAt(t.db, first))
-    expect(early).toEqual({
-      vprId: '7',
-      height: first,
-      time: await blockTimeNs(t.db, first),
-      ecsWhitelist: ['1'],
-      historyComplete: true,
-    })
-    expect((await openState(t.db)).context.ecsWhitelist).toEqual(['1', '2'])
+    const late = (ids: string[]) => ids.map((id) => ({ id, listed: '9999-12-31T23:59:59Z' }))
+    // two Ecosystem entries of the test, created at time 1 and present from the first block; id 99 has none
+    for (const id of ['9001', '9002'])
+      await t.db('ecosystem_v').insert({
+        entry_id: id,
+        valid_from: String(first),
+        id,
+        vs_id: '1',
+        created: '1',
+        archived: false,
+        language: 'en',
+        active_version: 1,
+        modified: '1',
+      })
+    try {
+      await syncEcsWhitelist(t.db, late(['9001', '99']), first)
+      await syncEcsWhitelist(t.db, late(['9001', '9002', '99']), last)
+      const early = await evalContextAt(t.db, await statePointAt(t.db, first))
+      expect(early).toEqual({
+        vprId: '7',
+        height: first,
+        time: await blockTimeNs(t.db, first),
+        ecsWhitelist: ['9001'],
+        historyComplete: true,
+      })
+      expect((await openState(t.db)).context.ecsWhitelist).toEqual(['9001', '9002'])
+    } finally {
+      await t.db('ecosystem_v').whereIn('entry_id', ['9001', '9002']).delete()
+    }
     await t.db('ecs_whitelist_version').delete()
     await t.db('indexer_state').update({ vpr_id: null, history_complete: false })
     const bare = (await openState(t.db)).context

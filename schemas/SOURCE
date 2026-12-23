@@ -1,3 +1,3 @@
-verana-labs/verana-spec commit 0ee6bd7 (PR #160, branch docs/indexer-v5-159)
+verana-labs/verana-spec commit 3ce1f15 (PR #160, merged on main)
 copied byte for byte from v5/verana-indexer/schemas/v5/vt:
-  git show 0ee6bd7:v5/verana-indexer/schemas/v5/vt/<file>
+  git show 3ce1f15:v5/verana-indexer/schemas/v5/vt/<file>

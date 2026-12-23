@@ -9,18 +9,23 @@ import knexFactory from 'knex'
 import { getConfigForEnv } from '../../src/knexfile'
 import { materialHooks } from '../../src/resolver/hooks'
 import { ResolverRunner } from '../../src/resolver/runner'
+import type { EcsEntry } from '../../src/resolver/whitelist'
 import { startApi, syncRecording } from '../helper/api_harness'
 import type { Api } from '../spec/m1b/_harness'
 
-// The live run of the resolver milestone: 1,884 blocks, 114 DIDs, a restart from an export at block 1733 with a new chain id and a
-// new WL-ECS version. Replayed with its stored artifacts and a transport that fails the test when it is used.
+// The live run of the resolver milestone: a restart from an export with a new chain id and three WL-ECS versions, one of them at the
+// restart. Replayed with its stored artifacts and a transport that fails the test when it is used. A stage of the replay ends at a block
+// with no resolver work: the applier fetches at the end of its source, which the stored artifacts do not serve.
 const DIR = path.join(process.cwd(), 'test', 'fixtures', 'recordings', 'm8')
 const NAME = `${(getConfigForEnv('test').connection as { database: string }).database}_m8_resolver_replay`
-// Ecosystem ids: 1 is controlled by the entry of h01.rts.test, 2 by that of h95.rts.test (export-1733.json)
-const ECS = ['1']
-const ECS_AFTER = ['1', '2']
-const RESTART = 1733
-const FIRST_AFTER = 1734
+// The list of the live run: ecosystem 1 and 4 listed with a time that is later than their creation, 2 with a time that is not a date, 3 with
+// a time earlier than its creation (void until relisted), 9999 for an ecosystem that does not exist; the second version relists 3, the third 2
+const LATE = '9999-12-31T23:59:59Z'
+const entries = (listed: Record<string, string>): EcsEntry[] =>
+  Object.entries(listed).map(([id, time]) => ({ id, listed: time }))
+const ECS = entries({ '1': LATE, '2': 'not-a-date', '3': '2020-01-01T00:00:00Z', '4': LATE, '9999': LATE })
+const ECS_RELISTED = entries({ '1': LATE, '2': 'not-a-date', '3': LATE, '4': LATE, '9999': LATE })
+const ECS_AFTER = entries({ '1': LATE, '2': LATE, '3': LATE, '4': LATE, '9999': LATE })
 const FULL = {
   evidence: true,
   corporation: true,
@@ -33,6 +38,10 @@ const FULL = {
 }
 
 interface Expected {
+  // the last block of the first chain, the first block of the second WL-ECS version, the DID whose trust the third version changes
+  restart: number
+  ecsFrom: number
+  flipDid: string
   changes: Record<string, string>
   resolve: Record<string, Record<string, string>>
   tables: Record<string, { rows: number; md5: string }>
@@ -67,7 +76,10 @@ async function load(db: Knex): Promise<void> {
   )
 }
 
-const run = (file: string, whitelist: string[], to?: number) =>
+const RESTART = expected.restart
+const FIRST_AFTER = RESTART + 1
+
+const run = (file: string, whitelist: EcsEntry[], to?: number) =>
   syncRecording(NAME, path.join(DIR, file), {
     to,
     prepare: load,
@@ -75,7 +87,7 @@ const run = (file: string, whitelist: string[], to?: number) =>
       phase2: new ResolverRunner(db, materialHooks({ fetch: transport, concurrency: 8, perHost: 4 })),
       resolverWork: true,
       ecsWhitelist: whitelist,
-      ...(file === 'seg2.jsonl.gz' ? { genesisFile: path.join(DIR, 'export-1733-restart.json') } : {}),
+      ...(file === 'seg2.jsonl.gz' ? { genesisFile: path.join(DIR, `export-${RESTART}-restart.json`) } : {}),
     }),
   })
 
@@ -154,7 +166,8 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
 
   describe(`the first chain, to block ${RESTART}`, () => {
     beforeAll(async () => {
-      await run('seg1.jsonl.gz', ECS)
+      await run('seg1.jsonl.gz', ECS, expected.ecsFrom - 1)
+      await run('seg1.jsonl.gz', ECS_RELISTED)
       api = await startApi(NAME)
     }, 600_000)
 
@@ -203,9 +216,18 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
       expect(await fingerprints(db as Knex, expected.upTo)).toEqual(expected.tables)
     })
 
-    test('the WL-ECS list has its second version from the first block after the restart', async () => {
-      const r = await post('/v5/verifiable-trust/resolve', { did: 'did:web:h97.rts.test' }, RESTART)
-      const after = await post('/v5/verifiable-trust/resolve', { did: 'did:web:h97.rts.test' }, FIRST_AFTER)
+    test('the WL-ECS versions start at the first block, at the relisting and at the restart; the restarts with the same list started none', async () => {
+      const rows = await (db as Knex)('ecs_whitelist_version').orderBy('from_height').select('from_height')
+      expect(rows.map((v: { from_height: string }) => Number(v.from_height))).toEqual([
+        1,
+        expected.ecsFrom,
+        FIRST_AFTER,
+      ])
+    })
+
+    test('the WL-ECS list has its third version from the first block after the restart', async () => {
+      const r = await post('/v5/verifiable-trust/resolve', { did: expected.flipDid }, RESTART)
+      const after = await post('/v5/verifiable-trust/resolve', { did: expected.flipDid }, FIRST_AFTER)
       expect((r.body as { trusted: boolean }).trusted).toBe(false)
       expect((after.body as { trusted: boolean }).trusted).toBe(true)
     })

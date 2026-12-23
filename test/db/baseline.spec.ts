@@ -12,6 +12,7 @@ const BASELINE = 'v5_core_001_baseline'
 const RESOLVER = 'v5_core_002_resolver'
 const PARTIES = 'v5_core_003_ecosystem_parties'
 const CORPORATION_TU = 'v5_core_004_corporation_tu'
+const R5_PIN = 'v5_core_005_r5_pin'
 
 const TABLES = [
   'accreditation_ancestors',
@@ -126,14 +127,85 @@ const shape = async (): Promise<unknown> => {
 }
 
 describe('the v5 baseline migration', () => {
-  test('the baseline, the resolver, the party count and the corporation tu migrations are the migrations and their names are valid', () => {
+  test('the baseline, the resolver, the party count, the corporation tu and the pin migrations are the migrations and their names are valid', () => {
     expect(listMigrationFiles(dir, '.ts')).toEqual([
       `${BASELINE}.ts`,
       `${RESOLVER}.ts`,
       `${PARTIES}.ts`,
       `${CORPORATION_TU}.ts`,
+      `${R5_PIN}.ts`,
     ])
-    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU]) expect(MIGRATION_NAME.test(name)).toBe(true)
+    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU, R5_PIN])
+      expect(MIGRATION_NAME.test(name)).toBe(true)
+  })
+
+  const checks = async (table: string): Promise<string[]> =>
+    (
+      await t.db.raw(
+        "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = ?::regclass AND contype = 'c' ORDER BY 1",
+        [table]
+      )
+    ).rows.map((r: { def: string }) => r.def)
+
+  test('the pin migration drops the transition pairing of closed rows and keeps the closing pairing', async () => {
+    await applyMigrations(t.db)
+    expect(await checks('vid_history')).toEqual(['CHECK (((replaced_at IS NULL) = (replaced_height IS NULL)))'])
+    expect(await checks('ecosystem_vs_history')).toEqual(['CHECK (((until_at IS NULL) = (until_height IS NULL)))'])
+    const row = { vs_id: '1', vid: 'did:web:x', acquired_at: '1', acquired_height: '1' }
+    // closed with no window: no transition end
+    await t.db('vid_history').insert({ ...row, replaced_at: '5', replaced_height: '5' })
+    await t.db('ecosystem_vs_history').insert({
+      ecosystem_id: '1',
+      vs_id: '1',
+      from_at: '1',
+      from_height: '1',
+      until_at: '5',
+      until_height: '5',
+    })
+    // the closing columns still go together
+    await expect(t.db('vid_history').insert({ ...row, replaced_at: '5' })).rejects.toThrow()
+    await expect(
+      t
+        .db('ecosystem_vs_history')
+        .insert({ ecosystem_id: '2', vs_id: '1', from_at: '1', from_height: '1', until_height: '5' })
+    ).rejects.toThrow()
+  })
+
+  test('the pin migration adds its columns and down restores the shape before it', async () => {
+    const pin = await import(path.join(dir, R5_PIN))
+    await applyMigrations(t.db)
+    const after = await shape()
+    await pin.down(t.db)
+    const names = async (table: string): Promise<string[]> =>
+      (
+        await t.db.raw(
+          'SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?',
+          [table]
+        )
+      ).rows.map((r: { column_name: string }) => r.column_name)
+    expect(await names('vtjsc_record_v')).not.toContain('listed_from')
+    expect(await names('did_credential')).not.toEqual(expect.arrayContaining(['vtjsc_schema_id', 'unlisted']))
+    expect(await names('ecs_whitelist_version')).not.toContain('entries')
+    expect(await names('resolver_presented_vtjsc')).not.toContain('schema_id')
+    expect((await checks('vid_history'))[0]).toContain('transition_until')
+    await pin.up(t.db)
+    expect(await shape()).toEqual(after)
+    expect(await names('vtjsc_record_v')).toContain('listed_from')
+    expect(await names('did_credential')).toEqual(expect.arrayContaining(['vtjsc_schema_id', 'unlisted']))
+    expect(await names('ecs_whitelist_version')).toContain('entries')
+    expect(await names('resolver_presented_vtjsc')).toContain('schema_id')
+  })
+
+  test('a URL is presented under more than one schema, and once under each', async () => {
+    await applyMigrations(t.db)
+    const row = { url: 'https://v/', did: 'did:web:a', eval_from: '1' }
+    await t.db('resolver_presented_vtjsc').insert([
+      { ...row, schema_id: null },
+      { ...row, schema_id: '7' },
+      { ...row, schema_id: '8' },
+    ])
+    await expect(t.db('resolver_presented_vtjsc').insert({ ...row, schema_id: '7' })).rejects.toThrow()
+    await expect(t.db('resolver_presented_vtjsc').insert({ ...row, schema_id: null })).rejects.toThrow()
   })
 
   test('the corporation tu migration adds its table and down removes it', async () => {

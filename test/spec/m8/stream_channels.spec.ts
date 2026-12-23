@@ -592,6 +592,27 @@ describe('ecosystems, presentations, services channels', () => {
     expect(ids(out)).toEqual([`${DID.a}|2`])
     expect(out[0].presentations).toBe(true)
   })
+  it('a fetch that reads the same Linked VP again sets no presentations: the fetch block and time are not content (L6595)', async () => {
+    const row = {
+      serviceId: `${DID.a}#vpr-schemas-9-vtc-vp`,
+      endpoint: 'https://a.test/vp/9.json',
+      fetched: true,
+      signatureValid: true,
+      error: null,
+      credentialKeys: [],
+    }
+    const out = await run({
+      prev: () => {
+        const w = baseline()
+        ev(w, DID.a).presentations.push({ ...row, fetchedAtBlock: 50, fetchedAtTime: T(50) })
+        return w
+      },
+      mut: (c) => void ev(c, DID.a).presentations.push({ ...row, fetchedAtBlock: 100, fetchedAtTime: T(100) }),
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+    })
+    expect(ids(out)).toEqual([])
+  })
   it('the VTJSC listing of an Ecosystem DID changes: presentations; an unlisted record does not (L6093)', async () => {
     const listed = await run({
       mut: (c) => {
@@ -989,23 +1010,92 @@ describe('a DID that matches no entry, or not the entry of a pair (L6577)', () =
     })
     expect(ids(named)).toEqual([`${D_OLD}|5`])
   })
-  it('a pair whose DID matches other entries but not its own gets no envelope', async () => {
-    // entry 6 acquires D_OLD at the block, the window of entry 5 closes: the genesis reaches the pair of entry 5 at both blocks
-    const taken = () => {
-      const s = alone()
-      const six = listWorld().services.find((x) => x.id === '6')
-      if (six)
-        s.services.push({
-          ...six,
-          vids: [{ vid: D_OLD, acquiredHeight: 100, replacedHeight: null, transitionUntil: null }],
+  // entry 6 acquires D_OLD at the block, the window of entry 5 closes
+  const taken = () => {
+    const s = alone()
+    const six = listWorld().services.find((x) => x.id === '6')
+    if (six)
+      s.services.push({
+        ...six,
+        vids: [{ vid: D_OLD, acquiredHeight: 100, replacedHeight: null, transitionUntil: null }],
+      })
+    return s
+  }
+  const genesis = [
+    { entityType: 'VERIFIABLE_SERVICE', vsIds: ['5'], corporationIds: [], ecosystemIds: [], digests: [] },
+  ]
+
+  it('a pair whose DID matches other entries but not its own gets one envelope at that block (L6585)', async () => {
+    const out = await run({ prev: alone, cur: taken, block: { genesis }, channels: ['identifiers'] })
+    const departed = pairOf(out, D_OLD, '5')
+    expect(departed.identifiers).toBe(true)
+    expect(departed.triggers.map((t: any) => t.kind)).toEqual(['GENESIS'])
+  })
+  it('a pair that kept the last holder with match null departs when another entry registers the DID (L6585)', async () => {
+    const registered = E('vs', 'register_verifiable_service', { vs_id: '6', vid: D_OLD })
+    const out = await run({ prev: alone, cur: taken, block: { events: [registered] }, channels: ['identifiers'] })
+    expect(pairOf(out, D_OLD, '5').identifiers).toBe(true)
+    expect(pairOf(out, D_OLD, '6').identifiers).toBe(true)
+  })
+  // entry 2 rotates away from the DID at the block and entry 9 registers it
+  const departedBlock = () => ({
+    cur: () => {
+      const s = baseline()
+      svc(s, '2').vids = [
+        { vid: DID.a, acquiredHeight: 10, replacedHeight: 100, transitionUntil: null },
+        { vid: 'did:web:a2.test', acquiredHeight: 100, replacedHeight: null, transitionUntil: null },
+      ]
+      s.services.push({
+        ...svc(s, '3'),
+        id: '9',
+        vids: [{ vid: DID.a, acquiredHeight: 100, replacedHeight: null, transitionUntil: null }],
+      })
+      return s
+    },
+    block: {
+      events: [
+        E('vs', 'rotate_verifiable_identifier', { vs_id: '2', vid: 'did:web:a2.test', former: DID.a }, 1),
+        E('vs', 'register_verifiable_service', { vs_id: '9', vid: DID.a }, 2),
+      ],
+      fetches: [DID.a],
+    },
+  })
+  it('its envelope carries what Resolve gives at B with match null: trust inline and credentials, not only identifiers (L6585)', async () => {
+    const out = await run({ ...departedBlock(), channels: ALL })
+    const gone = pairOf(out, DID.a, '2')
+    expect(gone.identifiers).toBe(true)
+    expect(gone.trust).toMatchObject({ vsId: '2', corporationId: '2', match: null, evaluatedAtBlock: '100' })
+    expect(gone.credentials).toBe(true)
+    expect(pairOf(out, DID.a, '9').trust.match).toBeUndefined()
+  })
+  it('...and only the channels subscribed', async () => {
+    const out = await run({ ...departedBlock(), channels: ['trust'] })
+    expect(pairOf(out, DID.a, '2').trust).toMatchObject({ vsId: '2', match: null })
+    expect(pairOf(out, DID.a, '2').identifiers).toBeUndefined()
+  })
+  it('and none after it: at the next block neither this block nor the one before has the pair, whatever names it', async () => {
+    const settled = () => {
+      const s = taken()
+      s.services
+        .find((x) => x.id === '5')
+        ?.vids.splice(0, 1, {
+          vid: D_OLD,
+          acquiredHeight: 10,
+          replacedHeight: 80,
+          transitionUntil: T(95),
         })
+      const six = s.services.find((x) => x.id === '6')
+      if (six) six.vids = [{ vid: D_OLD, acquiredHeight: 90, replacedHeight: null, transitionUntil: null }]
       return s
     }
-    const genesis = [
-      { entityType: 'VERIFIABLE_SERVICE', vsIds: ['5'], corporationIds: [], ecosystemIds: [], digests: [] },
-    ]
-    const out = await run({ prev: alone, cur: taken, block: { genesis }, channels: ['identifiers'] })
-    expect(ids(out)).not.toContain(`${D_OLD}|5`)
+    const named = await run({ prev: settled, cur: settled, block: { events: [rotate] }, channels: ['identifiers'] })
+    expect(ids(named)).not.toContain(`${D_OLD}|5`)
+    const reached = await run({ prev: settled, cur: settled, block: { genesis }, channels: ['identifiers'] })
+    expect(ids(reached)).not.toContain(`${D_OLD}|5`)
+  })
+  it('a pair that was not one at the block before gets none, whatever event names it', async () => {
+    const out = await run({ prev: alone, cur: alone, block: { genesis }, channels: ['identifiers'] })
+    expect(ids(out).filter((i) => i.endsWith('|6'))).toEqual([])
   })
 })
 

@@ -1,4 +1,4 @@
-import { asArray, digestJcs, isObject, jcs, parseRfc3339, sha256Hex, str } from './canonical'
+import { asArray, digestJcs, isObject, jcs, parseDateTimeStamp, sha256Hex, str } from './canonical'
 import { lookupIn, type ParsedDidDocument } from './did_document'
 import { type ProofVerdict, verifyDocument } from './proof'
 
@@ -22,7 +22,7 @@ export interface ReadCredential {
   // digits after the nanosecond that are not all zero
   validFromRest: boolean
   validUntilRest: boolean
-  // every date the credential has is an RFC 3339 date-time with a time offset
+  // every date the credential has is a dateTimeStamp, or one without its offset
   datesValid: boolean
   // the credentialSubject as published
   claims: Record<string, unknown> | null
@@ -68,8 +68,8 @@ function read(element: unknown): ReadCredential {
     try {
       const canonical = jcs(element)
       const subject = isObject(element.credentialSubject) ? element.credentialSubject : null
-      const from = 'validFrom' in element ? parseRfc3339(element.validFrom) : null
-      const until = 'validUntil' in element ? parseRfc3339(element.validUntil) : null
+      const from = 'validFrom' in element ? parseDateTimeStamp(element.validFrom) : null
+      const until = 'validUntil' in element ? parseDateTimeStamp(element.validUntil) : null
       return {
         identity: sha256Hex(canonical),
         format: 'W3C_VTC',
@@ -141,8 +141,7 @@ export function readPresentation(
   const carried = asArray(json.verifiableCredential as unknown)
   const credentials = carried.map(read)
   const signature =
-    known ??
-    verifyDocument(json, lookupIn(doc, { controllerOnly: true }), { purposes: ['authentication', 'assertionMethod'] })
+    known ?? verifyDocument(json, lookupIn(doc, { controllerOnly: true }), { purposes: ['assertionMethod'] })
   const signatureValid = signature.code === 'OK'
   return {
     signature,

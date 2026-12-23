@@ -5,7 +5,7 @@ import { corporationOf } from '../../../../src/core/store/policy_map'
 import type { GenesisInfo } from '../../../../src/core/types'
 import vs from '../../../../src/modules/vs'
 import { VERIFIABLE_SERVICE } from '../../../../src/modules/vs/entities'
-import { vidRowsOf } from '../../../../src/modules/vs/vid_history'
+import { formerRowsOf, vidRefsOfBlock, vidRowsOf, windowEndOf } from '../../../../src/modules/vs/vid_history'
 import { blockCtx, openTestDb, type TestDb } from '../../core/harness'
 
 const SEC = BigInt(1_000_000_000)
@@ -128,8 +128,10 @@ describe('restart: the identifier history is kept (step 4)', () => {
       vid: 'did:a',
       replacedAt: RESTART_TIME,
       replacedHeight: 500,
-      transitionUntil: RESTART_TIME,
+      transitionUntil: null,
     })
+    expect(windowEndOf(old)).toBe(RESTART_TIME)
+    expect(windowEndOf(fresh)).toBeNull()
     expect(fresh).toMatchObject({ vid: 'did:a2', acquiredAt: RESTART_TIME, acquiredHeight: 500, replacedAt: null })
     const last = (await items()).at(-1)
     expect(last.origin).toBe('GENESIS')
@@ -138,6 +140,15 @@ describe('restart: the identifier history is kept (step 4)', () => {
     expect(last.changes).toMatchObject({ vid: 'did:a2' })
     // the entries that did not change keep their only row
     expect(await rowsOf(2)).toHaveLength(1)
+  })
+
+  test('a row closed with no window never matches as FORMER, at the block or after it', async () => {
+    await seed(500, RESTART_TIME, appState([entry(1, 'did:a2'), entry(2, 'did:b'), entry(3, 'did:c')]), true)
+    const [old, fresh] = await rowsOf(1)
+    expect(await vidRefsOfBlock(t.db, 1, 500)).toEqual([fresh.id])
+    expect(await formerRowsOf(t.db, [1], 500, RESTART_TIME)).toEqual([])
+    expect(await formerRowsOf(t.db, [1], 600, RESTART_TIME + BigInt(1) * SEC)).toEqual([])
+    expect(old.transitionUntil).toBeNull()
   })
 
   test('an exported vid that an entry held before gets a new row', async () => {

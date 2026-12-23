@@ -16,3 +16,4 @@ M8 U0 registry fixes: the M8 rows of the resolver objects (Resolve*, VtSummaryEn
 M8 merge 3: the 9 resolved_names and trust_data rows (owner M8b) are marked served; the kit file keeps them pending until it is regenerated
 M8 S2 (review of verana-spec #156): ResolveCredential failure notes the failure code CREDENTIAL_NOT_CONFORMANT (check 3, TR-3); the vendored schemas/v5/vt files are the c3584b5 copies byte for byte (schemas/SOURCE); no other row changed
 R2 API: resolved_names rows moved to the c3584b5 spec lines (always an object)
+R5 re-pin to 3ce1f15: ResolveCredential failure note names the check 3 codes and CREDENTIAL_DATE_INVALID; the new required members (fetchedAtBlock and fetchedAtTime of a presentation, ecsWhitelistFromHeight of a block) are in no registered object; no other row changed

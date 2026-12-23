@@ -19,7 +19,6 @@ export interface ParsedDidDocument {
   id: string
   controllers: string[]
   methods: Map<string, VerificationMethod>
-  relationships: { authentication: Set<string> }
   // the verification methods listed under `assertionMethod`, in its order, each once (IDX-VT-EVAL-12)
   assertionMethods: { ref: VerificationMethodRef; vm: VerificationMethod }[]
   // every service entry that is not a LinkedVerifiablePresentation, verbatim
@@ -83,11 +82,6 @@ export function parseDidDocument(bytes: Uint8Array | string, did: string): Parse
   for (const entry of asArray(json.verificationMethod)) take(entry)
   for (const name of RELATIONSHIPS) for (const entry of asArray(json[name])) take(entry)
 
-  const authentication = new Set<string>()
-  for (const entry of asArray(json.authentication)) {
-    const id = typeof entry === 'string' ? resolveReference(did, entry) : readMethod(did, entry)?.vm.id
-    if (id) authentication.add(id)
-  }
   const assertionMethods: ParsedDidDocument['assertionMethods'] = []
   const listed = new Set<string>()
   for (const entry of asArray(json.assertionMethod)) {
@@ -134,7 +128,6 @@ export function parseDidDocument(bytes: Uint8Array | string, did: string): Parse
     id: did,
     controllers: asArray(json.controller as unknown).filter((c): c is string => typeof c === 'string'),
     methods,
-    relationships: { authentication },
     assertionMethods,
     services,
     linkedVps,
@@ -151,9 +144,7 @@ export const credentialLinkedVps = (doc: ParsedDidDocument): LinkedVpService[] =
 export function lookupIn(doc: ParsedDidDocument, opts: { controllerOnly?: boolean } = {}): LookupKey {
   return (reference, purpose) => {
     const vmId = absolute(doc.id, reference)
-    let vm: VerificationMethod | undefined
-    if (purpose === 'assertionMethod') vm = doc.assertionMethods.find((m) => m.ref.id === vmId)?.vm
-    else if (purpose === 'authentication' && doc.relationships.authentication.has(vmId)) vm = doc.methods.get(vmId)
+    const vm = purpose === 'assertionMethod' ? doc.assertionMethods.find((m) => m.ref.id === vmId)?.vm : undefined
     if (!vm) return undefined
     if (opts.controllerOnly && vm.controller !== doc.id && !doc.controllers.includes(vm.controller ?? ''))
       return undefined

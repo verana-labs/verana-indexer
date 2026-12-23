@@ -13,15 +13,40 @@ describe('resolver settings', () => {
     })
   })
 
-  test('ECS_WHITELIST is a list of distinct Ecosystem ids in ascending order, split on commas and white space', () => {
-    expect(parseEcsWhitelist(' 10,2\n 10 ,, 1')).toEqual(['1', '2', '10'])
-    expect(parseEcsWhitelist('007, 7')).toEqual(['7'])
+  test('ECS_WHITELIST holds ID@TIME items in ascending order of id, split on commas and white space', () => {
+    expect(
+      parseEcsWhitelist(
+        ' 10@2026-01-01T00:00:00Z,2@2026-01-02T00:00:00\n 10@2026-01-01T00:00:00Z ,, 1@2026-01-03T00:00:00Z'
+      )
+    ).toEqual([
+      { id: '1', listed: '2026-01-03T00:00:00Z' },
+      { id: '2', listed: '2026-01-02T00:00:00' },
+      { id: '10', listed: '2026-01-01T00:00:00Z' },
+    ])
+    expect(parseEcsWhitelist('007@2026-01-01T00:00:00Z, 7@2026-01-01T00:00:00Z')).toEqual([
+      { id: '7', listed: '2026-01-01T00:00:00Z' },
+    ])
     expect(parseEcsWhitelist('')).toEqual([])
     expect(parseEcsWhitelist(undefined)).toEqual([])
   })
 
+  test('an item with no time, or with an empty one, is an entry with no listing time (void, L5775)', () => {
+    expect(parseEcsWhitelist('3, 4@')).toEqual([
+      { id: '3', listed: null },
+      { id: '4', listed: null },
+    ])
+  })
+
+  test('an item is kept as written: an invalid time is not refused here, the entry is void', () => {
+    expect(parseEcsWhitelist('1@tomorrow')).toEqual([{ id: '1', listed: 'tomorrow' }])
+  })
+
+  test('an id listed with two times is refused', () => {
+    expect(() => parseEcsWhitelist('1@2026-01-01T00:00:00Z 1@2026-01-02T00:00:00Z')).toThrow(/ECS_WHITELIST/)
+  })
+
   test('ECS_WHITELIST refuses what is not an Ecosystem id: a DID, a sign, a fraction', () => {
-    for (const bad of ['did:web:eco.test', '1,did:web:eco.test', '-1', '1.5', '0x10', 'a']) {
+    for (const bad of ['did:web:eco.test', '1,did:web:eco.test', '-1', '1.5', '0x10', 'a', '@2026-01-01T00:00:00Z']) {
       expect(() => parseEcsWhitelist(bad)).toThrow(/ECS_WHITELIST/)
       expect(() => resolverSettings({ ECS_WHITELIST: bad })).toThrow()
     }

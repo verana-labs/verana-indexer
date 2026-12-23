@@ -86,7 +86,7 @@ const ROWS: readonly CheckRow[] = [
     names: true,
   },
   { id: 'whitelist', needs: [need('schemaRecord', 'ECOSYSTEM_NOT_WHITELISTED', 'TR-7')], names: true },
-  { id: 'validity', needs: [], names: false },
+  { id: 'validity', needs: [], names: true, namesAlso: ['CREDENTIAL_EXPIRED'] },
   {
     id: 'anchoring',
     needs: [

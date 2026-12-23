@@ -1,41 +1,93 @@
-// IDX-VT-EVAL-3, check 3 (L5817): what makes a `json_schema` validate no credential beyond its `$schema`
+// IDX-VT-EVAL-3, check 3 (L5823-5834): what makes a `json_schema` validate no credential beyond its `$schema`; each
+// case is read on the JSON document
 import { clearConformanceCache, conforms } from '../../../../src/resolver/eval/conformance'
 import { brokenRule } from '../../../../src/resolver/eval/schema_structure'
 
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
 const doc = (extra: Record<string, unknown>) => ({ $schema: D2020, type: 'object', ...extra })
-const fails = (schema: Record<string, unknown>): boolean => !conforms(JSON.stringify(schema), {}).ok
-const passes = (schema: Record<string, unknown>): boolean => conforms(JSON.stringify(schema), {}).ok
+const fails = (schema: Record<string, unknown>, instance: unknown = {}): boolean =>
+  !conforms(JSON.stringify(schema), instance).ok
+const passes = (schema: Record<string, unknown>, instance: unknown = {}): boolean =>
+  conforms(JSON.stringify(schema), instance).ok
 // no rule of the structure is broken, whatever an instance would say
 const clean = (schema: Record<string, unknown>): boolean => brokenRule(schema) === null
 const ROOT = 'vpr:verana:vna-test-1:cs:7'
 
 beforeEach(clearConformanceCache)
 
-describe('a $schema below the root', () => {
-  it('fails in any subschema, used or not', () => {
+describe('a $schema or an $id below the root (L5827)', () => {
+  it('a $schema fails in any subschema, used or not', () => {
     expect(fails(doc({ properties: { a: { $schema: D2020, type: 'string' } } }))).toBe(true)
     expect(fails(doc({ $defs: { unused: { $schema: D2020 } } }))).toBe(true)
     expect(fails(doc({ allOf: [{ $schema: D2020 }] }))).toBe(true)
     expect(fails(doc({ items: { $schema: 'https://json-schema.org/draft-07/schema#' } }))).toBe(true)
-    expect(brokenRule(doc({ if: { $schema: D2020 } }))).toBe('nested $schema')
   })
 
-  it('is not a keyword as a property name, nor inside const, enum, default or examples', () => {
-    expect(passes(doc({ properties: { $schema: { type: 'string' } } }))).toBe(true)
-    expect(clean(doc({ const: { $schema: D2020 } }))).toBe(true)
-    expect(clean(doc({ enum: [{ $schema: D2020 }, 1] }))).toBe(true)
-    expect(clean(doc({ default: { $schema: D2020 } }))).toBe(true)
-    expect(clean(doc({ examples: [{ $schema: D2020 }] }))).toBe(true)
-    expect(clean(doc({ properties: { a: { default: { $schema: 1 } } } }))).toBe(true)
+  it('an $id fails in any subschema, a relative one and an absolute one', () => {
+    expect(fails(doc({ properties: { a: { $id: 'a.json' } } }))).toBe(true)
+    expect(fails(doc({ $defs: { a: { $id: 'https://x.test/a' } } }))).toBe(true)
+    expect(fails(doc({ $defs: { a: { $id: '' } } }))).toBe(true)
+    expect(fails(doc({ $id: ROOT, $defs: { a: { $id: ROOT } } }))).toBe(true)
+  })
+
+  it('the $id of the root, the one the chain set, does not', () => {
+    expect(passes(doc({ $id: ROOT, properties: { a: { type: 'string' } } }))).toBe(true)
+  })
+
+  it('fails under any member name and inside const, enum, default and examples', () => {
+    expect(fails(doc({ const: { $schema: 'x' } }))).toBe(true)
+    expect(fails(doc({ enum: [{ $id: 'x' }, 1] }))).toBe(true)
+    expect(fails(doc({ default: { a: [{ $schema: D2020 }] } }))).toBe(true)
+    expect(fails(doc({ examples: [{ $id: 'x' }] }))).toBe(true)
+    expect(fails(doc({ 'x-ext': { deep: { deeper: { $id: 'a.json' } } } }))).toBe(true)
+  })
+
+  it('a property named $schema or $id, whose value is a schema, is not concerned', () => {
+    expect(passes(doc({ properties: { $schema: { type: 'string' }, $id: { type: 'string' } } }))).toBe(true)
+    expect(passes(doc({ properties: { $schema: { type: 'string' } } }), { $schema: 'x' })).toBe(true)
   })
 })
 
-describe('a reference that does not resolve inside the schema', () => {
-  it('$ref to a pointer, an anchor, the root and an embedded resource resolves', () => {
-    expect(passes(doc({ $defs: { n: { type: 'integer' } }, properties: { a: { $ref: '#/$defs/n' } } }))).toBe(true)
+describe('a reference outside the schema (L5824)', () => {
+  it('a $ref, $dynamicRef or $recursiveRef that does not start with # fails', () => {
+    expect(fails(doc({ $ref: 'https://x.test/other.json' }))).toBe(true)
+    expect(fails(doc({ properties: { a: { $ref: 'other.json' } } }))).toBe(true)
+    expect(fails(doc({ $defs: { u: { $ref: 'https://json-schema.org/draft/2020-12/schema' } } }))).toBe(true)
+    expect(fails(doc({ $id: ROOT, properties: { a: { $ref: 'vpr:verana:vna-test-1:cs:8' } } }))).toBe(true)
+    expect(fails(doc({ properties: { a: { $dynamicRef: 'https://x.test/other#node' } } }))).toBe(true)
+    expect(fails(doc({ properties: { a: { $recursiveRef: 'other.json' } } }))).toBe(true)
+  })
+
+  it('a reference to an embedded $id resource by its URI is outside', () => {
+    expect(fails(doc({ $defs: { a: { $id: 'http://x.test/y' } }, $ref: 'http://x.test/y' }))).toBe(true)
     expect(
-      passes(doc({ $defs: { n: { $anchor: 'num', type: 'integer' } }, properties: { a: { $ref: '#num' } } }))
+      fails(doc({ $id: ROOT, $defs: { item: { $id: 'item.json' } }, properties: { a: { $ref: 'item.json' } } }))
+    ).toBe(true)
+  })
+
+  it('also inside const, enum, default and examples', () => {
+    expect(fails(doc({ const: { $ref: 'https://x.test/o' } }))).toBe(true)
+    expect(fails(doc({ enum: [{ $ref: 'other.json' }] }))).toBe(true)
+    expect(fails(doc({ default: { $dynamicRef: 'x' } }))).toBe(true)
+    expect(fails(doc({ examples: [{ $recursiveRef: 'https://x.test/o' }] }))).toBe(true)
+  })
+
+  it('a property named $ref, whose value is a schema, is not a reference', () => {
+    expect(passes(doc({ properties: { $ref: { type: 'string' }, $dynamicRef: { type: 'string' } } }))).toBe(true)
+  })
+})
+
+describe('a reference that points to nothing (L5825)', () => {
+  it('the root, a subschema by a JSON Pointer, an anchor and a dynamic anchor resolve', () => {
+    expect(passes(doc({ properties: { a: { $ref: '#' } } }))).toBe(true)
+    expect(passes(doc({ $defs: { n: { type: 'integer' } }, properties: { a: { $ref: '#/$defs/n' } } }), { a: 1 })).toBe(
+      true
+    )
+    expect(
+      passes(doc({ $defs: { n: { type: 'integer' } }, properties: { a: { $ref: '#/$defs/n' } } }), { a: 'x' })
+    ).toBe(false)
+    expect(
+      passes(doc({ $defs: { n: { $anchor: 'num', type: 'integer' } }, properties: { a: { $ref: '#num' } } }), { a: 1 })
     ).toBe(true)
     expect(
       passes(
@@ -43,134 +95,144 @@ describe('a reference that does not resolve inside the schema', () => {
       )
     ).toBe(true)
     expect(
-      passes(doc({ $defs: { item: { $id: 'item.json', type: 'integer' } }, properties: { a: { $ref: 'item.json' } } }))
-    ).toBe(true)
-    expect(
-      passes(
-        doc({
-          $id: ROOT,
-          $defs: { item: { $id: 'item.json', $defs: { n: { type: 'integer' } } } },
-          properties: {
-            a: { $ref: 'item.json#/$defs/n' },
-            b: { $ref: `${ROOT}#/$defs/item` },
-            c: { $ref: 'vpr:item.json' },
-          },
-        })
-      )
-    ).toBe(true)
-  })
-
-  it('a reference to an embedded resource by its relative $id resolves against the base of the resource', () => {
-    expect(
-      passes(
-        doc({
-          $id: 'https://x.test/root/schema.json',
-          $defs: { a: { $id: 'sub/a.json', properties: { b: { $ref: 'b.json' } } }, b: { $id: 'sub/b.json' } },
-          properties: { z: { $ref: 'sub/a.json' } },
-        })
-      )
-    ).toBe(true)
-    // b.json from sub/a.json is sub/b.json; from the root it would be root/b.json, which is not there
-    expect(
-      passes(
-        doc({
-          $id: 'https://x.test/root/schema.json',
-          properties: { z: { $ref: 'sub/b.json' } },
-          $defs: { b: { $id: 'b.json' } },
-        })
-      )
-    ).toBe(false)
-  })
-
-  it('names nothing inside: fails', () => {
-    expect(fails(doc({ $ref: 'https://x.test/other.json' }))).toBe(true)
-    expect(fails(doc({ properties: { a: { $ref: 'other.json' } } }))).toBe(true)
-    expect(fails(doc({ properties: { a: { $ref: '#/$defs/missing' } } }))).toBe(true)
-    expect(fails(doc({ properties: { a: { $ref: '#missing' } } }))).toBe(true)
-    expect(fails(doc({ $defs: { u: { $ref: 'https://json-schema.org/draft/2020-12/schema' } } }))).toBe(true)
-    expect(fails(doc({ $id: ROOT, properties: { a: { $ref: 'vpr:verana:vna-test-1:cs:8' } } }))).toBe(true)
-    expect(fails(doc({ properties: { a: { $ref: '#/properties/a%zz' } } }))).toBe(true)
-  })
-
-  it('$dynamicRef is read the same way', () => {
-    expect(fails(doc({ properties: { a: { $dynamicRef: '#nothing' } } }))).toBe(true)
-    expect(fails(doc({ properties: { a: { $dynamicRef: 'https://x.test/other#node' } } }))).toBe(true)
-    expect(
       passes(
         doc({ $defs: { t: { $dynamicAnchor: 'node', type: 'string' } }, properties: { a: { $dynamicRef: '#node' } } })
       )
     ).toBe(true)
+    expect(
+      passes(doc({ $id: ROOT, $defs: { n: { type: 'integer' } }, properties: { a: { $ref: '#/$defs/n' } } }))
+    ).toBe(true)
   })
 
-  it('is not read inside const, enum, default or examples, nor as a property name', () => {
-    expect(clean(doc({ const: { $ref: 'https://x.test/o' } }))).toBe(true)
-    expect(clean(doc({ enum: [{ $ref: 'other.json' }] }))).toBe(true)
-    expect(clean(doc({ default: { $dynamicRef: '#x' } }))).toBe(true)
-    expect(clean(doc({ examples: [{ $ref: 'https://x.test/o' }] }))).toBe(true)
-    expect(passes(doc({ properties: { $ref: { type: 'string' }, $dynamicRef: { type: 'string' } } }))).toBe(true)
+  it('a subschema that is a boolean is a target', () => {
+    expect(passes(doc({ $defs: { yes: true }, properties: { a: { $ref: '#/$defs/yes' } } }))).toBe(true)
   })
-})
 
-describe('a shared $id or $anchor', () => {
-  it('two subschemas with the same $id, after resolution, fail', () => {
-    expect(fails(doc({ $defs: { a: { $id: 'x.json' }, b: { $id: 'x.json' } } }))).toBe(true)
+  it.each([
+    '#/nope',
+    '#/x-ext',
+    '#/definitions/a',
+    '#/properties',
+    '#/properties/missing',
+    '#/$defs/missing',
+    '#missing',
+    '#/properties/a%zz',
+    '#/',
+  ])('%s fails', (ref) => {
     expect(
       fails(
-        doc({ $id: 'https://x.test/r/s.json', $defs: { a: { $id: 'x.json' }, b: { $id: 'https://x.test/r/x.json' } } })
+        doc({ 'x-ext': { type: 'object' }, definitions: { a: { type: 'object' } }, properties: { a: { $ref: ref } } })
       )
     ).toBe(true)
-    expect(fails(doc({ $id: 'https://x.test/r/s.json', $defs: { a: { $id: 'x.json#' }, b: { $id: 'x.json' } } }))).toBe(
-      true
-    )
   })
 
-  it('the $id of the root counts', () => {
-    expect(fails(doc({ $id: ROOT, $defs: { a: { $id: ROOT } } }))).toBe(true)
-    expect(fails(doc({ $id: 'https://x.test/r/s.json', $defs: { a: { $id: 's.json' } } }))).toBe(true)
+  it('a $ref into definitions fails although the schema there is a schema', () => {
+    const schema = doc({ definitions: { a: { type: 'object' } }, $ref: '#/definitions/a' })
+    expect(fails(schema)).toBe(true)
+    expect(brokenRule(schema)).toBe('reference to nothing')
   })
 
-  it('distinct $ids pass', () => {
-    expect(passes(doc({ $defs: { a: { $id: 'a.json' }, b: { $id: 'b.json' } } }))).toBe(true)
+  it('#a fails when the only $anchor a is under x-defs, under definitions or inside a const value', () => {
+    expect(fails(doc({ 'x-defs': { $anchor: 'a' }, properties: { p: { $ref: '#a' } } }))).toBe(true)
+    expect(fails(doc({ definitions: { x: { $anchor: 'a' } }, properties: { p: { $ref: '#a' } } }))).toBe(true)
+    expect(fails(doc({ const: { $anchor: 'a' }, properties: { p: { $ref: '#a' } } }))).toBe(true)
+    expect(fails(doc({ const: { $dynamicAnchor: 'a' }, properties: { p: { $dynamicRef: '#a' } } }))).toBe(true)
   })
 
-  it('two $anchors of one name under one base fail; under two resources they pass', () => {
+  it('a reference inside const, enum, default and examples is read as well', () => {
+    expect(fails(doc({ const: { $ref: '#/nope' } }))).toBe(true)
+    expect(fails(doc({ examples: [{ $dynamicRef: '#missing' }] }))).toBe(true)
+  })
+
+  it('$dynamicRef is read the same way', () => {
+    expect(fails(doc({ properties: { a: { $dynamicRef: '#nothing' } } }))).toBe(true)
+  })
+
+  it('a pointer into a data value is no subschema', () => {
+    expect(fails(doc({ const: { a: { type: 'string' } }, properties: { p: { $ref: '#/const/a' } } }))).toBe(true)
+    expect(fails(doc({ properties: { p: { $ref: '#/required/0' } }, required: ['x'] }))).toBe(true)
+    expect(fails(doc({ properties: { p: { $ref: '#/properties/p/type' } } }))).toBe(true)
+  })
+})
+
+describe('definitions and dependencies are no 2020-12 keywords (L5832)', () => {
+  it('definitions holds no subschema: a reference into it points to nothing', () => {
+    expect(
+      fails(doc({ definitions: { n: { type: 'integer' } }, properties: { a: { $ref: '#/definitions/n' } } }))
+    ).toBe(true)
+  })
+
+  it('an anchor under definitions is no target', () => {
+    expect(fails(doc({ definitions: { n: { $anchor: 'k' } }, properties: { a: { $ref: '#k' } } }))).toBe(true)
+  })
+
+  it('dependencies asserts nothing', () => {
+    const schema = doc({ dependencies: { a: ['b'] } })
+    expect(passes(schema, { a: 1 })).toBe(true)
+    expect(passes(doc({ dependencies: { a: { required: ['b'] } } }), { a: 1 })).toBe(true)
+  })
+
+  it('dependentRequired and dependentSchemas still apply', () => {
+    expect(passes(doc({ dependentRequired: { a: ['b'] } }), { a: 1 })).toBe(false)
+    expect(passes(doc({ dependentSchemas: { a: { required: ['b'] } } }), { a: 1 })).toBe(false)
+    expect(passes(doc({ dependentSchemas: { a: { required: ['b'] } } }), { a: 1, b: 1 })).toBe(true)
+  })
+})
+
+describe('a multipleOf that is not an integer (L5826)', () => {
+  it.each([0.5, 0.1, 1.5, 1e-7, 2.000001])('%s fails', (n) => {
+    expect(fails(doc({ multipleOf: n }), 1)).toBe(true)
+    expect(fails(doc({ properties: { a: { multipleOf: n } } }))).toBe(true)
+  })
+
+  it('wherever it appears, in a subschema nothing uses and inside const, enum, default and examples', () => {
+    expect(fails(doc({ $defs: { unused: { multipleOf: 0.5 } } }))).toBe(true)
+    expect(fails(doc({ const: { multipleOf: 0.5 } }))).toBe(true)
+    expect(fails(doc({ enum: [{ multipleOf: 1.5 }] }))).toBe(true)
+    expect(fails(doc({ default: { x: { multipleOf: 0.25 } } }))).toBe(true)
+    expect(fails(doc({ examples: [{ multipleOf: 0.1 }] }))).toBe(true)
+  })
+
+  it('an integer does not, a property named multipleOf with a schema value does not', () => {
+    expect(passes({ $schema: D2020, multipleOf: 3 }, 9)).toBe(true)
+    expect(passes(doc({ properties: { multipleOf: { type: 'number' } } }), { multipleOf: 0.5 })).toBe(true)
+    expect(clean(doc({ const: { multipleOf: 'x' } }))).toBe(true)
+  })
+
+  it('an integer divisor is tested on IEEE doubles (L5821)', () => {
+    expect(passes({ $schema: D2020, multipleOf: 1 }, 1e21)).toBe(true)
+    expect(passes({ $schema: D2020, multipleOf: 3 }, 9)).toBe(true)
+    expect(passes({ $schema: D2020, multipleOf: 3 }, 10)).toBe(false)
+    expect(passes({ $schema: D2020, multipleOf: 2 }, 2 ** 60)).toBe(true)
+    expect(passes({ $schema: D2020, multipleOf: 10 }, 12.5)).toBe(false)
+    expect(passes({ $schema: D2020, multipleOf: 10 }, -30)).toBe(true)
+  })
+})
+
+describe('one anchor name given to two subschemas (L5828)', () => {
+  it('two $anchor of one name fail, in any place', () => {
     expect(fails(doc({ $defs: { a: { $anchor: 'n' }, b: { $anchor: 'n' } } }))).toBe(true)
-    expect(
-      passes(
-        doc({
-          $defs: {
-            a: { $anchor: 'n' },
-            b: { $id: 'b.json', $anchor: 'n' },
-            c: { $id: 'c.json', $defs: { d: { $anchor: 'n' } } },
-          },
-        })
-      )
-    ).toBe(true)
+    expect(fails(doc({ properties: { a: { $anchor: 'n' } }, $defs: { b: { $anchor: 'n' } } }))).toBe(true)
+  })
+
+  it('two $dynamicAnchor of one name, and one of each, fail', () => {
+    expect(fails(doc({ $defs: { a: { $dynamicAnchor: 'n' }, b: { $dynamicAnchor: 'n' } } }))).toBe(true)
+    expect(fails(doc({ $defs: { a: { $anchor: 'n' }, b: { $dynamicAnchor: 'n' } } }))).toBe(true)
+  })
+
+  it('an anchor inside a data value counts for a name given twice', () => {
+    expect(fails(doc({ properties: { a: { $anchor: 'n' } }, const: { $anchor: 'n' } }))).toBe(true)
+    expect(fails(doc({ $defs: { a: { $anchor: 'n' } }, examples: [{ $dynamicAnchor: 'n' }] }))).toBe(true)
+    expect(fails(doc({ 'x-defs': { $anchor: 'n' }, $defs: { a: { $anchor: 'n' } } }))).toBe(true)
+  })
+
+  it('distinct names pass, so does a name used once', () => {
     expect(passes(doc({ $defs: { a: { $anchor: 'n' }, b: { $anchor: 'm' } } }))).toBe(true)
-  })
-
-  it('is not read inside const, enum, default or examples', () => {
-    expect(
-      clean(doc({ $defs: { a: { $id: 'x.json' } }, const: { $id: 'x.json' }, examples: [{ $id: 'x.json' }] }))
-    ).toBe(true)
+    expect(passes(doc({ $defs: { a: { $anchor: 'n' } } }))).toBe(true)
   })
 })
 
-describe('an $id that is not a URI-reference', () => {
-  it.each(['%zz', 'a b', 'é', '%', 'a%2'])('%j fails', (id) => {
-    expect(fails(doc({ $defs: { a: { $id: id } } }))).toBe(true)
-  })
-
-  it('a non-string $id fails', () => {
-    expect(fails(doc({ $defs: { a: { $id: 5 } } }))).toBe(true)
-  })
-
-  it.each(['a.json', 'https://x.test/a', 'urn:uuid:1', '/abs/path', ''])('%j passes', (id) => {
-    expect(passes(doc({ $defs: { a: { $id: id } } }))).toBe(true)
-  })
-})
-
-describe('a structural loop', () => {
+describe('a structural loop (L5829)', () => {
   it('through $ref', () => {
     expect(fails(doc({ $ref: '#' }))).toBe(true)
     expect(fails(doc({ $defs: { a: { $ref: '#/$defs/a' } } }))).toBe(true)
@@ -235,8 +297,8 @@ describe('a structural loop', () => {
     ).toBe(true)
   })
 
-  it('is not read inside const, enum, default or examples', () => {
-    expect(clean(doc({ default: { $ref: '#' }, examples: [{ allOf: [{ $ref: '#' }] }] }))).toBe(true)
+  it('a loop is searched among the subschemas only: one inside a data value is none', () => {
+    expect(passes(doc({ default: { $ref: '#' }, examples: [{ allOf: [{ $ref: '#' }] }] }), {})).toBe(true)
   })
 
   it('counts in a subschema that nothing uses', () => {
@@ -244,16 +306,27 @@ describe('a structural loop', () => {
   })
 })
 
-describe('a pattern the indexer cannot build, wherever it appears', () => {
-  it('in a subschema nothing uses', () => {
+describe('a pattern outside the limit, wherever it appears (L5834)', () => {
+  it('in a subschema nothing uses, and as a key of patternProperties', () => {
     expect(fails(doc({ $defs: { unused: { pattern: '(a)\\1' } } }))).toBe(true)
     expect(fails(doc({ $defs: { unused: { patternProperties: { '(?=a)': {} } } } }))).toBe(true)
+    expect(fails(doc({ patternProperties: { '^\\p{L}+$': { type: 'string' } } }))).toBe(true)
   })
 
-  it('but not inside const, enum, default or examples', () => {
-    expect(
-      clean(doc({ const: { pattern: '(a)\\1' }, default: { pattern: '(?=a)' }, examples: [{ pattern: '[' }] }))
-    ).toBe(true)
+  it('inside const, enum, default and examples too, at any depth', () => {
+    expect(fails(doc({ const: { pattern: '(a)\\1' } }))).toBe(true)
+    expect(fails(doc({ enum: [{ x: { pattern: '\\bfoo' } }] }))).toBe(true)
+    expect(fails(doc({ default: { patternProperties: { '(?<n>a)': 1 } } }))).toBe(true)
+    expect(fails(doc({ examples: [{ pattern: '[' }] }))).toBe(true)
+    expect(fails(doc({ 'x-ext': { deep: { patternProperties: { '^a{1001}$': {} } } } }))).toBe(true)
+  })
+
+  it('a pattern within the limit passes, a property named pattern with a schema value does not count', () => {
+    expect(passes(doc({ properties: { a: { type: 'string', pattern: '^a{1000}$' } } }), { a: 'a'.repeat(1000) })).toBe(
+      true
+    )
+    expect(passes(doc({ properties: { pattern: { type: 'string' } } }), { pattern: '(' })).toBe(true)
+    expect(clean(doc({ const: { pattern: 7 } }))).toBe(true)
   })
 })
 
@@ -262,6 +335,13 @@ describe('what is not a rule', () => {
     expect(
       passes(doc({ $id: ROOT, title: 't', description: 'd', properties: { a: { type: 'string', pattern: '^a' } } }))
     ).toBe(true)
+  })
+
+  it('the first broken rule is named', () => {
+    expect(brokenRule(doc({ properties: { a: { $schema: D2020 } } }))).toBe('nested $schema or $id')
+    expect(brokenRule(doc({ $ref: 'x.json' }))).toBe('reference outside the schema')
+    expect(brokenRule(doc({ multipleOf: 0.5 }))).toBe('non-integer multipleOf')
+    expect(brokenRule(doc({ pattern: '\\p{L}' }))).toBe('pattern outside the limit')
   })
 
   it('no object, no schema', () => {

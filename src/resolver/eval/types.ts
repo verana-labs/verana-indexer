@@ -3,6 +3,7 @@
 
 export type Ns = bigint
 
+import type { UnlistedOutcome } from '../material/evaluate'
 import type { VerificationMethodRef } from '../material/vm_digest'
 
 export type { VerificationMethodRef }
@@ -37,6 +38,7 @@ export type FailureCode =
   | 'HOLDER_NOT_RECOGNIZED'
   | 'IDENTIFIER_NOT_MATCHED'
   | 'EXCLUDED'
+  | 'CREDENTIAL_DATE_INVALID'
   | 'CREDENTIAL_EXPIRED'
   | 'SERVICE_CREDENTIAL_MISSING'
   | 'SERVICE_CREDENTIAL_NOT_UNIQUE'
@@ -102,6 +104,8 @@ export interface SchemaRow {
 export interface EcosystemMove {
   formerVsId: string
   untilHeight: number
+  // the block time of the move: the end of the window when the row closed with no window
+  until: Ns
   transitionUntil: Ns | null
 }
 
@@ -133,6 +137,10 @@ export interface VtjscRow {
   vprRef: string | null
   digestSri: string | null
   signerDid: string | null
+  // the schema its `vpr:` reference names, when that schema existed at the end of the block of the fetch in force
+  vprSchemaId: string | null
+  // per ecosystem id, the block of its first copy that met the listing condition at its fetch
+  listedFrom: Record<string, number>
   proof: ProofOutcome
 }
 
@@ -151,6 +159,9 @@ export interface PresentationRow {
   serviceId: string
   endpoint: string
   fetched: boolean
+  // the block of the fetch in force and its time; null when `fetched` is false
+  fetchedAtBlock: number | null
+  fetchedAtTime: Ns | null
   signatureValid: boolean | null
   error: FetchError | null
   // the credentials of the evaluation it carries (those disregarded are not among them)
@@ -176,8 +187,11 @@ export interface CredentialRow {
   issuerDid: string | null
   subjectId: string | null
   vtjscUrl: string | null
+  // exact instants, never clamped; null when absent or not valid
   validFrom: Ns | null
   validUntil: Ns | null
+  // `validFrom` and `validUntil` are each absent or valid
+  datesValid: boolean
   // `validUntil` has digits after the nanosecond that are not all zero
   validUntilRest: boolean
   claims: Record<string, unknown>
@@ -186,6 +200,10 @@ export interface CredentialRow {
   // digestJCS under both algorithms, base64; null for another container
   digests: { sha384: string; sha512: string } | null
   proof: ProofOutcome
+  // the schema its VTJSC record named at the last fetch of the DID's material, whether or not it existed
+  vtjscSchemaId: string | null
+  // for a record that no `vtjscs` lists: what the DID's re-evaluation fixed
+  unlisted: UnlistedOutcome | null
 }
 
 // The own evaluation of one DID in force at H and the state of its DID Document

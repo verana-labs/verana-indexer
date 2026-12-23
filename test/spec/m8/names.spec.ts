@@ -74,6 +74,13 @@ const PASSES_NAMES: [string, Fix][] = [
 ]
 const FAILS_NAMES: [string, Fix][] = [
   [
+    'check 6: a date that is not valid',
+    (s, k) => {
+      cr(s, k).datesValid = false
+      cr(s, k).validFrom = null
+    },
+  ],
+  [
     'check 1: subject',
     (s, k) => {
       cr(s, k).subjectId = DID.b
@@ -141,7 +148,7 @@ const CREDS: [string, string][] = [
   ['oc-a', '2'],
 ]
 
-describe('the names rule: checks 1-5 and 7-9 each decide, 6 and 10 and 11 do not', () => {
+describe('the names rule: checks 1-5 and 7-9 each decide, 6 (other than CREDENTIAL_DATE_INVALID), 10 and 11 do not', () => {
   it.each(
     CREDS.flatMap(([k, n]) => PASSES_NAMES.map(([name, fix]) => [k, name, n, fix] as const))
   )('%s, %s: names kept with trusted false', async (k, _name, n, fix) => {

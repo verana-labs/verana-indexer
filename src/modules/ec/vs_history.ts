@@ -42,10 +42,10 @@ export async function openVsRow(
   return toRowNumber((inserted as { id: string }).id)
 }
 
-// Closes the open row of the ecosystem; `transitionUntil` equals `at` when there is no window
+// Closes the open row of the ecosystem; `transitionUntil` is null when there is no window
 export async function closeVsRow(
   trx: Trx,
-  row: { ecosystemId: number; at: bigint; height: number; transitionUntil: bigint }
+  row: { ecosystemId: number; at: bigint; height: number; transitionUntil: bigint | null }
 ): Promise<number | null> {
   const updated = await trx(ECOSYSTEM_VS_HISTORY)
     .where('ecosystem_id', String(row.ecosystemId))
@@ -53,11 +53,14 @@ export async function closeVsRow(
     .update({
       until_at: row.at.toString(),
       until_height: String(row.height),
-      transition_until: row.transitionUntil.toString(),
+      transition_until: row.transitionUntil === null ? null : row.transitionUntil.toString(),
     })
     .returning('id')
   return updated.length === 0 ? null : toRowNumber((updated[0] as { id: string }).id)
 }
+
+// The end of the window of a closed row: its `transition_until`, or its `until` when it closed with no window
+export const windowEndOf = (row: EcosystemVsRow): bigint | null => row.transitionUntil ?? row.until
 
 // The row as the response block sees it: a move above the block has not happened yet
 const vsRowSeenAt = (row: EcosystemVsRow, height: number): EcosystemVsRow =>

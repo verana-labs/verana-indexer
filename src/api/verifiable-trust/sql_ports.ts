@@ -6,6 +6,7 @@ import { toRowNumber } from '../../core/types'
 import { openState } from '../../resolver/state'
 import { inForce, type StatePoint } from '../../resolver/state/loader'
 import { readBlockPairs, sqlView } from '../../resolver/stream'
+import { ecsWhitelistAt } from '../../resolver/whitelist'
 import { readApiState } from '../framework/state'
 import { changedBlocks, issuerHeights, issuerReached } from './changes_sql'
 import { didRows } from './dids_sql'
@@ -145,6 +146,10 @@ export function sqlPorts(db: Db): VtPorts {
         | { next: string | null }
         | undefined
       return row?.next == null ? null : toRowNumber(row.next)
+    },
+    async ecsFromHeight(height) {
+      const version = await ecsWhitelistAt(db, height)
+      return version?.fromHeight ?? (await readApiState(db)).segments[0].initialHeight
     },
     async timeOf(height) {
       const t = await blockTimeNs(db, height)

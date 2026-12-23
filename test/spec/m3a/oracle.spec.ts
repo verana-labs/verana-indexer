@@ -50,11 +50,11 @@ describe('JCS and digests (S14, S15, S32)', () => {
 
   it('computes the five essential schema digests of the VT spec', () => {
     expect(ECS_DIGESTS).toEqual({
-      SERVICE: 'sha384-0v+BAFGpnBX/RVqH9dUlMglxMrD4AKy4qUtb1lMN4iW9I2gO7XjcUfmGOf0oInP3',
-      ORGANIZATION: 'sha384-ctSGmgXm1D9k/Xf38JHQGBjoH/7UGfJ7+FFr5qIOtuEqVU1aVdAiK1ngfY7iIxJq',
-      PERSONA: 'sha384-upB036Jcqw2Z50NlVK7XqwjjnH7G+R53ilCdmhKv4YdA5ZBy6wygjBwkj4v/2ZV+',
+      SERVICE: 'sha384-XkqZT8arIWoMps2FXZXc1kRdpkRQu0qJk7XQIFyuqK5q0IM0LYPPZ5pow3o0Ml+4',
+      ORGANIZATION: 'sha384-2JBA971kAIN6wiTFx/fENgsXjiQPyPiB7ASW4vE4+DAAkzmOSUGH8duLFMmYR76+',
+      PERSONA: 'sha384-fY8Gyw31Hoj2buHf1/Lcoyb3yiUpbcqq4Za9utCrrbkkqQh1TuOjUJdAKhpvLibN',
       USER_AGENT: 'sha384-rIWkh3zBD1Ak7CNGpAwZ/ONSmf+ywOYSF3H60ULc9/a1ZYKv6EqiQMJ2dm8dOfjm',
-      BADGE: 'sha384-PL0E06WW9ZsJUZh5BJDeJFUY6qSGyl9wG047XiAFGrxxSHorE2e+c7qyrNzbRqce',
+      BADGE: 'sha384-r0nMakkDsSQ/BWKTVxiNFdw9ewPZ5gWjGqruVqfGE+u1pzOVSmARuDpBRjQI37ao',
     })
     for (const d of Object.values(ECS_DIGESTS)) expect(d).toMatch(SRI_RE)
   })

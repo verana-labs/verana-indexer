@@ -2,6 +2,8 @@
 // own, whatever check fails first (the names rule needs it); the reported failure is the first one that fails. The check
 // of the issuer's trust is derived by the evaluator.
 
+import { windowEndOf } from '../../modules/vs/vid_history'
+import type { CheckOutcome, UnlistedOutcome } from '../material/evaluate'
 import type { CheckId, CheckRow, CheckTable, InputId } from './check_table'
 import { conforms } from './conformance'
 import type { EvalCx } from './context'
@@ -24,7 +26,7 @@ import type {
   SchemaRow,
   VtjscRow,
 } from './types'
-import { compareIds, earliest, latest } from './util'
+import { clampOrNull, compareIds, earliest, latest } from './util'
 
 export const OPEN_MODE = 'ISSUER_ONBOARDING_MODE_OPEN'
 export const HOLDER_PROCESS_MODE = 'HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS'
@@ -94,13 +96,6 @@ export interface CredLocal {
   namesPass: boolean
 }
 
-function parseVprRef(ref: string, vprId: string): string | null {
-  const prefix = `vpr:verana:${vprId}:cs:`
-  if (!ref.startsWith(prefix)) return null
-  const id = ref.slice(prefix.length)
-  return /^[0-9]+$/.test(id) ? id : null
-}
-
 // Every verification method a proof used is still listed in the DID Document in force: same `id` and `digestSri`
 function keyListed(material: DidMaterial | null, proof: ProofOutcome): boolean {
   const used =
@@ -145,12 +140,12 @@ async function signerMatchesEcosystem(cx: EvalCx, signer: string, ecosystemId: s
   const closed: Ns[] = []
   const closedAt = (until: Ns | null): boolean => until !== null && cx.time >= until
   for (const r of rows) {
-    if (r.vsId === eco.vsId && r.acquiredAt <= cx.time && r.replacedAt !== null && closedAt(r.transitionUntil)) {
-      closed.push(r.transitionUntil as Ns)
+    if (r.vsId === eco.vsId && r.acquiredAt <= cx.time && r.replacedAt !== null && closedAt(windowEndOf(r))) {
+      closed.push(windowEndOf(r) as Ns)
     }
   }
   for (const move of eco.moves) {
-    if (move.transitionUntil === null) continue
+    const end = move.transitionUntil ?? move.until
     const held = rows.some(
       (r) =>
         r.vsId === move.formerVsId &&
@@ -158,8 +153,8 @@ async function signerMatchesEcosystem(cx: EvalCx, signer: string, ecosystemId: s
         (r.replacedHeight === null || r.replacedHeight > move.untilHeight)
     )
     if (!held) continue
-    if (closedAt(move.transitionUntil)) closed.push(move.transitionUntil)
-    else dates.push(move.transitionUntil)
+    if (closedAt(end)) closed.push(end)
+    else dates.push(end)
   }
   return {
     matches: dates.length > 0,
@@ -177,19 +172,12 @@ async function holderExclusionsOf(cx: EvalCx, h: AccreditationRow): Promise<Excl
   return out
 }
 
-// The latest end of a transition window, among the rows that `matched` accepts, that closed at or before T
+// The latest end of a window, among the rows that `matched` accepts, that closed at or before T
 function closedWindow(rows: IdentifierRow[], at: Ns, matched: (r: IdentifierRow) => boolean): Ns | null {
   return latest(
     rows
-      .filter(
-        (r) =>
-          matched(r) &&
-          r.acquiredAt <= at &&
-          r.replacedAt !== null &&
-          r.transitionUntil !== null &&
-          at >= r.transitionUntil
-      )
-      .map((r) => r.transitionUntil as Ns)
+      .filter((r) => matched(r) && r.acquiredAt <= at && r.replacedAt !== null && at >= (windowEndOf(r) as Ns))
+      .map((r) => windowEndOf(r) as Ns)
   )
 }
 
@@ -268,6 +256,10 @@ interface Facts {
   issuerLookup: RowMatch[]
   record: VtjscRow | null
   schema: SchemaRow | null
+  // checks 3 and 4, classification and schema fixed for a record that no `vtjscs` lists
+  stored: UnlistedOutcome | null
+  ecsKind: EcsKind | null
+  public: boolean
   jsonSchema: string | null
   kept: Kept | null
   anchoring: AnchoringRow | null
@@ -287,20 +279,38 @@ interface Facts {
   dates: (Ns | null)[]
 }
 
+// A `vtjscs` lists the record: the schema its copy in force names belongs to an ecosystem whose listing block is at or
+// before H
+async function listedAt(cx: EvalCx, record: VtjscRow | null): Promise<boolean> {
+  if (record === null || record.vprSchemaId === null) return false
+  const schema = await cx.schema(record.vprSchemaId)
+  const from = schema === null ? undefined : record.listedFrom[schema.ecosystemId]
+  return from !== undefined && from <= cx.ctx.height
+}
+
+// The schema the record names for the credential: the one its copy in force names, when it is the one stored with the
+// credential, and its `digestSRI` is that of the schema's `json_schema`
+async function namedSchema(cx: EvalCx, cred: CredentialRow, record: VtjscRow | null): Promise<SchemaRow | null> {
+  const id = record?.vprSchemaId ?? null
+  if (record === null || id === null || id !== cred.vtjscSchemaId) return null
+  const found = await cx.schema(id)
+  return found !== null && record.digestSri === found.jsonSchemaDigestSri ? found : null
+}
+
+const storedSchema = async (cx: EvalCx, stored: UnlistedOutcome): Promise<SchemaRow | null> =>
+  stored.schemaId === null ? null : cx.schema(stored.schemaId)
+
 async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Promise<Facts> {
   const T = cx.time
   const issuerLookup = cred.issuerDid === null ? [] : await cx.lookupOf(cred.issuerDid)
   const subjectLookup = cred.subjectId === null ? [] : await cx.lookupOf(cred.subjectId)
 
-  // the record and the schema it names at H
+  // the record and the schema it names for the credential at H
   const record: VtjscRow | null = cred.vtjscUrl ? await cx.vtjsc(cred.vtjscUrl) : null
-  let schema: SchemaRow | null = null
-  if (record?.resolves && record.vprRef) {
-    const id = parseVprRef(record.vprRef, cx.ctx.vprId)
-    const found = id === null ? null : await cx.schema(id)
-    if (found && record.digestSri === found.jsonSchemaDigestSri) schema = found
-  }
-  const jsonSchema = schema ? await cx.jsonSchema(schema.id) : null
+  const stored = cred.unlisted !== null && !(await listedAt(cx, record)) ? cred.unlisted : null
+  const schema = stored ? await storedSchema(cx, stored) : await namedSchema(cx, cred, record)
+  const ecsKind = stored ? (stored.ecsKind as EcsKind | null) : (schema?.ecsKind ?? null)
+  const jsonSchema = schema && !stored ? await cx.jsonSchema(schema.id) : null
 
   // the kept anchoring
   const digest = schema && cred.digests ? cred.digests[schema.digestAlgorithm] : null
@@ -317,7 +327,7 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     ? (issuerEntries.find((e) => e.vsId === anchoring.payerVsId) ?? null)
     : chooseEntry(issuerEntries)
   const subjectToEntry = subjectEntries.find((e) => e.vsId === presenter.vsId) ?? null
-  const dates: (Ns | null)[] = [cred.validUntil]
+  const dates: (Ns | null)[] = [clampOrNull(cred.validUntil)]
   if (subjectToEntry?.role === 'FORMER') dates.push(subjectToEntry.transitionUntil)
   if (issuerEntry?.role === 'FORMER') dates.push(issuerEntry.transitionUntil)
   // a match relied on that ended when its window closed keeps the date of that window
@@ -346,7 +356,8 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
   }
 
   // the Ecosystem of an essential schema is in the whitelist (by id, so a rotation of its DID does not matter)
-  const whitelisted = schema?.ecsKind == null || cx.ctx.ecsWhitelist.includes(schema.ecosystemId)
+  const ecosystemId = stored ? stored.ecosystemId : (schema?.ecosystemId ?? null)
+  const whitelisted = ecsKind === null || (ecosystemId !== null && cx.ctx.ecsWhitelist.includes(ecosystemId))
 
   // the digest the kept anchoring relied on
   let digestRow: DigestRow | null = null
@@ -382,18 +393,18 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
       }
     }
     passing.sort((a, b) => compareIds(a.id, b.id))
+    const judged = await Promise.all(passing.map(async (h) => ({ h, found: await holderExclusionsOf(cx, h) })))
     // the lowest id among those check 10 does not exclude, else the lowest id
-    for (const h of passing) {
-      const found = await holderExclusionsOf(cx, h)
-      if (holder === null || (holderExclusions.length > 0 && found.length === 0)) {
-        holder = h
-        holderExclusions = found
-      }
-      if (found.length === 0) break
+    const clear = judged.filter((j) => j.found.length === 0)
+    const chosen = clear[0] ?? judged[0]
+    if (chosen) {
+      holder = chosen.h
+      holderExclusions = chosen.found
     }
-    if (passing.length) {
-      if (passing.every((p) => p.effectiveUntil !== null)) {
-        dates.push(latest(passing.map((p) => p.effectiveUntil as Ns)))
+    // the entries check 10 does not exclude give the date; with none, the end of one that passed check 9 until then
+    if (clear.length > 0) {
+      if (clear.every((j) => j.h.effectiveUntil !== null)) {
+        dates.push(latest(clear.map((j) => j.h.effectiveUntil as Ns)))
       }
     } else dates.push(latest(ended))
   }
@@ -428,6 +439,9 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     issuerLookup,
     record,
     schema,
+    stored,
+    ecsKind,
+    public: stored ? stored.public : schema?.presentationMode === PUBLIC_MODE,
     jsonSchema,
     kept,
     anchoring,
@@ -468,7 +482,7 @@ const tests: Record<CheckId, (f: Facts, cx: EvalCx) => Check> = {
     f.cred.proof.ok !== true || !keyListed(f.issuerMaterial, f.cred.proof)
       ? bad(failedProof(f.cred.proof, 'SIGNATURE_INVALID'), 'TR-2')
       : ok,
-  schema: (f) => (f.schema?.presentationMode !== PUBLIC_MODE ? bad('SCHEMA_NOT_PUBLIC', 'VT-CRED-W3C-LINKED-VP') : ok),
+  schema: (f) => (!f.public ? bad('SCHEMA_NOT_PUBLIC', 'VT-CRED-W3C-LINKED-VP') : ok),
   conformance: (f) => (f.conformant ? ok : bad('CREDENTIAL_NOT_CONFORMANT', 'TR-3')),
   vtjscSigner: (f) =>
     f.record?.proof.ok !== true || !keyListed(f.signerMaterial, f.record.proof)
@@ -476,6 +490,7 @@ const tests: Record<CheckId, (f: Facts, cx: EvalCx) => Check> = {
       : ok,
   whitelist: (f) => (f.whitelisted ? ok : bad('ECOSYSTEM_NOT_WHITELISTED', 'TR-7')),
   validity: (f, cx) => {
+    if (!f.cred.datesValid) return bad('CREDENTIAL_DATE_INVALID', 'TR-2')
     const T = cx.time
     const until = f.cred.validUntil
     if (until !== null && (until < T || (until === T && !f.cred.validUntilRest)))
@@ -515,7 +530,13 @@ const proofStoredFailed: Partial<Record<InputId, (f: Facts) => boolean>> = {
   vtjscDocument: (f) => f.record?.proof.ok === false,
 }
 
+// Checks 3 and 4 of a record that no `vtjscs` lists are those stored at the re-evaluation of the DID
+const storedCheck = (f: Facts, id: CheckId): CheckOutcome | null =>
+  f.stored === null ? null : id === 'schema' || id === 'conformance' || id === 'vtjscSigner' ? f.stored[id] : null
+
 function runCheck(row: CheckRow, table: CheckTable, f: Facts, cx: EvalCx): Check {
+  const fixed = storedCheck(f, row.id)
+  if (fixed) return fixed.code === null ? ok : bad(fixed.code as FailureCode, fixed.rule as string, fixed.unknown)
   for (const n of row.needs) {
     if (present[n.input](f) || proofStoredFailed[n.input]?.(f)) continue
     if (n.unknownCode && !cx.ctx.historyComplete) return bad(n.unknownCode, n.rule, true)
@@ -549,12 +570,12 @@ export async function evalCredential(cx: EvalCx, cred: CredentialRow, presenter:
       : checks[firstBad]
   const failure: Failure | null = failing ? { rule: failing.rule as string, code: failing.code as FailureCode } : null
 
-  const ecsKind = schema?.ecsKind ?? null
+  const ecsKind = f.ecsKind
   const counted =
     w3c &&
     results.get('subject')?.pass === true &&
     schema !== null &&
-    schema.presentationMode === PUBLIC_MODE &&
+    f.public &&
     (ecsKind === 'SERVICE' || ecsKind === 'ORGANIZATION' || ecsKind === 'PERSONA')
   const namesPass =
     w3c &&

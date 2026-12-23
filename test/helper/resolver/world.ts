@@ -1,5 +1,7 @@
 // A did:web world on a local https server: documents served by path, with hit counts and in-flight tracking.
+
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Knex } from 'knex'
 import { fetchResource } from '../../../src/resolver/fetch/transport'
 import type { FetchFn } from '../../../src/resolver/material/fetcher'
 import { publicNames, startServer, type TestServer } from '../../unit/resolver/fetch/helpers'
@@ -100,4 +102,16 @@ export class World {
     const opts = publicNames({}, timeoutMs === undefined ? {} : { timeoutMs })
     return (url) => fetchResource(url, opts)
   }
+}
+
+// The segment the blocks of a test database belong to, so that the state of a block can be read
+export async function seedSegment(db: Knex): Promise<void> {
+  await db('segments').insert({
+    seq: 1,
+    chain_id: 'vna-test',
+    kind: 'FIRST',
+    initial_height: '1',
+    genesis_time_ns: '0',
+    vpr_id: 'vna-test',
+  })
 }

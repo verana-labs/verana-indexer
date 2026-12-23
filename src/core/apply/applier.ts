@@ -1,5 +1,5 @@
 import type { Knex } from 'knex'
-import { syncEcsWhitelist } from '../../resolver/whitelist'
+import { type EcsEntry, syncEcsWhitelist } from '../../resolver/whitelist'
 import { classifyBlock, hasStreamSource, streamRow, writeWork } from '../../resolver/work'
 import { ActivityItemWriter, type ItemWriterOptions } from '../activity/item_writer'
 import { splitBlockWithProposals } from '../batch/split'
@@ -63,7 +63,7 @@ export interface ApplierOptions {
   // write the resolver work the events of each block ask for (needs phase2 to run it)
   resolverWork?: boolean
   // WL-ECS list in the configuration; a different one opens a new version at the next block
-  ecsWhitelist?: readonly string[]
+  ecsWhitelist?: readonly EcsEntry[]
   sleep?: (ms: number) => Promise<void>
   now?: () => number
   // called after a commit that moved processed_height

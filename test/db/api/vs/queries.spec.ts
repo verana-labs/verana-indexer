@@ -196,6 +196,37 @@ describe('VS-QRY-5 identifier history', () => {
     expect((await at((row.replacedHeight as number) - 1)).length).toBe(1)
   })
 
+  test('a row closed with no window serves a null transition_until, is not open and is no former holder', async () => {
+    const vid = 'did:example:closed-at-genesis'
+    const height = oracle.tip
+    await fx.t.db('vid_history').insert({
+      vs_id: '16',
+      vid,
+      acquired_at: '1',
+      acquired_height: '1',
+      replaced_at: '5',
+      replaced_height: '5',
+    })
+    try {
+      const rows = (await fx.get(`${SVC}/identifier-history?vs_id=16`, asAt(height))).json.rows as {
+        vid: string
+        current: boolean
+        window_open: boolean
+        replaced_height: string | null
+        transition_until: string | null
+      }[]
+      expect(rows.find((r) => r.vid === vid)).toMatchObject({
+        current: false,
+        window_open: false,
+        replaced_height: '5',
+        transition_until: null,
+      })
+      expect((await fx.get(`${SVC}/get?vid=${encodeURIComponent(vid)}`, asAt(height))).status).toBe(404)
+    } finally {
+      await fx.t.db('vid_history').where({ vid }).del()
+    }
+  })
+
   test('by vid, one of vid and vs_id', async () => {
     const row = rotated()
     const reply = await fx.get(`${SVC}/identifier-history?vid=${encodeURIComponent(row.vid)}`)

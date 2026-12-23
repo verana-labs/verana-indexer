@@ -22,12 +22,14 @@ import { EMPTY_STATE, type FetchedCopy, type FetchRecord, type ResourceKind, typ
 type Row = Record<string, unknown>
 
 const INT8_MAX = 9223372036854775807n
+const INT8_MIN = -9223372036854775808n
 const CHUNK = 500
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : toRowNumber(v as string | number))
 const json = (v: unknown): unknown => (typeof v === 'string' ? JSON.parse(v) : v)
 // Nanosecond dates beyond int8 are kept clamped in the column; `detail` holds the exact value
-const ns = (v: bigint | null): string | null => (v === null ? null : (v > INT8_MAX ? INT8_MAX : v).toString())
+const ns = (v: bigint | null): string | null =>
+  v === null ? null : (v > INT8_MAX ? INT8_MAX : v < INT8_MIN ? INT8_MIN : v).toString()
 
 const methodOf = (did: string): DidEvaluation['method'] => {
   const status = documentUrl(did).status
@@ -200,6 +202,8 @@ export class DbMaterialStore implements MaterialStore {
           detail: JSON.stringify({
             signature: p.signature,
             artifact: p.artifact,
+            fetchedAtBlock: p.fetchedAtBlock,
+            fetchedAtTime: p.fetchedAtTime?.toString() ?? null,
             credentialIds: p.credentialIds,
             credentialIdentities: p.credentialIdentities,
             notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFromNs: n.validFromNs.toString() })),
@@ -226,8 +230,11 @@ export class DbMaterialStore implements MaterialStore {
           digest_sha384: c.digestSha384,
           digest_sha512: c.digestSha512,
           linked_vp_ords: c.presentations,
+          vtjsc_schema_id: c.vtjscSchemaId === null ? null : String(c.vtjscSchemaId),
+          unlisted: c.unlisted === null ? null : JSON.stringify(c.unlisted),
           ...proofColumns(c.proof),
           detail: JSON.stringify({
+            datesValid: c.datesValid,
             validFrom: c.validFrom,
             validUntil: c.validUntil,
             validFromNs: c.validFromNs?.toString() ?? null,
@@ -273,6 +280,7 @@ export class DbMaterialStore implements MaterialStore {
       signerDid: text(row.signer_did),
       vprRef: text(row.vpr_ref),
       vprSchemaId: num(row.vpr_schema_id),
+      listedFrom: json(row.listed_from) as VtjscRecord['listedFrom'],
       digestSri: text(row.digest_sri),
       proof: ((json(row.detail) as { proof?: ProofOutcome | null }).proof ?? null) as ProofOutcome | null,
     }
@@ -295,6 +303,7 @@ export class DbMaterialStore implements MaterialStore {
       error: record.error,
       vpr_ref: record.vprRef,
       vpr_schema_id: record.vprSchemaId === null ? null : String(record.vprSchemaId),
+      listed_from: JSON.stringify(record.listedFrom),
       digest_sri: record.digestSri,
       signer_did: record.signerDid,
       ...proofColumns(record.proof),
@@ -307,6 +316,8 @@ function presentationOf(r: Row): PresentationRecord {
   const d = json(r.detail) as {
     signature: PresentationRecord['signature']
     artifact: ArtifactRef | null
+    fetchedAtBlock: number | null
+    fetchedAtTime: string | null
     credentialIds: (string | null)[]
     credentialIdentities: string[]
     notYetValid: { id: string | null; validFromNs: string }[]
@@ -320,6 +331,8 @@ function presentationOf(r: Row): PresentationRecord {
     signatureValid: (r.signature_valid as boolean | null) ?? null,
     signature: d.signature,
     artifact: d.artifact,
+    fetchedAtBlock: d.fetchedAtBlock,
+    fetchedAtTime: d.fetchedAtTime === null ? null : BigInt(d.fetchedAtTime),
     credentialIds: d.credentialIds,
     credentialIdentities: d.credentialIdentities,
     notYetValid: d.notYetValid.map((n) => ({ id: n.id, validFromNs: BigInt(n.validFromNs) })),
@@ -328,6 +341,7 @@ function presentationOf(r: Row): PresentationRecord {
 
 function credentialOf(r: Row): CredentialRecord {
   const d = json(r.detail) as {
+    datesValid: boolean
     validFrom: string | null
     validUntil: string | null
     validFromNs: string | null
@@ -350,11 +364,14 @@ function credentialOf(r: Row): CredentialRecord {
     validUntilNs: d.validUntilNs === null ? null : BigInt(d.validUntilNs),
     validFromRest: d.validFromRest,
     validUntilRest: d.validUntilRest,
+    datesValid: d.datesValid,
     claims: json(r.claims) as Record<string, unknown> | null,
     document: d.document ?? null,
     digestSha384: text(r.digest_sha384),
     digestSha512: text(r.digest_sha512),
     presentations: r.linked_vp_ords as number[],
     proof: d.proof,
+    vtjscSchemaId: num(r.vtjsc_schema_id),
+    unlisted: json(r.unlisted) as CredentialRecord['unlisted'],
   }
 }

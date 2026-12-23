@@ -31,7 +31,7 @@ import type {
   VtjscListing,
   VtjscRow,
 } from '../eval/types'
-import { type ListingWorld, listed, type RecordVersion } from '../eval/vtjscs'
+import type { UnlistedOutcome } from '../material/evaluate'
 import { ns, text } from '../values'
 import { didKeysOf } from './did_keys'
 import { inForce, inForceSql, Loader, type StatePoint } from './loader'
@@ -50,6 +50,12 @@ function proofOf(r: Row): ProofOutcome {
     digestSri: text(r.proof_key),
     ...(Array.isArray(keys) ? { keys: keys as ProofKey[] } : {}),
   }
+}
+
+// The `listed_from` column: ecosystem id to block
+function listedFromOf(v: unknown): Record<string, number> {
+  const raw = (typeof v === 'string' ? JSON.parse(v) : v) as Record<string, number | string> | null
+  return Object.fromEntries(Object.entries(raw ?? {}).map(([k, h]) => [k, Number(h)]))
 }
 
 // One reconciled participation of the chain state at the block
@@ -247,6 +253,7 @@ export class SqlStateReader implements StateReader {
                 .map((m) => ({
                   formerVsId: String(m.vsId),
                   untilHeight: m.untilHeight as number,
+                  until: m.until as bigint,
                   transitionUntil: m.transitionUntil,
                 })),
             },
@@ -283,6 +290,8 @@ export class SqlStateReader implements StateReader {
             vprRef: text(r.vpr_ref),
             digestSri: text(r.digest_sri),
             signerDid: text(r.signer_did),
+            vprSchemaId: text(r.vpr_schema_id),
+            listedFrom: listedFromOf(r.listed_from),
             proof: proofOf(r),
           },
         ])
@@ -296,7 +305,7 @@ export class SqlStateReader implements StateReader {
   }
 
   // The records listed for the Ecosystem DID of the entry: those whose copy in force names a schema of an ecosystem the
-  // entry identifies (archived ones included), from the first qualifying copy of each
+  // entry identifies (archived ones included), from the block stored for that ecosystem
   async vtjscsOf(vsId: string): Promise<VtjscListing[]> {
     const ecosystems = (await inForce(this.db('ecosystem_v').where('vs_id', vsId), this.point).select(
       'entry_id'
@@ -316,6 +325,7 @@ export class SqlStateReader implements StateReader {
     ).select(
       'url',
       'vpr_schema_id',
+      'listed_from',
       'digest_sri',
       'signer_did',
       'error',
@@ -324,51 +334,14 @@ export class SqlStateReader implements StateReader {
       'proof_method',
       'proof_key'
     )) as Row[]
-    if (current.length === 0) return []
-    const history = (await this.db('vtjsc_record_v')
-      .whereRaw('url = ANY(?::text[])', [pgArray(current.map((r) => String(r.url)))])
-      .where('valid_from', '<=', this.height)
-      .orderBy([{ column: 'url' }, { column: 'valid_from' }])
-      .select('url', 'vpr_schema_id', 'signer_did', 'proof_valid')) as Row[]
-    const versions = new Map<string, RecordVersion[]>()
-    for (const r of history) {
-      const list = versions.get(String(r.url)) ?? []
-      list.push({
-        schemaId: r.vpr_schema_id === null ? null : idText(r.vpr_schema_id),
-        signerDid: text(r.signer_did),
-        proofValid: r.proof_valid === null ? null : r.proof_valid === true,
-      })
-      versions.set(String(r.url), list)
-    }
-    const entryIds = new Map<string, Set<string>>()
-    for (const m of await vsRowsOf(this.db, ecosystemIds, this.point.height)) {
-      const set = entryIds.get(String(m.ecosystemId)) ?? new Set<string>()
-      set.add(String(m.vsId))
-      entryIds.set(String(m.ecosystemId), set)
-    }
-    const allEntries = [...new Set([...entryIds.values()].flatMap((s) => [...s]))]
-    const vids = (await this.db('vid_history')
-      .whereRaw('vs_id = ANY(?::int8[])', [pgArray(allEntries)])
-      .where('acquired_height', '<=', this.height)
-      .select('vs_id', 'vid')) as Row[]
-    const vidsOf = new Map<string, Set<string>>()
-    for (const r of vids) {
-      const set = vidsOf.get(idText(r.vs_id)) ?? new Set<string>()
-      set.add(String(r.vid))
-      vidsOf.set(idText(r.vs_id), set)
-    }
-    const world: ListingWorld = {
-      ecosystemOf: (schemaId) => ecosystemOfSchema.get(schemaId) ?? null,
-      identifiersOf: (ecosystemId) =>
-        new Set([...(entryIds.get(ecosystemId) ?? [])].flatMap((id) => [...(vidsOf.get(id) ?? [])])),
-    }
     const out: VtjscListing[] = []
     for (const r of current) {
       const url = String(r.url)
       const schemaId = idText(r.vpr_schema_id)
       const issuer = text(r.signer_did)
       const ecosystemId = ecosystemOfSchema.get(schemaId) as string
-      if (issuer === null || !listed(versions.get(url) ?? [], ecosystemId, world)) continue
+      const from = listedFromOf(r.listed_from)[ecosystemId]
+      if (issuer === null || from === undefined || from > this.point.height) continue
       const proof = proofOf(r)
       out.push({
         url,
@@ -440,6 +413,8 @@ export class SqlStateReader implements StateReader {
           })),
           presentations: own(vps).map((p): PresentationRow => {
             const detail = (p.detail ?? {}) as {
+              fetchedAtBlock?: number | null
+              fetchedAtTime?: string | null
               credentialIds?: (string | null)[]
               notYetValid?: { id: string | null; validFromNs: string }[]
             }
@@ -448,6 +423,8 @@ export class SqlStateReader implements StateReader {
               serviceId: String(p.service_id),
               endpoint: String(p.endpoint),
               fetched: p.fetched === true,
+              fetchedAtBlock: detail.fetchedAtBlock ?? null,
+              fetchedAtTime: detail.fetchedAtTime == null ? null : BigInt(detail.fetchedAtTime),
               signatureValid: p.signature_valid === null ? null : signed,
               error: (text(p.error) as FetchError | null) ?? null,
               credentialKeys: credentials
@@ -457,26 +434,41 @@ export class SqlStateReader implements StateReader {
               notYetValid: (detail.notYetValid ?? []).map((n) => ({ id: n.id, validFrom: BigInt(n.validFromNs) })),
             }
           }),
-          credentials: credentials.map(
-            (c): CredentialRow => ({
+          credentials: credentials.map((c): CredentialRow => {
+            const detail = (c.detail ?? {}) as {
+              datesValid?: boolean
+              validFromNs?: string | null
+              validUntilNs?: string | null
+              validUntilRest?: boolean
+              document?: Record<string, unknown> | null
+            }
+            // the exact instants are in `detail`; the columns are cut to what a bigint column holds
+            const exact = (key: 'validFromNs' | 'validUntilNs', column: unknown): bigint | null =>
+              key in detail ? (detail[key] == null ? null : BigInt(detail[key] as string)) : ns(column)
+            return {
               key: keyOf(c),
               id: text(c.credential_id),
               container: c.format === 'W3C_VTC' ? 'W3C_VTC' : 'OTHER',
               issuerDid: text(c.issuer_did),
               subjectId: text(c.subject_id),
               vtjscUrl: text(c.vtjsc_url),
-              validFrom: ns(c.valid_from_ns),
-              validUntil: ns(c.valid_until_ns),
-              validUntilRest: (c.detail as { validUntilRest?: boolean } | null)?.validUntilRest === true,
+              validFrom: exact('validFromNs', c.valid_from_ns),
+              validUntil: exact('validUntilNs', c.valid_until_ns),
+              datesValid: detail.datesValid !== false,
+              validUntilRest: detail.validUntilRest === true,
               claims: (c.claims as Record<string, unknown> | null) ?? {},
-              document: (c.detail as { document?: Record<string, unknown> | null } | null)?.document ?? null,
+              document: detail.document ?? null,
               digests:
                 c.digest_sha384 === null || c.digest_sha512 === null
                   ? null
                   : { sha384: String(c.digest_sha384), sha512: String(c.digest_sha512) },
               proof: proofOf(c),
-            })
-          ),
+              vtjscSchemaId: text(c.vtjsc_schema_id),
+              unlisted: (typeof c.unlisted === 'string'
+                ? JSON.parse(c.unlisted)
+                : c.unlisted) as UnlistedOutcome | null,
+            }
+          }),
         })
       }
       return out

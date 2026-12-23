@@ -1,10 +1,9 @@
-// The credential against the `json_schema` of its CredentialSchema entry (check 3, TR-3). The rule ids TR-2 and TR-3
-// follow the indexer spec as it states them (verifiable-trust-spec#94 words them).
+// The credential against the `json_schema` of its CredentialSchema entry (check 3, TR-3).
 //
-// JSON Schema 2020-12 only ([TR-3]): a `$schema` that names another version, or none, validates no credential. `format`
-// is an annotation. Nothing is fetched. The other ways a schema validates nothing are the rules of schema_structure.ts.
-// `pattern` and the keys of `patternProperties` run on a linear-time engine within a bound; a pattern it cannot build,
-// or a match it cannot finish, fails.
+// JSON Schema 2020-12 only ([TR-3]): a `$schema` other than exactly the 2020-12 one, or none, validates no credential.
+// `format` is an annotation, `dependencies` asserts nothing, numbers are doubles. Nothing is fetched. The other ways a
+// schema validates nothing are the rules of schema_structure.ts. `pattern` and the keys of `patternProperties` run on a
+// linear-time engine and are within the limit of [TR-3] or the schema validates nothing.
 import { createHash } from 'node:crypto'
 import type { Options, ValidateFunction } from 'ajv'
 import Ajv2020 from 'ajv/dist/2020'
@@ -16,14 +15,11 @@ export type Conformance = { ok: true } | { ok: false }
 
 const META_ID = 'https://json-schema.org/draft/2020-12/schema'
 
-// `json-schema.org/draft/2020-12/schema`, http or https, trailing `#` optional
-const DRAFT_URI = /^https?:\/\/json-schema\.org\/draft\/2020-12\/schema#?$/
-
-// Whether the `$schema` of the schema names 2020-12; the spec allows no default for an absent one
+// Whether the `$schema` of the schema is exactly the 2020-12 one; the spec allows no default for an absent one
 export function declares2020(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return false
   const uri = (schema as Record<string, unknown>).$schema
-  return typeof uri === 'string' && DRAFT_URI.test(uri)
+  return uri === META_ID
 }
 
 // ---- validators -------------------------------------------------------------------------------------------------
@@ -46,11 +42,24 @@ const options: Options = {
   },
 }
 
+function validator(): Ajv2020 {
+  const ajv = new Ajv2020(options)
+  ajv.removeKeyword('dependencies')
+  // an integer divisor is tested on doubles, as JCS reads numbers; a non-integer one fails check 3 before this
+  ajv.removeKeyword('multipleOf')
+  ajv.addKeyword({
+    keyword: 'multipleOf',
+    type: 'number',
+    schemaType: 'number',
+    validate: (divisor: number, value: number) => value % divisor === 0,
+  })
+  return ajv
+}
+
 function compile(schema: Record<string, unknown>): ValidateFunction | null {
   try {
     if (brokenRule(schema) !== null) return null
-    // the meta-schema is looked up by its own id: spell it the canonical way whatever the http/https/`#` spelling
-    return new Ajv2020(options).compile({ ...schema, $schema: META_ID })
+    return validator().compile(schema)
   } catch {
     return null
   }
@@ -98,7 +107,7 @@ export function conforms(schema: string | object, credential: unknown): Conforma
     const validate = validatorOf(text, parsed)
     return validate !== null && validate(credential) === true ? { ok: true } : { ok: false }
   } catch {
-    // a match over its bound, or a schema too deep to read, validates nothing
+    // a schema too deep to read validates nothing
     return { ok: false }
   }
 }

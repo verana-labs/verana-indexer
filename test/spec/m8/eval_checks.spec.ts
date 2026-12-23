@@ -14,6 +14,7 @@ import {
   sameInstant,
   sch,
   T,
+  VPR,
   vtj,
   withNonEcsProbe,
   withProbe,
@@ -21,7 +22,8 @@ import {
 
 jest.setTimeout(60_000)
 
-const probe = async (s: State, did = DID.c): Promise<any> => resultOf(await resolved(point(s), { did }), 'p')
+const probe = async (s: State, extra: Record<string, unknown> = {}, did = DID.c): Promise<any> =>
+  resultOf(await resolved(point(s), { did, ...extra }), 'p')
 
 // A schema the credentials of the worlds do not conform to
 const REQUIRES_MISSING_MEMBER =
@@ -545,6 +547,47 @@ describe('check 6: validFrom and validUntil at T', () => {
   })
 })
 
+// L5799, L5808: a credential with a date that is not valid is not disregarded: it gets a result, fails check 6 with
+// CREDENTIAL_DATE_INVALID (before CREDENTIAL_EXPIRED), is counted, and that date is null and enters no expiresAtTime
+describe('check 6: a date that is not valid (L5799)', () => {
+  const invalid = (mutate: (c: any) => void = () => {}) => {
+    const s = withProbe()
+    const c = cr(s, 'p')
+    c.datesValid = false
+    c.validFrom = null
+    mutate(c)
+    return s
+  }
+
+  it('fails CREDENTIAL_DATE_INVALID (TR-2), has a result, and the date is null in the evidence', async () => {
+    const p = await probe(invalid(), { evidence: true })
+    expect(failureOf(p)).toEqual({ rule: 'TR-2', code: 'CREDENTIAL_DATE_INVALID' })
+    expect(p).toMatchObject({ trusted: false, schemaId: '3', ecsKind: 'PERSONA', expiresAtTime: null })
+    expect(p.evidence).toMatchObject({ validFrom: null, validUntil: null })
+  })
+
+  it('is reported before CREDENTIAL_EXPIRED, and the valid date still ends the credential', async () => {
+    const p = await probe(invalid((c) => (c.validUntil = T(90))))
+    expect(failureOf(p)).toEqual({ rule: 'TR-2', code: 'CREDENTIAL_DATE_INVALID' })
+    expect(sameInstant(p.expiresAtTime, T(90))).toBe(true)
+  })
+
+  it('a Service credential with such a date is still counted: the DID has no failure and is not trusted', async () => {
+    const s = baseline()
+    const sc = cr(s, 'sc-a')
+    sc.datesValid = false
+    sc.validFrom = null
+    const r = await resolved(point(s), { did: DID.a })
+    expect(r).toMatchObject({ trusted: false, failure: null })
+    expect(failureOf(resultOf(r, 'sc-a'))).toEqual({ rule: 'TR-2', code: 'CREDENTIAL_DATE_INVALID' })
+  })
+
+  it('is no code of the checks before it: a credential that fails check 2 reports check 2', async () => {
+    const p = await probe(invalid((c) => (c.proof.ok = false)))
+    expect(failureOf(p)).toEqual({ rule: 'TR-2', code: 'SIGNATURE_INVALID' })
+  })
+})
+
 describe('check 7: anchoring and digest state (IDX-VT-EVAL-4)', () => {
   it('history_complete false and no anchoring: trusted null and ANCHORING_UNKNOWN (TR-4), the only null', async () => {
     const s = withProbe()
@@ -695,5 +738,91 @@ describe('checks 8 to 11 reported in their own order', () => {
     breaker(7).apply(s)
     const p = await probe(s)
     expect(p.issuer.resolvesAsVs).toBe(true)
+  })
+})
+
+// L5970: a VTJSC record that no `vtjscs` lists is the record of no party: from the re-evaluation of the DID until the
+// first block from which a `vtjscs` lists it, the schema it names for a credential, the classification and the outcome
+// of checks 3 and 4 are those stored then
+describe('a record that no vtjscs lists (L5970)', () => {
+  const PASS = { code: null, rule: null, unknown: false }
+  const stored = (over: Record<string, unknown> = {}) => ({
+    schemaId: '3',
+    ecosystemId: '1',
+    ecsKind: 'PERSONA',
+    public: true,
+    schema: PASS,
+    conformance: PASS,
+    vtjscSigner: PASS,
+    ...over,
+  })
+  // the record of schema 3 is listed from `from` (none when null); the credential carries what the re-evaluation fixed
+  const world = (from: number | null, fixed: ReturnType<typeof stored> | null, now: (s: State) => void = () => {}) => {
+    const s = withProbe()
+    vtj(s, '3').listedFrom = from === null ? {} : { '1': from }
+    cr(s, 'p').vtjscSchemaId = '3'
+    cr(s, 'p').unlisted = fixed as never
+    now(s)
+    return s
+  }
+  const renamed = (s: State) => {
+    vtj(s, '3').vprRef = `vpr:verana:${VPR}:cs:4`
+    vtj(s, '3').digestSri = sch(s, '4').jsonSchemaDigestSri
+  }
+
+  it('the outcome stored holds whatever a later fetch finds at that address', async () => {
+    const p = await probe(world(null, stored(), renamed))
+    expect(p).toMatchObject({ trusted: true, failure: null, schemaId: '3', ecsKind: 'PERSONA' })
+  })
+
+  it('with nothing stored, the record names another schema than the stored one: SCHEMA_NOT_RESOLVED', async () => {
+    const p = await probe(world(null, null, renamed))
+    expect(p).toMatchObject({ trusted: false, schemaId: null, ecsKind: null })
+    expect(failureOf(p)).toEqual({ rule: 'TR-3', code: 'SCHEMA_NOT_RESOLVED' })
+  })
+
+  it.each([
+    ['schema', { code: 'SCHEMA_NOT_RESOLVED', rule: 'TR-3', unknown: false }, 'SCHEMA_NOT_RESOLVED', 'TR-3'],
+    [
+      'conformance',
+      { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3', unknown: false },
+      'CREDENTIAL_NOT_CONFORMANT',
+      'TR-3',
+    ],
+    ['vtjscSigner', { code: 'VTJSC_ISSUER_MISMATCH', rule: 'TR-3', unknown: false }, 'VTJSC_ISSUER_MISMATCH', 'TR-3'],
+    [
+      'vtjscSigner',
+      { code: 'VTJSC_SIGNATURE_INVALID', rule: 'TR-3', unknown: false },
+      'VTJSC_SIGNATURE_INVALID',
+      'TR-3',
+    ],
+  ])('the stored outcome of check %s is reported, whatever the record says now', async (check, outcome, code, rule) => {
+    const p = await probe(world(null, stored({ [check]: outcome })))
+    expect(failureOf(p)).toEqual({ rule, code })
+    expect(p.trusted).toBe(false)
+  })
+
+  it('the stored classification decides the count: a credential stored as no essential schema is not counted', async () => {
+    const s = baseline()
+    cr(s, 'sc-a').unlisted = stored({ schemaId: '1', ecsKind: null }) as never
+    vtj(s, '1').listedFrom = {}
+    const r = await resolved(point(s), { did: DID.a })
+    expect(r).toMatchObject({ trusted: false, failure: { code: 'SERVICE_CREDENTIAL_MISSING' } })
+  })
+
+  it('from the block a vtjscs lists the record the stored outcome is no longer read', async () => {
+    const fixed = stored({ vtjscSigner: { code: 'VTJSC_ISSUER_MISMATCH', rule: 'TR-3', unknown: false } })
+    expect((await probe(world(101, fixed))).failure.code).toBe('VTJSC_ISSUER_MISMATCH')
+    expect((await probe(world(100, fixed))).failure).toBeNull()
+    expect((await probe(world(40, fixed))).failure).toBeNull()
+  })
+
+  it('a record that a vtjscs lists names its schema for the credential only when it is the stored one', async () => {
+    const s = world(0, null, renamed)
+    expect(failureOf(await probe(s))).toEqual({ rule: 'TR-3', code: 'SCHEMA_NOT_RESOLVED' })
+    cr(s, 'p').vtjscSchemaId = '4'
+    expect(await probe(s)).toMatchObject({ schemaId: '4' })
+    cr(s, 'p').vtjscSchemaId = null
+    expect(failureOf(await probe(s))).toEqual({ rule: 'TR-3', code: 'SCHEMA_NOT_RESOLVED' })
   })
 })

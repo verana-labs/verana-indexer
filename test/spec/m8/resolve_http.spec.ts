@@ -84,13 +84,45 @@ const rotatedUntil = (h: number): State => {
   return s
 }
 
+const X = 'did:web:x.test'
+const Y = 'did:web:y.test'
+// X and Y were held by entry 2 (replaced at 70, window to T(95)) and by entry 3 (replaced at 80, no window); entry 4
+// takes X at 90. Entry 2 also publishes a Linked VP that was never fetched, and one fetched at block 30
+function holders(): State {
+  const s = baseline()
+  const row = (vid: string, from: number, to: number | null, until: string | null) => ({
+    vid,
+    acquiredHeight: from,
+    replacedHeight: to,
+    transitionUntil: until,
+  })
+  svc(s, '2').vids = [row(X, 10, 70, T(95)), row(Y, 10, 70, T(95)), row(DID.a, 70, null, null)]
+  svc(s, '3').vids = [row(X, 50, 80, null), row(Y, 50, 80, null), row(DID.b, 80, null, null)]
+  svc(s, '4').vids = [row(DID.c, 10, 90, T(120)), row(X, 90, null, null)]
+  const a = ev(s, DID.a)
+  a.presentations.push({
+    serviceId: `${DID.a}#vpr-schemas-9-vtc-vp`,
+    endpoint: 'https://a.test/vp/9.json',
+    fetched: false,
+    signatureValid: null,
+    error: 'UNREACHABLE',
+    credentialKeys: [],
+  })
+  a.presentations[0].fetchedAtBlock = 30
+  return s
+}
+
+let holding: Api
+
 beforeAll(async () => {
   api = await startWorldApi(timeline([snapshot(60, early()), snapshot(HEAD, rich())], { head: HEAD }), 'resolve')
   windows = await startWorldApi(timeline([snapshot(60, rotatedUntil(95))], { head: HEAD }), 'resolve_windows')
+  holding = await startWorldApi(timeline([snapshot(60, holders())], { head: HEAD }), 'resolve_holders')
 })
 afterAll(async () => {
   await api?.close()
   await windows?.close()
+  await holding?.close()
 })
 
 const resolve = (body: unknown, headers: Record<string, string> = {}) => post(api, RESOLVE, body, headers)
@@ -446,5 +478,72 @@ describe('the header is not part of the body', () => {
   it('the block is selected by At-Block-Height only', async () => {
     const r = await resolve({ did: DID.a }, { [AT]: '60' })
     expect(r.json.evaluatedAtBlock).toBe('60')
+  })
+})
+
+// L5790, L6035, L6053, L6132: Resolve evaluates the request's vsId when that entry holds or held the DID, else the
+// CURRENT match, else the earliest FORMER match, else the last entry that held it
+describe('the entry Resolve evaluates (IDX-VT-EVAL-2)', () => {
+  const at100 = at(100)
+  const resolveAt = (body: unknown, h: number) => post(holding, RESOLVE, body, at(h))
+
+  it('the last entry that held the DID is the one whose window ended last, a row closed with no window included', async () => {
+    // entry 2: window to T(95); entry 3: replaced at 80 with no window, but replaced later in event order
+    const r = await post(holding, RESOLVE, { did: Y }, at100)
+    expect(r.json).toMatchObject({ did: Y, vsId: '2', corporationId: '2', match: null })
+  })
+
+  it('a vsId that held the DID and no longer matches it is 200 with match null, though the DID matches another entry', async () => {
+    const r = await post(holding, RESOLVE, { did: X, vsId: '2', evidence: true }, at100)
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ did: X, vsId: '2', corporationId: '2', match: null })
+    expect(r.json.evidence.identifiers.map((m: any) => [m.vsId, m.match])).toEqual([['4', 'CURRENT']])
+  })
+
+  it('a row closed with no window holds the DID as well: 200 with match null', async () => {
+    const r = await post(holding, RESOLVE, { did: X, vsId: '3' }, at100)
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ vsId: '3', match: null })
+  })
+
+  it('the default is the CURRENT match, which wins over the entries that held the DID', async () => {
+    const r = await post(holding, RESOLVE, { did: X }, at100)
+    expect(r.json).toMatchObject({ vsId: '4' })
+    expect(r.json.match).toBeUndefined()
+  })
+
+  it('else the earliest FORMER match: only a row with a window is FORMER', async () => {
+    const r = await resolveAt({ did: X }, 85)
+    expect(r.json).toMatchObject({ vsId: '2', match: 'FORMER' })
+    expect(sameInstant(r.json.transitionUntil, T(95))).toBe(true)
+  })
+
+  it('a vsId that holds the DID as FORMER, and one that held it with no window and is none now', async () => {
+    const former = await resolveAt({ did: X, vsId: '2' }, 85)
+    expect(former.json).toMatchObject({ vsId: '2', match: 'FORMER' })
+    const gone = await resolveAt({ did: X, vsId: '3' }, 85)
+    expect(gone.json).toMatchObject({ vsId: '3', match: null })
+  })
+
+  it('400 only when no row of the DID and that entry was opened at or before the block', async () => {
+    expectProblem(await post(holding, RESOLVE, { did: X, vsId: '1' }, at100), 400)
+    expectProblem(await resolveAt({ did: X, vsId: '4' }, 85), 400)
+    expectProblem(await resolveAt({ did: X, vsId: '3' }, 40), 400)
+    expect((await resolveAt({ did: X, vsId: '4' }, 90)).status).toBe(200)
+  })
+})
+
+// L6116: `fetchedAtBlock` and `fetchedAtTime` of a presentation: the block of the fetch in force and its time, null
+// when `fetched` is false
+describe('presentations: the fetch in force (L6116)', () => {
+  it('carry the block and its time, and null when nothing was fetched', async () => {
+    const r = await post(holding, RESOLVE, { did: DID.a, presentations: true }, at(HEAD))
+    conforms('response', undefined, r.json)
+    const by = (n: string) => r.json.presentations.find((p: any) => p.serviceId.includes(`-${n}-vtc-vp`))
+    expect(by('1')).toMatchObject({ fetched: true, fetchedAtBlock: '30' })
+    expect(sameInstant(by('1').fetchedAtTime, T(30))).toBe(true)
+    expect(by('2')).toMatchObject({ fetched: true, fetchedAtBlock: '20' })
+    expect(sameInstant(by('2').fetchedAtTime, T(20))).toBe(true)
+    expect(by('9')).toMatchObject({ fetched: false, fetchedAtBlock: null, fetchedAtTime: null })
   })
 })

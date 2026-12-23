@@ -4,6 +4,15 @@ import type { Ns } from './types'
 export const isoOf = (ns: Ns): string => encodeTimeNs(ns, 'sub')
 export const isoOrNull = (ns: Ns | null): string | null => (ns === null ? null : isoOf(ns))
 
+// 0001-01-01T00:00:00Z and 9999-12-31T23:59:59.999999999Z
+const FIRST_NS = BigInt(-62135596800) * BigInt(1000000000)
+const LAST_NS = BigInt(253402300800) * BigInt(1000000000) - BigInt(1)
+
+// A date of a credential as it is returned and enters `expiresAtTime`: outside the years 0001 to 9999 it is cut
+export const clampNs = (ns: Ns): Ns => (ns < FIRST_NS ? FIRST_NS : ns > LAST_NS ? LAST_NS : ns)
+export const clampOrNull = (ns: Ns | null): Ns | null => (ns === null ? null : clampNs(ns))
+export const isoClampedOrNull = (ns: Ns | null): string | null => (ns === null ? null : isoOf(clampNs(ns)))
+
 // Decimal ids compare as numbers
 export function compareIds(a: string, b: string): number {
   const x = BigInt(a)

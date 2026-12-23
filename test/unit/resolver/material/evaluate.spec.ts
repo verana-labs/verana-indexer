@@ -567,21 +567,49 @@ describe('credentials disregarded for their dates (L5795)', () => {
     expect(ev.presentations[0].notYetValid.map((n) => n.id)).toEqual(['urn:c'])
   })
 
-  test('a validFrom or validUntil that is no RFC 3339 date-time with an offset is disregarded and not listed', async () => {
+  // IDX-VT-EVAL-3 (L5799): a date that is no `dateTimeStamp`, nor one without its offset, is invalid; the credential is
+  // kept and counted, and is never disregarded for a `validFrom` it does not have
+  test('a validFrom or validUntil that is no dateTimeStamp is kept, flagged, and not listed in notYetValid', async () => {
     const bad = [
-      { validFrom: '2026-01-01T00:00:00' },
       { validFrom: '2026-01-01 00:00:00Z' },
       { validFrom: '2026-02-30T00:00:00Z' },
+      { validFrom: '2026-01-01T00:00:00z' },
       { validUntil: '2030-01-01' },
       { validUntil: '2030-01-01T25:00:00Z' },
+      { validUntil: '2030-01-01T00:00:60Z' },
     ]
     for (const dates of bad) {
       world = await World.start()
       store = new MemoryStore()
       const ev = await evaluated(dates)
-      expect([dates, ev.credentials.length, ev.presentations[0].notYetValid]).toEqual([dates, 0, []])
-      expect(ev.presentations[0].credentialIds).toEqual(['urn:c'])
+      expect([dates, ev.credentials.length, ev.presentations[0].notYetValid]).toEqual([dates, 1, []])
+      expect(ev.credentials[0].datesValid).toBe(false)
+      expect(ev.credentials[0].validFromNs === null || ev.credentials[0].validUntilNs === null).toBe(true)
+      expect(ev.presentations[0].credentialIdentities).toEqual([ev.credentials[0].identity])
     }
+  })
+
+  // L5793: only a credential whose dates are valid is disregarded as not yet valid
+  test('a valid future validFrom with an invalid validUntil is counted, not listed in notYetValid', async () => {
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:11Z', validUntil: '2030-01-01' })
+    expect(ev.credentials.length).toBe(1)
+    expect(ev.credentials[0].datesValid).toBe(false)
+    expect(ev.presentations[0].notYetValid).toEqual([])
+    expect(ev.presentations[0].credentialIdentities).toEqual([ev.credentials[0].identity])
+  })
+
+  test('a date without an offset is valid and read as UTC', async () => {
+    const ev = await evaluated({ validFrom: '2026-01-01T00:00:10', validUntil: '2030-01-01T00:00:00' })
+    expect(ev.credentials[0]).toMatchObject({
+      datesValid: true,
+      validFromNs: NS(10),
+      validUntilNs: 1893456000000000000n,
+    })
+  })
+
+  test('a date outside the years 0001 to 9999 is valid and exact', async () => {
+    const ev = await evaluated({ validUntil: '12026-01-01T00:00:00Z' })
+    expect(ev.credentials[0]).toMatchObject({ datesValid: true, validUntilNs: 317336745600n * 1_000_000_000n })
   })
 
   test('the offset is read: +01:00 one hour ahead is later than the block', async () => {
@@ -617,6 +645,118 @@ describe('credentials disregarded for their dates (L5795)', () => {
     expect(late.presentations[1].artifact?.fetchedHeight).toBe(5)
     expect(late.credentials.map((x) => x.id)).toEqual(['urn:c'])
     expect(late.presentations.map((p) => p.notYetValid)).toEqual([[], []])
+  })
+})
+
+describe('the fetch of a presentation (L6116)', () => {
+  test('its block and time, null when nothing was fetched', async () => {
+    const { a } = scenario()
+    world.set('a.example', '/vp-org.json', { body: {}, status: 502 })
+    const [{ evaluation }] = await block(7, [a.did])
+    expect(evaluation.presentations.map((p) => [p.fetched, p.fetchedAtBlock, p.fetchedAtTime])).toEqual([
+      [true, 7, 1_767_225_607n * 1_000_000_000n],
+      [false, null, null],
+    ])
+  })
+
+  test('an earlier fetch stays in force through one failed fetch and gives its own block', async () => {
+    const { a } = scenario()
+    await block(5, [a.did])
+    world.set('a.example', '/vp-service.json', { body: {}, status: 502 })
+    const [{ evaluation }] = await block(9, [a.did])
+    expect(evaluation.presentations[0]).toMatchObject({
+      fetchedAtBlock: 5,
+      fetchedAtTime: 1_767_225_605n * 1_000_000_000n,
+    })
+  })
+})
+
+describe('the schema its record named, and what an unlisted record fixes', () => {
+  const OUTCOME = (schemaId: string) => ({
+    schemaId,
+    ecosystemId: '1',
+    ecsKind: 'SERVICE',
+    public: true,
+    schema: { code: null, rule: null, unknown: false },
+    conformance: { code: null, rule: null, unknown: false },
+    vtjscSigner: { code: null, rule: null, unknown: false },
+  })
+
+  function records(named: { value: number | null }, listed: { value: boolean }) {
+    const calls = { named: 0, unlisted: 0 }
+    const port = {
+      namedSchema: async () => {
+        calls.named++
+        return named.value
+      },
+      listed: async () => listed.value,
+      unlisted: async () => {
+        calls.unlisted++
+        return OUTCOME(String(named.value))
+      },
+    }
+    return { port, calls }
+  }
+
+  async function run(height: number, did: string, port: ReturnType<typeof records>['port']) {
+    const f = blockFetcher(store, height, { fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
+    await f.fetchDid(did)
+    await store.saveFetches(f.records())
+    return reevaluate(store, storeReader(store, height), did, height, port)
+  }
+
+  async function rerun(height: number, did: string, port: ReturnType<typeof records>['port']) {
+    return reevaluate(store, storeReader(store, height), did, height, port)
+  }
+
+  test('stored at a fetch of the DID material, kept by a re-evaluation with no fetch, replaced by the next fetch', async () => {
+    const { a } = scenario()
+    const named = { value: 7 as number | null }
+    const { port } = records(named, { value: true })
+    const first = await run(3, a.did, port)
+    expect(first.evaluation.credentials.map((c) => c.vtjscSchemaId)).toEqual([7, 7])
+    named.value = 9
+    const quiet = await rerun(4, a.did, port)
+    expect(quiet.evaluation.credentials.map((c) => c.vtjscSchemaId)).toEqual([7, 7])
+    expect(quiet.changed).toBe(false)
+    const fetched = await run(5, a.did, port)
+    expect(fetched.evaluation.credentials.map((c) => c.vtjscSchemaId)).toEqual([9, 9])
+    expect(fetched.changed).toBe(true)
+  })
+
+  test('none when the record has no copy in force or no reference that resolves', async () => {
+    const { a } = scenario()
+    const { port } = records({ value: null }, { value: true })
+    const r = await run(3, a.did, port)
+    expect(r.evaluation.credentials.map((c) => c.vtjscSchemaId)).toEqual([null, null])
+  })
+
+  test('no port: nothing is stored', async () => {
+    const { a } = scenario()
+    const [{ evaluation }] = await block(3, [a.did])
+    expect(evaluation.credentials.map((c) => [c.vtjscSchemaId, c.unlisted])).toEqual([
+      [null, null],
+      [null, null],
+    ])
+  })
+
+  test('a record a vtjscs lists fixes nothing; one that none lists is fixed at each re-evaluation', async () => {
+    const { a } = scenario()
+    const named = { value: 7 as number | null }
+    const listed = { value: true }
+    const { port, calls } = records(named, listed)
+    const first = await run(3, a.did, port)
+    expect(first.evaluation.credentials.map((c) => c.unlisted)).toEqual([null, null])
+    expect(calls.unlisted).toBe(0)
+    listed.value = false
+    const second = await rerun(4, a.did, port)
+    expect(second.changed).toBe(true)
+    expect(second.evaluation.credentials.map((c) => c.unlisted)).toEqual([OUTCOME('7'), OUTCOME('7')])
+    // whatever a later fetch of the record finds, the outcome stays until the DID is evaluated again
+    named.value = 9
+    const same = await rerun(5, a.did, { ...port, unlisted: async () => OUTCOME('7') })
+    expect(same.evaluation.credentials.map((c) => c.vtjscSchemaId)).toEqual([7, 7])
+    expect(same.changed).toBe(false)
   })
 })
 
@@ -803,6 +943,28 @@ describe('the VTJSC record', () => {
     world.set('e.example', '/jsc.json', good as never)
     await block(4, [], [url])
     expect(await vtjscRecord(url, at(4), 'vna-test')).toMatchObject({ resolves: true, fetchedHeight: 4 })
+  })
+
+  // TR-3 (L5970): the record names a schema only if it existed at the end of the block of its copy's fetch
+  test('a schema created after the fetch is not named, until a later fetch', async () => {
+    const eco = party(world, 'e.example')
+    world.setDid('e.example', didDocument({ did: eco.did, keys: [{ fragment: 'key-1', key: eco.key }] }))
+    const url = publishVtjsc(world, eco, '/jsc.json')
+    const good = world.docs.get('e.example/jsc.json')?.body
+    const createdAt = 3
+    const exists = async (_id: number, height: number) => height >= createdAt
+    await block(1, [eco.did], [url])
+    expect(await vtjscRecord(url, at(1), 'vna-test', exists)).toMatchObject({
+      vprRef: 'vpr:verana:vna-test:cs:1',
+      vprSchemaId: null,
+    })
+    // the copy of block 1 stays in force through a failed fetch: still read at block 1
+    world.set('e.example', '/jsc.json', { body: {}, status: 502 })
+    await block(4, [], [url])
+    expect((await vtjscRecord(url, at(4), 'vna-test', exists)).vprSchemaId).toBeNull()
+    world.set('e.example', '/jsc.json', good as never)
+    await block(5, [], [url])
+    expect((await vtjscRecord(url, at(5), 'vna-test', exists)).vprSchemaId).toBe(1)
   })
 
   test('a VTJSC with a bad proof, and one signed by a key its signer does not list', async () => {

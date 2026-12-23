@@ -18,7 +18,7 @@ export interface ListingWorld {
 }
 
 // A copy that names a schema of the ecosystem, with an issuer that is or was an identifier of its entry or of a former
-// entry, and a proof that verified at its fetch
+// entry, and a proof that verified at its fetch. The block of the first such copy is stored per ecosystem at the fetch
 export function qualifiesForListing(version: RecordVersion, ecosystemId: string, world: ListingWorld): boolean {
   return (
     version.schemaId !== null &&
@@ -27,12 +27,4 @@ export function qualifiesForListing(version: RecordVersion, ecosystemId: string,
     version.signerDid !== null &&
     world.identifiersOf(ecosystemId).has(version.signerDid)
   )
-}
-
-// A record is listed from its first qualifying copy, then while a copy is in force; `versions` run oldest first up to
-// the response block, the last being the one in force
-export function listed(versions: readonly RecordVersion[], ecosystemId: string, world: ListingWorld): boolean {
-  const current = versions[versions.length - 1]
-  if (!current || current.schemaId === null || world.ecosystemOf(current.schemaId) !== ecosystemId) return false
-  return versions.some((v) => qualifiesForListing(v, ecosystemId, world))
 }

@@ -32,7 +32,8 @@ const listing =
   (id) =>
     id === vm.id ? vm : undefined
 const CREDENTIAL = { purposes: ['assertionMethod'] }
-const PRESENTATION = { purposes: ['authentication', 'assertionMethod'] }
+// the purpose the Credo vector of a presentation was signed for; the resolver accepts assertionMethod only
+const PRESENTATION = { purposes: ['authentication'] }
 
 describe.each([
   ['ed25519', 'eddsa-jcs-2022', 'Ed25519'],

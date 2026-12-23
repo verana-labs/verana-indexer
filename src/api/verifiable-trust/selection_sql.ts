@@ -52,7 +52,7 @@ function lastHolderAt({ vs, did, h, t }: PairAt): string {
   return `(NOT EXISTS (SELECT 1 FROM vid_history ${m} WHERE ${m}.vid = ${did}
       AND ${m}.acquired_height <= ${h} AND (${m}.replaced_height IS NULL OR ${m}.replaced_height > ${h} OR ${m}.transition_until > ${t}))
     AND ${vs} = (SELECT ${x}.vs_id FROM vid_history ${x} WHERE ${x}.vid = ${did} AND ${x}.acquired_height <= ${h}
-      ORDER BY ${x}.replaced_at DESC, (SELECT min(${n}.id) FROM vid_history ${n} WHERE ${n}.vs_id = ${x}.vs_id AND ${n}.id > ${x}.id) DESC
+      ORDER BY COALESCE(${x}.transition_until, ${x}.replaced_at) DESC, (SELECT min(${n}.id) FROM vid_history ${n} WHERE ${n}.vs_id = ${x}.vs_id AND ${n}.id > ${x}.id) DESC
       LIMIT 1))`
 }
 
@@ -78,7 +78,7 @@ const presentsFrom = (did: string, h: string): string => {
     JOIN did_evaluation_v ${e} ON ${e}.did = ${p}.did AND ${e}.valid_from = ${p}.eval_from AND ${live(e, h)}
       AND ${e}.did_document_fetched_height IS NOT NULL
     JOIN vtjsc_record_v ${r} ON ${r}.url = ${p}.url AND ${live(r, h)} AND ${r}.resolves
-      AND ${r}.vpr_schema_id = ANY(CAST(:schemas AS int8[]))
+      AND ${r}.vpr_schema_id = ${p}.schema_id AND ${r}.vpr_schema_id = ANY(CAST(:schemas AS int8[]))
     JOIN credential_schema_v ${s} ON ${s}.entry_id = ${r}.vpr_schema_id AND ${live(s, h)}
       AND ${s}.json_schema_digest_sri = ${r}.digest_sri
     WHERE ${p}.did = ${did}`
@@ -202,8 +202,8 @@ function reachOf(selector: Selector, schemas: boolean): string {
   if (base) out.push(`(${base})`)
   if (schemas) {
     out.push(`(SELECT s.entry_id FROM verifiable_service_v s WHERE s.vid IN (
-      SELECT p.did FROM resolver_presented_vtjsc p JOIN vtjsc_record_v r ON r.url = p.url
-      WHERE r.vpr_schema_id = ANY(CAST(:schemas AS int8[]))))`)
+      SELECT p.did FROM resolver_presented_vtjsc p
+      WHERE p.schema_id = ANY(CAST(:schemas AS int8[]))))`)
   }
   return out.length === 0 ? 'SELECT CAST(NULL AS int8) WHERE false' : out.join(' UNION ')
 }

@@ -1,3 +1,4 @@
+import { windowEndOf } from '../../../../src/modules/vs/vid_history'
 import {
   anchoredRule,
   chooseEntry,
@@ -95,5 +96,49 @@ describe('entry choice', () => {
     const rows = [closed('3', 1, 20, 30), closed('4', 1, 25, 30)]
     expect(lookup(rows, ns(50))).toEqual([])
     expect(lastHolder(rows)?.vsId).toBe('4')
+  })
+})
+
+// L1155: the end of the window of a closed row is its `transition_until`, or its `replaced_at` when it closed with no
+// window
+const noWindow = (vsId: string, acquired: number, replaced: number, order = BigInt(replaced)) =>
+  row({ vsId, acquired, replacedAt: ns(replaced), replacedHeight: replaced, replacedOrder: order })
+
+describe('end of a window (L1155)', () => {
+  it('is the transition end of a row closed with a window, else its replacement', () => {
+    expect(windowEndOf(closed('1', 1, 10, 100))).toBe(ns(100))
+    expect(windowEndOf(noWindow('1', 1, 10))).toBe(ns(10))
+  })
+
+  it('a row closed with no window never matches as FORMER', () => {
+    expect(lookup([noWindow('1', 1, 10)], ns(10))).toEqual([])
+    expect(lookup([noWindow('1', 1, 10)], ns(11))).toEqual([])
+  })
+})
+
+// L5790: the last entry that held d is the entry of the row whose window ended last, a row closed with no window
+// included; on a tie, the entry of the row replaced last in event order
+describe('last holder (L5790)', () => {
+  it('a window that ends after a later replacement with no window wins', () => {
+    const rows = [closed('1', 1, 100, 200), noWindow('2', 1, 150)]
+    expect(lastHolder(rows)?.vsId).toBe('1')
+  })
+
+  it('a row closed with no window ends at its replacement', () => {
+    expect(lastHolder([noWindow('1', 1, 100), noWindow('2', 1, 150)])?.vsId).toBe('2')
+    expect(lastHolder([closed('1', 1, 100, 120), noWindow('2', 1, 150)])?.vsId).toBe('2')
+  })
+
+  it('on a tie of window ends the row replaced last in event order wins', () => {
+    expect(lastHolder([closed('1', 1, 100, 200, BigInt(1)), closed('2', 1, 120, 200, BigInt(2))])?.vsId).toBe('2')
+    expect(lastHolder([closed('1', 1, 100, 200, BigInt(2)), closed('2', 1, 120, 200, BigInt(1))])?.vsId).toBe('1')
+    expect(lastHolder([closed('1', 1, 100, 150, BigInt(1)), noWindow('2', 1, 150, BigInt(2))])?.vsId).toBe('2')
+  })
+
+  it('times of the size of a real chain compare as numbers', () => {
+    const at = (s: number): bigint => BigInt(s) * BigInt(1_000_000_000) + BigInt('1700000000000000000')
+    const a = { ...closed('1', 1, 1, 1), replacedAt: at(1), transitionUntil: at(5) }
+    const b = { ...closed('2', 1, 1, 1), replacedAt: at(3), transitionUntil: null }
+    expect(lastHolder([a, b])?.vsId).toBe('1')
   })
 })

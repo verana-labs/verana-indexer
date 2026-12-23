@@ -183,10 +183,16 @@ async function world(): Promise<void> {
     issuer_did: A,
     subject_id: A,
     vtjsc_url: 'https://eco.test/jsc.json',
+    vtjsc_schema_id: '1',
     linked_vp_ords: '{0}',
     proof_valid: true,
   })
-  await db('resolver_presented_vtjsc').insert({ url: 'https://eco.test/jsc.json', did: A, eval_from: '3' })
+  await db('resolver_presented_vtjsc').insert({
+    url: 'https://eco.test/jsc.json',
+    schema_id: '1',
+    did: A,
+    eval_from: '3',
+  })
   await db('vtjsc_record_v').insert([
     {
       url: 'https://eco.test/jsc.json',
@@ -337,6 +343,33 @@ describe('List Changes from the database', () => {
     expect(await pairs({ dids: [B] })).toEqual([`12|3|${B}`])
     expect(await pairs({ corporationId: '2' })).toEqual([])
     expect(await pairs({ vsAccounts: [ACCOUNT] })).toEqual([])
+  })
+
+  // L5790: the last entry that held a DID is the one whose window ended last, a row closed with no window included
+  test('the pair of a DID that matches no entry is the entry whose window ended last', async () => {
+    const D = 'did:web:d.test'
+    await t.db('vid_history').insert([
+      {
+        vs_id: '2',
+        vid: D,
+        acquired_at: '1',
+        acquired_height: '1',
+        replaced_at: timeOf(6),
+        replaced_height: '6',
+        transition_until: timeOf(9),
+      },
+      { vs_id: '4', vid: D, acquired_at: '1', acquired_height: '1', replaced_at: timeOf(7), replaced_height: '7' },
+    ])
+    await t.db('resolver_envelope').insert([
+      { height: '12', vs_id: '2', did: D, channels: bit('trust') },
+      { height: '12', vs_id: '4', did: D, channels: bit('trust') },
+    ])
+    const page = (await listChanges(
+      sqlPorts(t.db),
+      { fromBlock: 12, dids: [D], channels: ['trust'] as never, limit: 100 },
+      LAST
+    )) as { blocks: { block: string; changes: { did: string; vsId: string }[] }[] }
+    expect(page.blocks.flatMap((b) => b.changes.map((c) => `${b.block}|${c.vsId}|${c.did}`))).toEqual([`12|2|${D}`])
   })
 
   test('a page ends at the next block that holds a change, and the next page starts there', async () => {

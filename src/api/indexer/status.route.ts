@@ -1,6 +1,6 @@
 import { encodeInt64, encodeTimeNs } from '../../core/encode'
 import { asChainProxy } from '../../core/proxy'
-import { ecsWhitelistAt } from '../../resolver/whitelist'
+import { ecsInForce } from '../../resolver/whitelist'
 import { defineRoute } from '../framework'
 
 // Node calls inside a status response are given this long
@@ -52,7 +52,7 @@ export default defineRoute({
       : [null, null]
     const error = state.lastError
     const vprId = state.vprId ?? current.vprId ?? ''
-    const ecs = await ecsWhitelistAt(ctx.db, state.processedHeight)
+    const ecs = await ecsInForce(ctx.db, state.processedHeight)
 
     return {
       is_running: state.isRunning,
@@ -75,8 +75,8 @@ export default defineRoute({
         last_height: height(s.lastHeight),
       })),
       vpr_whitelist: [`vpr:verana:${vprId}`],
-      ecs_whitelist: ecs?.ecosystemIds ?? [],
-      ecs_whitelist_from_height: encodeInt64(ecs?.fromHeight ?? state.segments[0].initialHeight),
+      ecs_whitelist: ecs.ids,
+      ecs_whitelist_from_height: encodeInt64(ecs.fromHeight ?? state.segments[0].initialHeight),
       stopped_at: state.stoppedAtNs === null ? null : encodeTimeNs(state.stoppedAtNs, 'sub'),
       stopped_reason: state.stoppedReason,
       last_error: error

@@ -41,6 +41,7 @@ describe('Subscribe Changes', () => {
       head: async () => ({ height: head, timeNs: BigInt(head) * 1_000_000_000n }),
       firstHeight: async () => 1,
       timeOf: async (h: number) => BigInt(h) * 1_000_000_000n,
+      ecsFromHeight: async () => 1,
       envelopesAt: async () => {
         await hold
         return []

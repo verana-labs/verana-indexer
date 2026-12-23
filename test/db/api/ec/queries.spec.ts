@@ -84,6 +84,25 @@ describe('ES-QRY-1 get', () => {
     expect(second).toMatchObject({ vs_id: '14', from_height: '90', until: null, transition_until: null })
   })
 
+  test('a row closed with no window serves a null transition_until and the time it closed at', async () => {
+    await fx.t.db('ecosystem_vs_history').insert({
+      ecosystem_id: '2',
+      vs_id: '99999',
+      from_at: '1',
+      from_height: '1',
+      until_at: '5',
+      until_height: '5',
+    })
+    try {
+      const reply = await fx.get('/v5/ecosystem/get/2')
+      const row = reply.json.ecosystem.ecosystem_vs_history.find((r: { vs_id: string }) => r.vs_id === '99999')
+      expect(row).toMatchObject({ until_height: '5', transition_until: null })
+      expect(row.until).not.toBeNull()
+    } finally {
+      await fx.t.db('ecosystem_vs_history').where({ vs_id: '99999' }).del()
+    }
+  })
+
   test('A20 a genesis ecosystem starts its history at created and the initial height', async () => {
     const reply = await fx.get('/v5/ecosystem/get/16')
     expect(reply.json.ecosystem.ecosystem_vs_history).toEqual([

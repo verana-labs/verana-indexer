@@ -46,10 +46,10 @@ export async function openVidRow(
   return toRowNumber((inserted as { id: string }).id)
 }
 
-// Closes the open row of the entry; `transitionUntil` equals `at` when there is no window
+// Closes the open row of the entry; `transitionUntil` is null when there is no window
 export async function closeVidRow(
   trx: Trx,
-  row: { vsId: number; at: bigint; height: number; transitionUntil: bigint }
+  row: { vsId: number; at: bigint; height: number; transitionUntil: bigint | null }
 ): Promise<number | null> {
   const updated = await trx(VID_HISTORY)
     .where('vs_id', String(row.vsId))
@@ -57,7 +57,7 @@ export async function closeVidRow(
     .update({
       replaced_at: row.at.toString(),
       replaced_height: String(row.height),
-      transition_until: row.transitionUntil.toString(),
+      transition_until: row.transitionUntil === null ? null : row.transitionUntil.toString(),
     })
     .returning('id')
   return updated.length === 0 ? null : toRowNumber((updated[0] as { id: string }).id)
@@ -78,11 +78,14 @@ export async function vidRowsOf(db: Db, vsId: number, height: number): Promise<V
   return rows.map(vidRowOf)
 }
 
-// A row closed in the block with no transition window does not match at that block
+// A row closed in the block with no transition window (null or at the close) does not match at that block
 const touchedIn = (b: Knex.QueryBuilder, height: number): Knex.QueryBuilder =>
   b
     .where((r) => r.where('acquired_height', String(height)).orWhere('replaced_height', String(height)))
-    .whereRaw('(replaced_height IS NULL OR replaced_height <> ? OR transition_until > replaced_at)', [String(height)])
+    .whereRaw(
+      '(replaced_height IS NULL OR replaced_height <> ? OR (transition_until IS NOT NULL AND transition_until > replaced_at))',
+      [String(height)]
+    )
 
 // Rows an entry opened or closed in a block that match at it: what its item of that block links as `vid_refs`
 export async function vidRefsOfBlock(db: Db, vsId: number, height: number): Promise<number[]> {
@@ -127,6 +130,10 @@ export function viewOfRow(row: VidHistoryRow, height: number, timeNs: bigint): R
   const windowOpen = replaced && row.transitionUntil !== null && timeNs < row.transitionUntil
   return { row, replaced, current: !replaced, windowOpen }
 }
+
+// The end of the window of a closed row: its `transition_until`, or its `replaced_at` when it closed with no window
+export const windowEndOf = (row: Pick<VidHistoryRow, 'transitionUntil' | 'replacedAt'>): bigint | null =>
+  row.transitionUntil ?? row.replacedAt
 
 // The row as the response block sees it: a rotation above the block has not happened yet
 export const seenAt = (row: VidHistoryRow, height: number): VidHistoryRow =>

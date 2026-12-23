@@ -1,41 +1,5 @@
-// RFC 3986: section 4.1 (URI-reference) and section 5.4 (reference resolution examples)
-import { isUriReference, resolveReference } from '../../../../src/resolver/eval/uri_reference'
-
-describe('URI-reference (RFC 3986 section 4.1)', () => {
-  it.each([
-    'vpr:verana:vna-test-1:cs:7',
-    'https://example.com/a/b?q=1#frag',
-    'item.json',
-    '#/$defs/a',
-    '#',
-    '',
-    '../up/x',
-    '//host:8080/p',
-    'urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb',
-    'a%20b',
-    'http://[2001:db8::1]/x',
-    'http://user:pw@host/p',
-    'x/y:z',
-  ])('%j is one', (text) => expect(isUriReference(text)).toBe(true))
-
-  it.each([
-    '%zz',
-    'a b',
-    'é',
-    '%',
-    'a%2',
-    'http://[::1/x',
-    '1a:b',
-    ':a',
-    'a#b#c',
-    'http://host:80a/x',
-    '<a>',
-    'a\\b',
-    'a|b',
-    'a{b}',
-    'a"b',
-  ])('%j is not', (text) => expect(isUriReference(text)).toBe(false))
-})
+// RFC 3986 section 5.4: reference resolution examples
+import { resolveReference } from '../../../../src/resolver/eval/uri_reference'
 
 describe('resolving a reference (RFC 3986 section 5.4)', () => {
   const base = 'http://a/b/c/d;p?q'

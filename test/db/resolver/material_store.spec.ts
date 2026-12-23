@@ -92,6 +92,85 @@ describe('material store: reverse indexes', () => {
     expect(version.did_document_artifact_id).not.toBeNull()
   })
 
+  test('what the evaluation stores beyond the material reads back: the fetch of a presentation, the dates, the schema, the unlisted outcome', async () => {
+    const { store, a, evaluation } = await stored(4)
+    const outcome = {
+      schemaId: '7',
+      ecosystemId: '3',
+      ecsKind: 'SERVICE',
+      public: true,
+      schema: { code: null, rule: null, unknown: false },
+      conformance: { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3', unknown: false },
+      vtjscSigner: { code: null, rule: null, unknown: false },
+    }
+    const changed = {
+      ...evaluation,
+      credentials: evaluation.credentials.map((c) => ({
+        ...c,
+        datesValid: false,
+        validFromNs: null,
+        validUntilNs: 317336745600n * 1_000_000_000n,
+        vtjscSchemaId: 7,
+        unlisted: outcome,
+      })),
+    }
+    await store.saveEvaluation(8, changed)
+    const back = await store.evaluationAt(a.did, 8)
+    expect(back?.presentations.map((p) => [p.fetchedAtBlock, p.fetchedAtTime])).toEqual(
+      evaluation.presentations.map((p) => [p.fetchedAtBlock, p.fetchedAtTime])
+    )
+    expect(back?.presentations[0].fetchedAtBlock).toBe(4)
+    expect(typeof back?.presentations[0].fetchedAtTime).not.toBe('undefined')
+    expect(back?.credentials[0]).toMatchObject({
+      datesValid: false,
+      validUntilNs: 317336745600n * 1_000_000_000n,
+      vtjscSchemaId: 7,
+      unlisted: outcome,
+    })
+    const [row] = await t.db('did_credential').where({ did: a.did, eval_from: '8' })
+    // the column is clamped to int8, the detail holds the exact value
+    expect(row).toMatchObject({ vtjsc_schema_id: '7', unlisted: outcome, valid_until_ns: '9223372036854775807' })
+    await store.saveEvaluation(9, evaluation)
+    expect((await store.evaluationAt(a.did, 9))?.credentials[0]).toMatchObject({
+      datesValid: true,
+      vtjscSchemaId: null,
+      unlisted: null,
+    })
+  })
+
+  test('a date before the year 1678 does not overflow the column: it is clamped, the detail holds the exact value', async () => {
+    const { store, a, evaluation } = await stored(4)
+    // 0000-01-01T00:00:00Z, a valid date-time that is below int8 in nanoseconds
+    const exact = -62167219200n * 1_000_000_000n
+    await store.saveEvaluation(8, {
+      ...evaluation,
+      credentials: evaluation.credentials.map((c) => ({ ...c, validFromNs: exact })),
+    })
+    expect((await store.evaluationAt(a.did, 8))?.credentials[0]).toMatchObject({ validFromNs: exact })
+    const [row] = await t.db('did_credential').where({ did: a.did, eval_from: '8' })
+    expect(row).toMatchObject({ valid_from_ns: '-9223372036854775808' })
+  })
+
+  test('a VTJSC record keeps the block it was listed from, per ecosystem', async () => {
+    const store = new DbMaterialStore(t.db)
+    const record = {
+      url: 'https://v/x.json',
+      fetchedHeight: null,
+      sha256: null,
+      error: null,
+      resolves: false,
+      signerDid: null,
+      vprRef: null,
+      vprSchemaId: null,
+      listedFrom: { '3': 12, '5': 20 },
+      digestSri: null,
+      proof: null,
+    }
+    await store.saveVtjscRecord(20, record)
+    expect((await store.vtjscRecordAt(record.url, 25))?.listedFrom).toEqual({ '3': 12, '5': 20 })
+    expect((await store.vtjscRecordAt(record.url, 19))?.listedFrom).toBeUndefined()
+  })
+
   test('a version closes at the block of the next one; saving a block again replaces its version', async () => {
     const { store, a, evaluation } = await stored(4)
     await store.saveEvaluation(9, { ...evaluation, services: [] })
