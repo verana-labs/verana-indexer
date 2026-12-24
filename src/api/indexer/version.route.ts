@@ -29,7 +29,7 @@ export default defineRoute({
       spec_version: SPEC_VERSION,
       environment: {
         network: {
-          chain_id: info?.chain_id ?? null,
+          chain_id: info?.chain_id ?? ctx.state.segments[ctx.state.segments.length - 1].chainId,
           app_name: info?.app_name ?? null,
           node_version: info?.node_version ?? null,
           cosmos_sdk_version: info?.cosmos_sdk_version ?? null,

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { Knex } from 'knex'
 import { badRequest } from './errors'
 import type { View } from './height'
+import { INT64_MAX } from './modified'
 import {
   DEFAULT_LIMIT,
   type LimitRange,
@@ -113,8 +114,9 @@ export function decodeCursor(token: string, type: SortType): CursorPayload {
   if (!Array.isArray(parsed) || parsed.length !== 6 || parsed[0] !== 1) throw invalid
   const [, c, d, k, i, f] = parsed as unknown[]
   if (typeof c !== 'string' || (d !== 'a' && d !== 'd') || typeof k !== 'string' || typeof f !== 'string') throw invalid
-  if (typeof i !== 'string' || !/^[1-9][0-9]{0,19}$/.test(i)) throw invalid
+  if (typeof i !== 'string' || !/^[1-9][0-9]{0,19}$/.test(i) || BigInt(i) > INT64_MAX) throw invalid
   if (!CURSOR_VALUE[type].test(k)) throw invalid
+  if (type === 'int8' && (BigInt(k) > INT64_MAX || BigInt(k) < -INT64_MAX - 1n)) throw invalid
   return { c, d, k, i, f }
 }
 

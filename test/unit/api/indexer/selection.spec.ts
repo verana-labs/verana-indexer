@@ -378,3 +378,77 @@ describe('SQL condition', () => {
     expect(c?.bindings).toHaveLength(1)
   })
 })
+
+describe('selection in memory over many filters and events', () => {
+  let seed = 7
+  const next = (n: number): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  }
+  const pick = (pool: string[]): string[] => pool.filter(() => next(3) === 0)
+  const maybe = <T>(value: () => T): T | undefined => (next(2) === 0 ? value() : undefined)
+
+  const ids = ['1', '2', '3', '4', '5']
+  const exchanges = ['ab', 'cd', 'ef']
+  const people = [account(1), account(2), account(3)]
+  const resolution: Resolution = { ...NO_RESOLUTION, corporationEntries: ['2', '5'] }
+
+  const reference = (it: RoutedItem, f: Filter, res: Resolution): boolean => {
+    const entryGiven = f.vsIds !== undefined
+    const corporationGiven = f.corporationId !== undefined || f.corporationIds !== undefined
+    if (!entryGiven && !corporationGiven && !f.exchangeIds && !f.accounts && f.network !== true) return true
+    const wanted = [...(f.corporationId === undefined ? [] : [f.corporationId]), ...(f.corporationIds ?? [])]
+    const entry = entryGiven && it.vsIds.some((v) => (f.vsIds ?? []).includes(v))
+    const corporation =
+      corporationGiven &&
+      ((it.corporationId !== null && wanted.includes(it.corporationId)) ||
+        it.corporationIds.some((v) => wanted.includes(v)) ||
+        it.vsIds.some((v) => res.corporationEntries.includes(v)))
+    if ((entryGiven || corporationGiven) && (!entryGiven || entry) && (!corporationGiven || corporation)) return true
+    if (f.exchangeIds && it.exchangeId !== null && f.exchangeIds.includes(it.exchangeId.toLowerCase())) return true
+    if (f.accounts?.some((a) => it.accounts.includes(a))) return true
+    return f.network === true && it.vsIds.length === 0 && !it.corpAll
+  }
+
+  test('every branch picks the events it picked before the sets were built once per filter', () => {
+    const items: RoutedItem[] = Array.from({ length: 300 }, () =>
+      item({
+        vsIds: pick(ids),
+        corporationId: maybe(() => ids[next(ids.length)]) ?? null,
+        corporationIds: pick(ids),
+        corpAll: next(4) === 0,
+        exchangeId: maybe(() => exchanges[next(3)].toUpperCase()) ?? null,
+        accounts: pick(people),
+        network: next(3) === 0,
+      })
+    )
+    let picked = 0
+    for (let n = 0; n < 200; n++) {
+      const f: Filter = {
+        vsIds: maybe(() => pick(ids)),
+        corporationId: maybe(() => ids[next(ids.length)]),
+        corporationIds: maybe(() => pick(ids)),
+        exchangeIds: maybe(() => pick(exchanges)),
+        accounts: maybe(() => pick(people)),
+        network: maybe(() => next(2) === 0),
+      }
+      for (const key of Object.keys(f) as (keyof Filter)[]) if (f[key] === undefined) delete f[key]
+      for (const it of items) {
+        const expected = reference(it, f, resolution)
+        if (expected) picked++
+        expect(matches(it, f, resolution)).toBe(expected)
+      }
+    }
+    expect(picked).toBeGreaterThan(1000)
+  })
+
+  test('a filter with many entries answers each event without rebuilding its lists', () => {
+    const many = Array.from({ length: 200_000 }, (_, i) => String(i + 1))
+    const f: Filter = { vsIds: many, exchangeIds: many.map((v) => `x${v}`), accounts: many.map((v) => `a${v}`) }
+    const it = item({ vsIds: ['5000000'], exchangeId: 'none', accounts: ['b'] })
+    matches(it, f)
+    const start = process.hrtime.bigint()
+    for (let i = 0; i < 1000; i++) matches(it, f)
+    expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(200)
+  })
+})

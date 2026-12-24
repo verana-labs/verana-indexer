@@ -26,7 +26,7 @@ import type {
   State,
   Timeline,
 } from '../spec/m8/_contract'
-import { documentOf, instantNs, modelDigest, modelMethod, schemaTextOf, timeAt } from '../spec/m8/_world'
+import { documentOf, identityOf, instantNs, modelDigest, modelMethod, schemaTextOf, timeAt } from '../spec/m8/_world'
 import { notifyProcessed, startApi, syncRecording } from './api_harness'
 import { fetchOf, presentedIds, storedSchemaOf, storedVtjsc } from './m8_seams'
 
@@ -863,7 +863,7 @@ async function seedMaterial(
         did: e.did,
         eval_from: String(v.from),
         ord,
-        identity_sha256: c.key,
+        identity_sha256: identityOf(c),
         credential_id: c.id,
         format: c.container,
         issuer_did: c.issuerDid,

@@ -59,6 +59,15 @@ const SUITES: Record<
   },
 }
 
+// A value of an untrusted proof as text, for a name or a detail; a value that has no text form reads as ''
+function textOf(value: unknown): string {
+  try {
+    return String(value)
+  } catch {
+    return ''
+  }
+}
+
 const MULTICODEC: readonly [number, number, KeyType, number][] = [
   [0xed, 0x01, 'Ed25519', 32],
   [0x80, 0x24, 'P-256', 33],
@@ -67,21 +76,46 @@ const MULTICODEC: readonly [number, number, KeyType, number][] = [
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
+const DIGITS_PER_WORD = 8
+const POWERS = new Map<number, bigint>()
+
+function power58(exponent: number): bigint {
+  let held = POWERS.get(exponent)
+  if (held === undefined) {
+    held = 58n ** BigInt(exponent)
+    if (POWERS.size > 64) POWERS.clear()
+    POWERS.set(exponent, held)
+  }
+  return held
+}
+
+// The value of digits[from, to), halved so that the large products are the engine's fast ones
+function valueOf58(digits: Uint8Array, from: number, to: number): bigint {
+  if (to - from <= DIGITS_PER_WORD) {
+    let n = 0
+    for (let i = from; i < to; i++) n = n * 58 + digits[i]
+    return BigInt(n)
+  }
+  const mid = from + Math.floor((to - from) / 2)
+  return valueOf58(digits, from, mid) * power58(to - mid) + valueOf58(digits, mid, to)
+}
+
 export function base58Decode(text: string): Uint8Array {
   let zeros = 0
   while (zeros < text.length && text[zeros] === '1') zeros++
-  let n = 0n
+  const digits = new Uint8Array(text.length)
+  let count = 0
   for (const ch of text) {
     const i = B58.indexOf(ch)
     if (i < 0) throw new Error('base58: bad character')
-    n = n * 58n + BigInt(i)
+    digits[count++] = i
   }
-  const bytes: number[] = []
-  while (n > 0n) {
-    bytes.unshift(Number(n & 0xffn))
-    n >>= 8n
-  }
-  return Uint8Array.from([...new Array<number>(zeros).fill(0), ...bytes])
+  const n = valueOf58(digits, 0, count)
+  const hex = n === 0n ? '' : n.toString(16)
+  const bytes = Buffer.from(hex.length % 2 === 0 ? hex : `0${hex}`, 'hex')
+  const out = new Uint8Array(zeros + bytes.length)
+  out.set(bytes, zeros)
+  return out
 }
 
 const B64URL = /^[A-Za-z0-9_-]*$/
@@ -159,15 +193,15 @@ export function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyO
   const used: UsedKey[] = []
   for (const proof of proofs) {
     if (!isObject(proof) || proof.type !== 'DataIntegrityProof') {
-      return fail('UNSUPPORTED_SUITE', `proof type ${isObject(proof) ? String(proof.type) : 'none'}`)
+      return fail('UNSUPPORTED_SUITE', `proof type ${isObject(proof) ? textOf(proof.type) : 'none'}`)
     }
-    const cryptosuite = String(proof.cryptosuite)
-    const suite = SUITES[cryptosuite]
+    const cryptosuite = textOf(proof.cryptosuite)
+    const suite = Object.hasOwn(SUITES, cryptosuite) ? SUITES[cryptosuite] : undefined
     if (!suite) return fail('UNSUPPORTED_SUITE', `cryptosuite ${cryptosuite}`)
     if (typeof proof.proofValue !== 'string' || typeof proof.verificationMethod !== 'string') {
       return fail('MALFORMED', 'proofValue or verificationMethod')
     }
-    const purpose = String(proof.proofPurpose)
+    const purpose = textOf(proof.proofPurpose)
     if (!opts.purposes.includes(purpose)) return fail('PURPOSE_INVALID', purpose)
     const vm = lookupKey(proof.verificationMethod, purpose)
     if (!vm) return fail('KEY_NOT_FOUND', proof.verificationMethod)

@@ -4,7 +4,7 @@ import { isoOrNull } from '../../resolver/eval/util'
 import { stable } from '../../resolver/stream'
 import { badRequest } from '../framework/errors'
 import type { RouteCtx } from '../framework/route'
-import { accountList, didList, enumParam, idParam, limitParam, p, textParam } from './params'
+import { accountList, cursorParam, didList, enumParam, idParam, limitParam, p, textDigest } from './params'
 import type { DidRow, DidsAfter, Selector, VtPorts } from './types'
 
 export interface ListDidsParams extends Selector {
@@ -44,7 +44,7 @@ export async function listIndexedDids(
   height: number
 ): Promise<Record<string, unknown>> {
   const { match, cursor, limit, ...selector } = params
-  const fingerprint = stable({ selector, match: match ?? null })
+  const fingerprint = textDigest(stable({ selector, match: match ?? null }))
   const after = cursor === undefined ? null : decodeCursor(cursor, fingerprint)
   const size = limit ?? 1000
   const rows = await ports.indexedDids(height, selector, match, after, size + 1)
@@ -67,7 +67,7 @@ export const didsParams = () => [
   p('corporationId', idParam),
   p('vsAccounts', accountList),
   p('match', enumParam(['CURRENT', 'FORMER'] as const)),
-  p('cursor', textParam),
+  p('cursor', cursorParam),
   p('limit', limitParam(1, 10_000)),
 ]
 

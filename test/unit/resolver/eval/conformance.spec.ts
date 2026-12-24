@@ -1,3 +1,4 @@
+import Ajv2020 from 'ajv/dist/2020'
 import {
   clearConformanceCache,
   conformanceStats,
@@ -330,5 +331,172 @@ describe('a pattern within the limit always builds and finishes (L5834)', () => 
       properties: { a: { type: 'string', pattern: '^(?:[^a]{1000}\\w{1000}\\s{1000}.{1000}){1}$' } },
     })
     expect(conforms(text, {}).ok).toBe(true)
+  })
+})
+
+describe('uniqueItems', () => {
+  const unique = (extra: Record<string, unknown> = {}): string =>
+    schema({ properties: { a: { type: 'array', uniqueItems: true, ...extra } } })
+  const items = (a: unknown[]): unknown => ({ a })
+
+  it('items are equal when JSON Schema says so: key order is free, 1 and 1.0 are one number, arrays are ordered', () => {
+    expect(ok(unique(), JSON.parse('{"a":[{"x":1,"y":[1,2]},{"y":[1,2],"x":1.0}]}'))).toBe(false)
+    expect(ok(unique(), JSON.parse('{"a":[[1,2],[2,1]]}'))).toBe(true)
+    expect(ok(unique(), JSON.parse('{"a":[1,1.0]}'))).toBe(false)
+    expect(ok(unique(), JSON.parse('{"a":[0,-0]}'))).toBe(false)
+    expect(ok(unique(), JSON.parse('{"a":[1,"1",true,null,"true","null"]}'))).toBe(true)
+    expect(ok(unique(), JSON.parse('{"a":[{},[],"",0,false,null]}'))).toBe(true)
+    expect(ok(unique(), items([]))).toBe(true)
+    expect(ok(unique(), items([{}, {}]))).toBe(false)
+  })
+
+  it('a member named like a method of Object does not change the answer', () => {
+    const doc = (...a: string[]) => JSON.parse(`{"a":[${a.join(',')}]}`)
+    expect(ok(unique(), doc('{"toString":1}', '{"toString":1}'))).toBe(false)
+    expect(ok(unique(), doc('{"valueOf":1}', '{"valueOf":2}'))).toBe(true)
+    expect(ok(unique(), doc('{"__proto__":1}', '{"__proto__":1}'))).toBe(false)
+    expect(ok(unique(), doc('{"__proto__":1}', '{"__proto__":2}'))).toBe(true)
+    expect(ok(unique({ items: { type: 'string' } }), doc('"__proto__"', '"__proto__"'))).toBe(false)
+    expect(ok(unique({ items: { type: 'string' } }), doc('"constructor"', '"constructor"'))).toBe(false)
+  })
+
+  it('an array of 10,000 items is read in linear time', () => {
+    const doc = { a: Array.from({ length: 10_000 }, (_, i) => [i]) }
+    const start = performance.now()
+    expect(ok(unique(), doc)).toBe(true)
+    expect(performance.now() - start).toBeLessThan(1000)
+    doc.a.push([7])
+    expect(ok(unique(), doc)).toBe(false)
+  })
+
+  it('a value with no JSON form is compared pairwise', () => {
+    expect(ok(unique(), items([undefined, undefined]))).toBe(false)
+    expect(ok(unique(), items([undefined, null, undefined]))).toBe(false)
+    expect(ok(unique(), items([undefined, 1, [undefined]]))).toBe(true)
+    expect(ok(unique(), items([Number.NaN, Number.NaN]))).toBe(false)
+  })
+
+  // the validator of the library, as it is without this file's keyword
+  describe('against the library', () => {
+    const builtin = (text: string) => new Ajv2020({ strict: false, validateFormats: false }).compile(JSON.parse(text))
+    let state = 12345
+    const random = (n: number): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state % n
+    }
+    const pick = <T>(list: readonly T[]): T => list[random(list.length)]
+    const shuffled = <T>(list: T[]): T[] => {
+      const out = [...list]
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = random(i + 1)
+        ;[out[i], out[j]] = [out[j], out[i]]
+      }
+      return out
+    }
+
+    // a tree of JSON as text: its members in any order, its numbers in any notation
+    type Tree = null | boolean | { n: string[] } | string | Tree[] | { o: [string, Tree][] }
+    const NUMBERS = [
+      ['0', '-0', '0.0', '0e5'],
+      ['1', '1.0', '1e0', '10e-1', '0.1e1'],
+      ['2', '2.00'],
+      ['-1', '-1.0'],
+      ['0.5', '5e-1', '0.50'],
+      ['1e21', '1E21', '10e20'],
+    ]
+    const KEYS = ['a', 'b', 'c', 'k1', '']
+    const STRINGS = ['x', 'y', '1', '', 'true', 'null', 'é']
+    function tree(depth: number): Tree {
+      const kind = random(depth > 2 ? 4 : 7)
+      if (kind === 0) return null
+      if (kind === 1) return random(2) === 0
+      if (kind === 2) return { n: pick(NUMBERS) }
+      if (kind === 3) return pick(STRINGS)
+      if (kind <= 5) return Array.from({ length: random(4) }, () => tree(depth + 1))
+      const members = new Map<string, Tree>()
+      for (let i = random(4); i > 0; i--) members.set(pick(KEYS), tree(depth + 1))
+      return { o: [...members] }
+    }
+    function render(t: Tree): string {
+      if (t === null || typeof t === 'boolean') return JSON.stringify(t)
+      if (typeof t === 'string') return JSON.stringify(t)
+      if (Array.isArray(t)) return `[${t.map(render).join(',')}]`
+      if ('n' in t) return pick(t.n)
+      return `{${shuffled(t.o)
+        .map(([k, v]) => `${JSON.stringify(k)}:${render(v)}`)
+        .join(',')}}`
+    }
+
+    const SCHEMAS = [
+      unique(),
+      unique({ items: { type: 'number' } }),
+      unique({ items: { type: 'string' } }),
+      unique({ items: { type: ['number', 'string'] } }),
+      unique({ items: { type: ['boolean', 'null'] } }),
+      unique({ items: { type: 'object' } }),
+      schema({ properties: { a: { type: 'array', uniqueItems: false } } }),
+    ]
+
+    it.each(SCHEMAS)('arrays of generated items give the same answer: %s', (text) => {
+      const reference = builtin(text)
+      let seen = 0
+      let repeated = 0
+      for (let round = 0; round < 1500; round++) {
+        const pool = Array.from({ length: 1 + random(6) }, () => tree(0))
+        const picked = Array.from({ length: random(9) }, () => pick(pool))
+        const doc = JSON.parse(`{"a":[${picked.map(render).join(',')}]}`)
+        const expected = reference(doc) === true
+        expect({ round, doc: JSON.stringify(doc), ok: ok(text, doc) }).toEqual({
+          round,
+          doc: JSON.stringify(doc),
+          ok: expected,
+        })
+        seen++
+        if (!expected) repeated++
+      }
+      expect(seen).toBe(1500)
+      if (text.includes('"uniqueItems":true')) expect(repeated).toBeGreaterThan(50)
+    })
+  })
+})
+
+describe('the result of a check is kept per schema and credential', () => {
+  const text = schema({ required: ['a'] })
+
+  it('a second call with the same schema and credential identity reads neither the schema nor the credential', () => {
+    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
+    const after = { ...conformanceStats }
+    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
+    expect(conformanceStats).toEqual(after)
+  })
+
+  it('each identity and each schema has its own result', () => {
+    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
+    expect(conforms(text, { b: 1 }, 'c2')).toEqual({ ok: false })
+    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
+    expect(conforms(schema({ required: ['b'] }), { a: 1 }, 'c1')).toEqual({ ok: false })
+  })
+
+  it('the result is the one of a call without an identity', () => {
+    const cases: [string, unknown][] = [
+      [text, { a: 1 }],
+      [text, {}],
+      ['not json', {}],
+      [schema({ type: 7 }), {}],
+      [schema({ uniqueItems: true }), [1, 1]],
+    ]
+    cases.forEach(([schemaText, doc], i) => {
+      const bare = conforms(schemaText, doc)
+      expect(conforms(schemaText, doc, `id${i}`)).toEqual(bare)
+      expect(conforms(schemaText, doc, `id${i}`)).toEqual(bare)
+    })
+  })
+
+  it('keeps a bounded number of results', () => {
+    conforms(text, { a: 1 }, 'first')
+    for (let i = 0; i < 10_000; i++) conforms(text, { a: 1 }, `other${i}`)
+    const before = conformanceStats.hits
+    conforms(text, { a: 1 }, 'first')
+    expect(conformanceStats.hits).toBe(before + 1)
   })
 })

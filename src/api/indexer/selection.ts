@@ -299,9 +299,41 @@ const inNetwork = (item: RoutedItem): boolean => item.vsIds.length === 0 && !ite
 
 const intersects = (a: string[], b: Set<string>): boolean => a.some((v) => b.has(v))
 
+interface FilterSets {
+  vsIds: Set<string>
+  corporations: Set<string>
+  exchangeIds: Set<string>
+  accounts: Set<string>
+}
+
+// Built once per filter, not per event; a filter is not changed after it is parsed
+const filterSets = new WeakMap<Filter, FilterSets>()
+const setsOf = (filter: Filter): FilterSets => {
+  let sets = filterSets.get(filter)
+  if (!sets) {
+    sets = {
+      vsIds: new Set(filter.vsIds),
+      corporations: new Set(corporationSet(filter)),
+      exchangeIds: new Set(filter.exchangeIds),
+      accounts: new Set(filter.accounts),
+    }
+    filterSets.set(filter, sets)
+  }
+  return sets
+}
+
+const resolvedEntries = new WeakMap<Resolution, Set<string>>()
+const entriesOf = (res: Resolution): Set<string> => {
+  let entries = resolvedEntries.get(res)
+  if (!entries) {
+    entries = new Set(res.corporationEntries)
+    resolvedEntries.set(res, entries)
+  }
+  return entries
+}
+
 function entryMatches(item: RoutedItem, filter: Filter, res: Resolution): boolean {
-  const vs = new Set(filter.vsIds ?? [])
-  if (intersects(item.vsIds, vs)) return true
+  if (intersects(item.vsIds, setsOf(filter).vsIds)) return true
   const corporations = new Set(item.corporationIds)
   const ownedByItem = (o: { corporation: string; from: number } | null): boolean =>
     item.corpAll && o !== null && corporations.has(o.corporation) && item.height >= o.from
@@ -319,10 +351,10 @@ function entryMatches(item: RoutedItem, filter: Filter, res: Resolution): boolea
 }
 
 function corporationMatches(item: RoutedItem, filter: Filter, res: Resolution): boolean {
-  const wanted = new Set(corporationSet(filter))
+  const wanted = setsOf(filter).corporations
   if (item.corporationId !== null && wanted.has(item.corporationId)) return true
   if (intersects(item.corporationIds, wanted)) return true
-  return intersects(item.vsIds, new Set(res.corporationEntries))
+  return intersects(item.vsIds, entriesOf(res))
 }
 
 // The same selection as `whereSql`, in memory: a processed block's items
@@ -337,13 +369,10 @@ export function matches(item: RoutedItem, filter: Filter, resolution: Resolution
   ) {
     return true
   }
-  if (filter.exchangeIds && item.exchangeId !== null && filter.exchangeIds.includes(item.exchangeId.toLowerCase())) {
+  if (filter.exchangeIds && item.exchangeId !== null && setsOf(filter).exchangeIds.has(item.exchangeId.toLowerCase())) {
     return true
   }
-  if (filter.accounts) {
-    const wanted = new Set(filter.accounts)
-    if (intersects(item.accounts, wanted)) return true
-  }
+  if (filter.accounts && intersects(item.accounts, setsOf(filter).accounts)) return true
   return networkOn(filter) && inNetwork(item)
 }
 

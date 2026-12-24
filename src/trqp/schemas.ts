@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import Ajv, { type ValidateFunction } from 'ajv'
 import addFormats from 'ajv-formats'
@@ -33,13 +33,7 @@ export interface ProfileDescriptor {
   errors: Record<string, string>
 }
 
-// Next to the code, or under the working directory when only compiled files are deployed
-export const defaultSchemaDir = (
-  moduleDir: string | null = typeof __dirname === 'string' ? __dirname : null
-): string => {
-  const near = moduleDir === null ? null : path.join(moduleDir, 'schemas')
-  return near !== null && existsSync(near) ? near : path.join(process.cwd(), 'src', 'trqp', 'schemas')
-}
+export const defaultSchemaDir = (cwd: string = process.cwd()): string => path.join(cwd, 'schemas', 'v5', 'trqp')
 
 export function loadTrqpSchemas(dir: string = defaultSchemaDir()): TrqpSchemas {
   const ajv = new Ajv({ strict: false, allErrors: true })

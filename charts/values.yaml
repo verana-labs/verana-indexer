@@ -35,7 +35,7 @@ nodeOptions: "--max-old-space-size=3072 --max-semi-space-size=64"
 # genesis height (min-retain-blocks = 0, discard_abci_responses = false) and, for the
 # chain-proxied fields of past blocks, the state of those blocks (pruning = "nothing").
 chain:
-  # CometBFT RPC of the node. Without it (and without genesisFile) the indexer does not sync.
+  # CometBFT RPC of the node. Without it the image uses the CHAIN_RPC default of its .env.example, the Verana testnet.
   rpc: ""
   # RPC of the node of the chain before an exported genesis, read once up to its last block
   previousRpc: ""

@@ -202,7 +202,8 @@ async function core(knex: Knex): Promise<void> {
       processed_time_ns int8,
       processed_at_ns int8,
       partition_step int8,
-      heartbeat_at_ns int8
+      heartbeat_at_ns int8,
+      node_latest_height int8
     )
   `)
   const step = Number(process.env.PARTITION_STEP || DEFAULT_PARTITION_STEP)

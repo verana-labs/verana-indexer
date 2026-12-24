@@ -35,6 +35,8 @@ export interface PeerSocket {
   close(code?: number, reason?: string): void
   terminate(): void
   ping(): void
+  pause?(): void
+  resume?(): void
   on(event: string, listener: (...args: never[]) => void): unknown
 }
 
@@ -74,14 +76,21 @@ interface Subscription {
   block: number
 }
 
+// A control message, read and checked when it arrives; `answers` is the number of `subscribe` messages it stands for
+type Control =
+  | { kind: 'reply'; text: string }
+  | { kind: 'unsubscribe' }
+  | { kind: 'subscribe'; filter: Filter; answers: number }
+
 interface Client {
   ws: PeerSocket
   sub: Subscription | null
   alive: boolean
   overSince: number | null
   closing: boolean
-  // control messages run one after the other, after `ready`
-  queue: Promise<void>
+  // control messages run one after the other, after `ready`; a `subscribe` that waits behind another takes its place
+  backlog: Control[]
+  busy: boolean
   subscribeTimer: ReturnType<typeof setTimeout> | null
 }
 
@@ -92,6 +101,8 @@ interface Cursor {
 
 const OPEN = 1
 const RUNNING_WAIT_MS = 1000
+// messages waiting on one connection before it is no longer read
+const BACKLOG_PAUSE = 64
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref())
 
@@ -104,7 +115,7 @@ const refuse = (socket: Duplex, status: number, detail: string, headers: Record<
     'Connection: close',
     ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
   ]
-  socket.end(`${lines.join('\r\n')}\r\n\r\n${body}`)
+  socket.end(`${lines.join('\r\n')}\r\n\r\n${body}`, () => socket.destroy())
 }
 
 export const attachSubscribe = (opts: SubscribeOptions): SubscribeHub => new Hub(opts)
@@ -146,6 +157,7 @@ class Hub implements SubscribeHub {
 
   private async upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     const { config, db } = this.opts
+    socket.on('error', () => undefined)
     let pathname: string
     try {
       pathname = new URL(req.url ?? '', 'http://localhost').pathname
@@ -158,7 +170,6 @@ class Hub implements SubscribeHub {
       refuse(socket, 404, 'not found')
       return
     }
-    socket.on('error', () => undefined)
     try {
       // a fresh read: the cached state may still say running
       gate(await readApiStateGuarded(db, config.retryAfterSeconds), {
@@ -199,7 +210,8 @@ class Hub implements SubscribeHub {
       alive: true,
       overSince: null,
       closing: false,
-      queue: Promise.resolve(),
+      backlog: [],
+      busy: true,
       subscribeTimer: null,
     }
     this.clients.add(client)
@@ -207,21 +219,24 @@ class Hub implements SubscribeHub {
     client.subscribeTimer.unref()
     ws.on('message', (data: RawData) => {
       if (client.closing) return
-      client.queue = client.queue
-        .then(() => this.control(client, data))
-        .catch((error) => {
-          this.opts.log?.warn('control message failed', {
-            error: error instanceof Error ? error.message : String(error),
-          })
-          this.drop(client, 1011, 'internal error')
-        })
+      let control: Control
+      try {
+        control = this.parseControl(data)
+      } catch (error) {
+        this.failControl(client, error)
+        return
+      }
+      this.enqueue(client, control)
     })
     ws.on('pong', () => {
       client.alive = true
     })
     ws.on('close', () => this.forget(client))
     ws.on('error', () => this.forget(client))
-    client.queue = this.sendReady(client)
+    void this.sendReady(client).then(() => {
+      client.busy = false
+      void this.drain(client)
+    })
   }
 
   private async sendReady(client: Client): Promise<void> {
@@ -280,8 +295,7 @@ class Hub implements SubscribeHub {
 
   // Control messages
 
-  private async control(client: Client, data: RawData): Promise<void> {
-    if (client.closing) return
+  private parseControl(data: RawData): Control {
     const text = Array.isArray(data)
       ? Buffer.concat(data).toString('utf8')
       : Buffer.from(data as ArrayBuffer).toString('utf8')
@@ -289,47 +303,73 @@ class Hub implements SubscribeHub {
     try {
       message = JSON.parse(text)
     } catch {
-      this.refuseMessage(client, 'the message is not valid JSON')
-      return
+      return this.refusal('the message is not valid JSON')
     }
     if (message === null || typeof message !== 'object' || Array.isArray(message)) {
-      this.refuseMessage(client, 'the message must be a JSON object')
-      return
+      return this.refusal('the message must be a JSON object')
     }
     const body = message as Record<string, unknown>
-    if (body.action === 'unsubscribe') {
-      client.sub = null
-      return
-    }
+    if (body.action === 'unsubscribe') return { kind: 'unsubscribe' }
     if (body.action !== 'subscribe') {
-      this.refuseMessage(
-        client,
+      return this.refusal(
         typeof body.action === 'string'
           ? `unknown action ${quote(body.action)}`
           : 'action must be "subscribe" or "unsubscribe"'
       )
-      return
     }
-    let filter: Filter
     try {
-      filter = parseFilter(body, 'subscribe')
+      return { kind: 'subscribe', filter: parseFilter(body, 'subscribe'), answers: 1 }
     } catch (error) {
-      if (error instanceof FilterError) {
-        this.refuseMessage(client, error.message)
-        return
-      }
+      if (error instanceof FilterError) return this.refusal(error.message)
       throw error
     }
-    await this.activate(client, filter)
   }
 
-  private refuseMessage(client: Client, message: string): void {
-    this.send(client, JSON.stringify({ type: 'error', code: 400, message: shortText(message) }))
+  private refusal(message: string): Control {
+    return { kind: 'reply', text: JSON.stringify({ type: 'error', code: 400, message: shortText(message) }) }
+  }
+
+  private failControl(client: Client, error: unknown): void {
+    this.opts.log?.warn('control message failed', { error: error instanceof Error ? error.message : String(error) })
+    this.drop(client, 1011, 'internal error')
+  }
+
+  private enqueue(client: Client, control: Control): void {
+    const last = client.backlog[client.backlog.length - 1]
+    if (control.kind === 'subscribe' && last?.kind === 'subscribe') {
+      last.filter = control.filter
+      last.answers += control.answers
+    } else {
+      client.backlog.push(control)
+    }
+    if (client.backlog.length >= BACKLOG_PAUSE) client.ws.pause?.()
+    void this.drain(client)
+  }
+
+  private async drain(client: Client): Promise<void> {
+    if (client.busy) return
+    client.busy = true
+    for (let control = client.backlog.shift(); control; control = client.backlog.shift()) {
+      try {
+        await this.run(client, control)
+      } catch (error) {
+        this.failControl(client, error)
+      }
+    }
+    client.busy = false
+    client.ws.resume?.()
+  }
+
+  private async run(client: Client, control: Control): Promise<void> {
+    if (client.closing) return
+    if (control.kind === 'reply') this.send(client, control.text)
+    else if (control.kind === 'unsubscribe') client.sub = null
+    else await this.activate(client, control.filter, control.answers)
   }
 
   // The stream starts at the block after the last one processed, read now; the delivery cursor can lag behind it and
   // its blocks are not sent to a connection that starts later
-  private async activate(client: Client, filter: Filter): Promise<void> {
+  private async activate(client: Client, filter: Filter, answers: number): Promise<void> {
     await Promise.race([this.kick(), sleep(this.opts.config.blockIntervalMs)])
     if (client.closing) return
     const row = (await this.opts.db('indexer_state').where('id', 1).first('processed_height', 'processed_time_ns')) as
@@ -349,14 +389,12 @@ class Hub implements SubscribeHub {
     client.sub = { filter, key: JSON.stringify(filter), block: processed.height + 1 }
     if (client.subscribeTimer) clearTimeout(client.subscribeTimer)
     client.subscribeTimer = null
-    this.send(
-      client,
-      JSON.stringify({
-        type: 'subscribed',
-        block: String(processed.height + 1),
-        block_time: encodeTimeNs(processed.timeNs, 'sub'),
-      })
-    )
+    const text = JSON.stringify({
+      type: 'subscribed',
+      block: String(processed.height + 1),
+      block_time: encodeTimeNs(processed.timeNs, 'sub'),
+    })
+    for (let i = 0; i < answers; i++) if (!this.send(client, text)) break
   }
 
   // Sending

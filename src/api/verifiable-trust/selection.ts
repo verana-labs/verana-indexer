@@ -42,37 +42,46 @@ const add = (bag: Bag, ps: PairRef[]): void => {
   for (const p of ps) bag.set(pairKey(p), p)
 }
 
-async function pairsOfEntries(view: VtView, vsIds: Iterable<string>): Promise<PairRef[]> {
-  return (await Promise.all([...new Set(vsIds)].map((v) => pairsOfEntry(view, v)))).flat()
+// The pairs of the entries at each of the views
+async function pairsOfEntries(views: VtView[], vsIds: Iterable<string>): Promise<PairRef[]> {
+  const ids = [...new Set(vsIds)]
+  return (await Promise.all(views.flatMap((view) => ids.map((v) => pairsOfEntry(view, v))))).flat()
 }
 
-// The pairs of the entries and of the entries one hop below them
-async function withHop(view: VtView, vsIds: string[]): Promise<PairRef[]> {
-  const below = vsIds.length === 0 ? [] : await view.sel.childEntries(vsIds)
-  return pairsOfEntries(view, [...vsIds, ...below])
+// The entries one hop below the entries, at each view
+async function below(views: VtView[], vsIds: string[]): Promise<string[]> {
+  if (vsIds.length === 0) return []
+  return (await Promise.all(views.map((view) => view.sel.childEntries(vsIds)))).flat()
 }
 
-async function ofDids(view: VtView, dids: string[]): Promise<PairRef[]> {
-  const direct = (await Promise.all(dids.map((d) => pairsOfDid(view, d)))).flat()
+// An entry that is named, or that the one hop adds at one of the views, brings its pairs at each of them
+async function ofDids(views: VtView[], dids: string[]): Promise<PairRef[]> {
+  const direct = (await Promise.all(views.flatMap((view) => dids.map((d) => pairsOfDid(view, d))))).flat()
   // the one hop starts at the entries a DID matches, not at the last holder of one that matches none
-  const matched = new Set((await Promise.all(dids.map((d) => view.resolver.cx.entriesOf(d)))).flat().map((e) => e.vsId))
-  const below = matched.size === 0 ? [] : await view.sel.childEntries([...matched])
-  return [...direct, ...(await pairsOfEntries(view, below))]
+  const children = (
+    await Promise.all(
+      views.map(async (view) => {
+        const matched = new Set(
+          (await Promise.all(dids.map((d) => view.resolver.cx.entriesOf(d)))).flat().map((e) => e.vsId)
+        )
+        return below([view], [...matched])
+      })
+    )
+  ).flat()
+  return [...direct, ...(await pairsOfEntries(views, children))]
 }
 
-async function ofAccounts(prev: VtView | null, cur: VtView, accounts: string[]): Promise<PairRef[]> {
+async function ofAccounts(views: VtView[], accounts: string[]): Promise<PairRef[]> {
   const norm = [...new Set(accounts.map(normaliseAccount))]
   if (norm.length === 0) return []
-  const entries = new Set(await cur.sel.entriesOfAccounts(norm))
-  if (prev) for (const e of await prev.sel.entriesOfAccounts(norm)) entries.add(e)
-  // the identifiers and the one-hop extension, at the block and at the block before
-  const out = await withHop(cur, [...entries])
-  if (prev) out.push(...(await withHop(prev, [...entries])))
-  return out
+  const entries = new Set((await Promise.all(views.map((view) => view.sel.entriesOfAccounts(norm)))).flat())
+  return pairsOfEntries(views, [...entries, ...(await below(views, [...entries]))])
 }
 
-async function ofCorporation(view: VtView, corporationId: string): Promise<PairRef[]> {
-  return withHop(view, await view.reads.entriesOfCorporation(corporationId))
+async function ofCorporation(views: VtView[], corporationId: string): Promise<PairRef[]> {
+  const owned = await Promise.all(views.map((view) => view.reads.entriesOfCorporation(corporationId)))
+  const children = (await Promise.all(views.map((view, i) => below([view], owned[i])))).flat()
+  return pairsOfEntries(views, [...owned.flat(), ...children])
 }
 
 // The current identifier of every entry whose own evaluation holds a result it presents itself of one of the schemas
@@ -100,26 +109,22 @@ async function issuersOf(views: VtView[], roots: PairRef[]): Promise<PairRef[]> 
 // `prev` is the block before `cur`, null for a snapshot (List Indexed DIDs): vsAccounts, schemaIds and includeIssuers
 // then read the snapshot block only
 export async function select(prev: VtView | null, cur: VtView, s: Selector): Promise<Selection> {
+  const views = prev ? [cur, prev] : [cur]
   const unionGiven = s.dids !== undefined || s.vsAccounts !== undefined
   const bag: Bag = new Map()
   let all = false
   if (unionGiven) {
     const u: Bag = new Map()
-    if (s.dids !== undefined) {
-      add(u, await ofDids(cur, s.dids))
-      if (prev) add(u, await ofDids(prev, s.dids))
-    }
-    if (s.vsAccounts !== undefined) add(u, await ofAccounts(prev, cur, s.vsAccounts))
+    if (s.dids !== undefined) add(u, await ofDids(views, s.dids))
+    if (s.vsAccounts !== undefined) add(u, await ofAccounts(views, s.vsAccounts))
     if (s.corporationId !== undefined) {
       const c: Bag = new Map()
-      add(c, await ofCorporation(cur, s.corporationId))
-      if (prev) add(c, await ofCorporation(prev, s.corporationId))
+      add(c, await ofCorporation(views, s.corporationId))
       for (const k of [...u.keys()]) if (!c.has(k)) u.delete(k)
     }
     for (const [k, p] of u) bag.set(k, p)
   } else if (s.corporationId !== undefined) {
-    add(bag, await ofCorporation(cur, s.corporationId))
-    if (prev) add(bag, await ofCorporation(prev, s.corporationId))
+    add(bag, await ofCorporation(views, s.corporationId))
   } else if (s.schemaIds === undefined) all = true
   if (!all && s.schemaIds !== undefined && s.schemaIds.length > 0) {
     const ids = new Set(s.schemaIds)

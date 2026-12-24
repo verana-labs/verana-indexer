@@ -28,7 +28,7 @@ import type {
   Selector,
   SubscriptionSpec,
 } from '../spec/m8/_contract'
-import { documentOf, instantNs, modelDigest, schemaTextOf, timeAt } from '../spec/m8/_world'
+import { documentOf, identityOf, instantNs, modelDigest, schemaTextOf, timeAt } from '../spec/m8/_world'
 
 const ns = (iso: string | null): bigint | null => (iso === null ? null : parseTimeNs(iso))
 // Test digests are opaque strings; the evaluator reads base64
@@ -257,12 +257,15 @@ export function readerOf(p: EvalPoint): StateReader {
           ...fetchOf(p.clock, e, x),
           signatureValid: x.signatureValid,
           error: x.error as FetchError | null,
-          credentialKeys: x.credentialKeys,
+          credentialKeys: x.credentialKeys.map((k) => {
+            const c = e.credentials.find((v) => v.key === k)
+            return c ? identityOf(c) : k
+          }),
           credentialIds: x.signatureValid === true ? presentedIds(e, x) : [],
           notYetValid: (x.notYetValid ?? []).map((n) => ({ id: n.id, validFrom: ns(n.validFrom) as bigint })),
         })),
         credentials: e.credentials.map((c) => ({
-          key: c.key,
+          key: identityOf(c),
           id: c.id,
           container: c.container,
           issuerDid: c.issuerDid,

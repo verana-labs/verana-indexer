@@ -119,9 +119,10 @@ export function selectionSql(selector: Selector, at: PairAt, options: { prev: bo
   // base entry sets, tested at a block of the expression `at`
   const didBase = (e: string, hh: string): string => {
     const r = alias('r')
+    const time = hh === prevH ? prevT : t
     return `(EXISTS (SELECT 1 FROM vid_history ${r} WHERE ${r}.vs_id = ${e} AND ${r}.vid = ANY(CAST(:dids AS text[]))
       AND ${r}.acquired_height <= ${hh}
-      AND (${r}.replaced_height IS NULL OR ${r}.replaced_height > ${hh} OR ${r}.transition_until > ${t}))
+      AND (${r}.replaced_height IS NULL OR ${r}.replaced_height > ${hh} OR ${r}.transition_until > ${time}))
       AND ${entryAt(e, hh)})`
   }
   const accountBase = (e: string): string => {

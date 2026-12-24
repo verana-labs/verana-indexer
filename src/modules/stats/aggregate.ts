@@ -6,6 +6,12 @@ import { checkEntityType, latestBefore, lit, valueAtSql } from './rows_sql'
 // Past every bucket start, and below the overflow of adding one
 const NO_LIMIT = '4611686018427387903'
 
+const INT8_MAX = 2n ** 63n - 1n
+
+// A bound of the request may lie outside int8; no bucket start does, so the clamped run holds the same buckets. The
+// lower end is -INT8_MAX because `-9223372036854775808::int8` reads as the negation of an out-of-range literal.
+const int8Ns = (t: bigint): string => lit(t > INT8_MAX ? INT8_MAX : t < -INT8_MAX ? -INT8_MAX : t)
+
 // For each id and run, the deltas of the buckets of the run summed as the difference of two cumulatives: the last bucket of
 // the run as it stood after block `height`, minus the last bucket before the run. At most two bucket rows per id and run.
 function totalsSql(
@@ -18,7 +24,7 @@ function totalsSql(
   const h = lit(height)
   const type = `'${checkEntityType(entityType)}'`
   const runRows = runs
-    .map((r, i) => `(${i}, '${r.granularity}', ${lit(r.fromNs)}::int8, ${lit(r.untilNs)}::int8)`)
+    .map((r, i) => `(${i}, '${r.granularity}', ${int8Ns(r.fromNs)}::int8, ${int8Ns(r.untilNs)}::int8)`)
     .join(', ')
   const key = (alias: string) => ({ granularity: `${alias}.granularity`, entityType: type, entityId: 'i.entity_id' })
   const last = latestBefore(

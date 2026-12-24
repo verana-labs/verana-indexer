@@ -102,17 +102,33 @@ export async function beat(db: Db, now = new Date()): Promise<void> {
     .update({ heartbeat_at_ns: nowNs(now) })
 }
 
+// The node's latest height as just read, with the sign of life
+export async function noteNodeHeight(db: Db, height: number, now = new Date()): Promise<void> {
+  await db('indexer_state')
+    .where('id', 1)
+    .update({ node_latest_height: String(height), heartbeat_at_ns: nowNs(now) })
+}
+
+const stoppedColumns = (reason: string, error: unknown, now: Date) => ({
+  is_running: true,
+  is_crawling: false,
+  stopped_at: nowNs(now),
+  stopped_reason: cleanText(reason.length > MAX_MESSAGE ? reason.slice(0, MAX_MESSAGE) : reason),
+  last_error: jsonText(toPublicError(error, now)),
+})
+
 // Crawling stopped, the process still answers
 export async function markStopped(db: Db, reason: string, error: unknown, now = new Date()): Promise<void> {
   await db('indexer_state')
     .where('id', 1)
-    .update({
-      is_running: true,
-      is_crawling: false,
-      stopped_at: nowNs(now),
-      stopped_reason: cleanText(reason.length > MAX_MESSAGE ? reason.slice(0, MAX_MESSAGE) : reason),
-      last_error: jsonText(toPublicError(error, now)),
-    })
+    .update(stoppedColumns(reason, error, now))
+}
+
+// Crawling stopped because the node could not be read: its height is no longer known
+export async function markNodeDown(db: Db, error: unknown, now = new Date()): Promise<void> {
+  await db('indexer_state')
+    .where('id', 1)
+    .update({ ...stoppedColumns('waiting for the node', error, now), node_latest_height: null })
 }
 
 export async function markShutdown(db: Db): Promise<void> {

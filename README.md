@@ -2,7 +2,7 @@
 
 The **Verana Indexer** indexes a Verana (VPR) chain from its genesis and serves its state, with its history, over HTTP and WebSocket APIs for wallets, applications and other services. It implements the Indexer v5 specification ([verana-labs/verana-spec](https://github.com/verana-labs/verana-spec), `v5/verana-indexer`).
 
-The trust resolver part of the specification (trust evaluation, Resolve and the filters that read derived trust) is not in this version; the routes that will carry it refuse those parameters with a 400.
+The Verifiable Trust resolver (Resolve, List Changes, List Indexed DIDs, List Presented Credentials and their WebSocket) and the TRQP endpoint are part of this version.
 
 ## What it indexes
 
@@ -19,8 +19,8 @@ State is versioned by block height, so every Get and List method answers for a p
 Two Moleculer services on Node.js, written in TypeScript, backed by PostgreSQL and Redis:
 
 - `applier` (`src/services/core`) – reads blocks from the node (`src/core/fetch`), splits and applies them through the module handlers (`src/core`, `src/modules`) and follows the chain tip
-- `api` (`src/services/api`, `src/api`) – the read API: `/v5/<module>/...` routes, `/v5/indexer/*` (status, version, block height, params, events, changes, history, snapshot) and the WebSocket `/v5/indexer/subscribe`. A few fields are read from the node's REST at the height asked (see Node requirements)
-- `src/migrations` – the schema, one baseline migration; `src/scripts/migrate-if-needed.ts` runs it
+- `api` (`src/services/api`, `src/api`) – the read API: `/v5/<module>/...` routes, `/v5/verifiable-trust/*`, `/v5/trqp/*`, `/v5/indexer/*` (status, version, block height, params, events, changes, history, snapshot) and the WebSockets `/v5/indexer/subscribe` and `/v5/verifiable-trust/subscribe`. A few fields are read from the node's REST at the height asked (see Node requirements)
+- `src/migrations` – the schema, a baseline migration and four that follow; `src/scripts/migrate-if-needed.ts` runs them
 - `src/gen` – message codecs generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves
 
 ## Node requirements
@@ -53,7 +53,7 @@ pnpm run docker:dev
 
 `pnpm run docker:dev` starts PostgreSQL and Redis with Docker, runs the migrations and starts both services with hot reload. Make sure the ports are free. `pnpm run up`, `stop` and `down` manage only the `psql` and `redis` services of `docker/docker-compose.yml`.
 
-Set `CHAIN_RPC` in `.env` to the RPC of the node to index; without it the `api` service runs and the `applier` does not start.
+Set `CHAIN_RPC` in `.env` to the RPC of the node to index; without it the default of `.env.example` applies, the Verana testnet RPC.
 
 Production:
 
@@ -80,7 +80,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
-| `CHAIN_RPC` | CometBFT RPC of the node; `RPC_ENDPOINT` is used when it is not set | none |
+| `CHAIN_RPC` | CometBFT RPC of the node; `RPC_ENDPOINT` is used when it is not set | `https://rpc.testnet.verana.network/` (`.env.example`) |
 | `PREVIOUS_CHAIN_RPC` | RPC of the node of the chain before an exported genesis, read once up to its last block | none |
 | `GENESIS_FILE` | genesis file read instead of the node's genesis | none |
 | `VPR_ID` | `vpr_id` when the genesis carries none | the chain id of the first segment |
@@ -156,7 +156,7 @@ pnpm run test:replay   # replays of recordings of a real chain
 
 The `db` and `spec` projects connect through `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`; unset values fall back to `localhost` and the `POSTGRES_*` settings, with `POSTGRES_DB_TEST` as the database. The database is created when it is missing. When any of `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME` or `TEST_DB_USER` is set, the database counts as externally configured: no Docker service is started and the suite fails fast if PostgreSQL is unreachable. When none is set and PostgreSQL is unreachable, the suite starts `psql` (and `redis`, unless `TEST_REDIS_URL` is set) from `docker/docker-compose.yml`, and refuses if a container with the same fixed name belongs to another compose project.
 
-CI (`.github/workflows/test.yml`) runs the projects in parallel jobs, each with its own PostgreSQL and Redis: `unit`, `db` in 3 shards, `spec` in 10 and `replay` in 4 (`jest --selectProjects <project> --shard=<i>/<n>`). A job checks that every `*.spec.ts` file belongs to a project, and the `test` job passes only when every shard does. When a project grows, raise its shard count in the matrix.
+CI (`.github/workflows/test.yml`) runs the projects in parallel jobs, each with its own PostgreSQL and Redis: `unit`, `db` in 3 shards, `spec` in 10 and `replay` in 8 (`jest --selectProjects <project> --shard=<i>/<n>`). A job checks that every `*.spec.ts` file belongs to a project, and the `test` job passes only when every shard does. When a project grows, raise its shard count in the matrix.
 
 ## Checks
 

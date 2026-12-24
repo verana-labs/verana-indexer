@@ -114,19 +114,23 @@ class Responder {
   }
 }
 
-// A deadline over the whole request: the work is abandoned (and its queries cancelled) when it passes
+// A deadline over the whole request, from `startedAt`: the work is abandoned (and its queries cancelled) when it passes
 async function withDeadline<T>(
   deps: PipelineDeps,
-  run: (signal: AbortSignal, deadlineAt: number) => Promise<T>
+  run: (signal: AbortSignal, deadlineAt: number) => Promise<T>,
+  startedAt: number
 ): Promise<T> {
   const controller = new AbortController()
-  const deadlineAt = Date.now() + deps.config.requestTimeoutMs
+  const deadlineAt = startedAt + deps.config.requestTimeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort()
-      reject(new DeadlineError(deps.config.retryAfterSeconds))
-    }, deps.config.requestTimeoutMs)
+    timer = setTimeout(
+      () => {
+        controller.abort()
+        reject(new DeadlineError(deps.config.retryAfterSeconds))
+      },
+      Math.max(0, deadlineAt - Date.now())
+    )
   })
   const work = run(controller.signal, deadlineAt)
   work.catch(() => undefined)
@@ -193,6 +197,13 @@ async function execute(
     closed = true
     await trx.commit()
   }
+  // past the deadline the transaction ends, so that the next statement of the handler fails
+  const abandon = (): void => {
+    if (closed) return
+    closed = true
+    void trx.rollback().catch(() => undefined)
+  }
+  signal.addEventListener('abort', abandon, { once: true })
   try {
     live(signal, retry)
     const fresh = await readApiStateGuarded(trx, retry, beating, Math.max(1, Math.floor(deadlineAt - Date.now())))
@@ -335,6 +346,7 @@ const allowOf = (deps: PipelineDeps, route: Route): string =>
   [...route.methods, ...(deps.config.cors ? ['OPTIONS'] : [])].join(', ')
 
 async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, path: string, queryText: string) {
+  const startedAt = Date.now()
   const method = req.method ?? 'GET'
   const route = deps.table.match(path)?.route
   if (method === 'OPTIONS') return out.preflight(route ? [...route.methods, 'OPTIONS'] : null)
@@ -342,7 +354,9 @@ async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, pat
     if (method !== 'GET') throw methodNotAllowed('GET')
     return out.ok(JSON.stringify({ status: 'ok' }))
   }
-  if (path === '/v5' || path.startsWith('/v5/')) out.state = await deps.state.get().catch(() => null)
+  if (path === '/v5' || path.startsWith('/v5/')) {
+    out.state = await withDeadline(deps, () => deps.state.get().catch(() => null), startedAt)
+  }
   const found = deps.table.match(path)
   if (!found) {
     if (method !== 'GET' && method !== 'POST') throw methodNotAllowed(deps.config.cors ? 'GET, OPTIONS' : 'GET')
@@ -350,10 +364,14 @@ async function run(deps: PipelineDeps, req: IncomingMessage, out: Responder, pat
   }
   if (!found.route.methods.includes(method as HttpMethod)) throw methodNotAllowed(allowOf(deps, found.route))
   if (method !== 'POST') guardBody(deps, req, out, path)
-  const answer = await withDeadline(deps, async (signal, deadlineAt) => {
-    const bodyText = method === 'POST' ? await readBody(deps, req, out, signal) : null
-    return execute(deps, found.route, req, queryText, found.segments, bodyText, out, signal, deadlineAt)
-  })
+  const answer = await withDeadline(
+    deps,
+    async (signal, deadlineAt) => {
+      const bodyText = method === 'POST' ? await readBody(deps, req, out, signal) : null
+      return execute(deps, found.route, req, queryText, found.segments, bodyText, out, signal, deadlineAt)
+    },
+    startedAt
+  )
   out.ok(answer.text, answer.type)
 }
 

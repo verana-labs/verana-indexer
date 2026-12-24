@@ -146,12 +146,14 @@ describe('dates outside the years 0001 to 9999 (L5799)', () => {
   const LAST = '9999-12-31T23:59:59.999999999Z'
 
   async function probeWith(dates: { validFrom?: bigint; validUntil?: bigint }, request = {}): Promise<Probed> {
-    const { reader, ctx } = setup(point(withProbe()))
+    const world = withProbe()
+    const { reader, ctx } = setup(point(world))
+    const probe = cr(world, 'p')
     const wrapped: StateReader = {
       ...reader,
       material: async (did) => {
         const m = await reader.material(did)
-        return m && { ...m, credentials: m.credentials.map((c) => (c.key === 'p' ? { ...c, ...dates } : c)) }
+        return m && { ...m, credentials: m.credentials.map((c) => (c.id === probe.id ? { ...c, ...dates } : c)) }
       },
     }
     const out = await resolve(wrapped, ctx, { did: DID.c, ...request })

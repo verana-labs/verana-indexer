@@ -74,7 +74,7 @@ describe('Get Version (L5095-5120)', () => {
     const r = await f.get(URL)
     expect(r.status).toBe(200)
     expect(r.json.environment.network).toEqual({
-      chain_id: null,
+      chain_id: (await f.get('/v5/indexer/status')).json.chain_id,
       app_name: null,
       node_version: null,
       cosmos_sdk_version: null,
@@ -83,9 +83,11 @@ describe('Get Version (L5095-5120)', () => {
     expectRegistryShape('IndexerVersion', r.json, { milestone: 'M1b', closed: true, types: TYPES })
   })
 
-  test('A13 no proxy configured gives null network fields', async () => {
+  test('A13 no proxy configured gives null node fields and the chain id of the current segment', async () => {
     f = await openIndexerFixture()
-    expect((await f.get(URL)).json.environment.network.chain_id).toBeNull()
+    const network = (await f.get(URL)).json.environment.network
+    expect(network.chain_id).toBe((await f.get('/v5/indexer/status')).json.chain_id)
+    expect(network.app_name).toBeNull()
   })
 
   test('A13 an empty app name or version of the node is passed through as an empty string', async () => {

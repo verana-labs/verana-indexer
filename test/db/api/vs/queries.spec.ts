@@ -236,6 +236,20 @@ describe('VS-QRY-5 identifier history', () => {
     expect((await fx.get(`${SVC}/identifier-history?vid=a&vs_id=1`)).status).toBe(400)
     expect((await fx.get(`${SVC}/identifier-history?vs_id=99999`)).status).toBe(404)
   })
+
+  test('a vs_id above int64 matches no row', async () => {
+    expect((await fx.get(`${SVC}/identifier-history?vs_id=18446744073709551615`)).status).toBe(404)
+  })
+
+  test('a vs_id past 2^53 is not rounded to a neighbour', async () => {
+    const vid = 'did:example:past-2-53'
+    await fx.t.db('vid_history').insert({ vs_id: '9007199254740992', vid, acquired_at: '1', acquired_height: '1' })
+    try {
+      expect((await fx.get(`${SVC}/identifier-history?vs_id=9007199254740993`)).status).toBe(404)
+    } finally {
+      await fx.t.db('vid_history').where({ vid }).del()
+    }
+  })
 })
 
 describe('VS-QRY-2 list', () => {

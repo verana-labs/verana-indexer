@@ -32,7 +32,7 @@ This Helm chart deploys **Verana Indexer** application with a StatefulSet, suppo
 
 | Parameter     | Description                              | Default |
 | ------------- | ---------------------------------------- | ------- |
-| `apiPort`   | Port of the API (`PORT`): HTTP and the WebSocket `/v5/indexer/subscribe` | `3001`  |
+| `apiPort`   | Port of the API (`PORT`): HTTP and the WebSockets `/v5/indexer/subscribe` and `/v5/verifiable-trust/subscribe` | `3001`  |
 
 ### Indexer Configuration
 
@@ -43,7 +43,7 @@ This Helm chart deploys **Verana Indexer** application with a StatefulSet, suppo
 
 ### Chain
 
-The indexer reads one chain through a node. Without `chain.rpc` (and without `chain.genesisFile`) it serves the API but does not sync.
+The indexer reads one chain through a node. Without `chain.rpc` the image falls back to the `CHAIN_RPC` default of its `.env.example`, `https://rpc.testnet.verana.network/`, and syncs that network.
 
 | Parameter            | Description                                                                 | Default |
 | -------------------- | --------------------------------------------------------------------------- | ------- |

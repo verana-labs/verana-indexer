@@ -1,6 +1,7 @@
 // Parameters of the change stream and list methods: camelCase names, lists comma separated in a query and arrays in a
 // body, the patterns of the pinned schemas
 
+import { createHash } from 'node:crypto'
 import { CHANNELS, type Channel } from '../../resolver/stream'
 import { type ParamDef, ParseError, type Parser } from '../framework/params'
 
@@ -94,6 +95,14 @@ export const limitParam = (min: number, max: number): Parser<number> => {
 export const textParam: Parser<string> = (raw) =>
   raw.length > 0 && raw.length <= 4096 ? raw : fail('must not be empty')
 textParam.fromJson = (v) => (typeof v === 'string' ? textParam(v) : fail('must be a string'))
+
+// A cursor from `nextCursor`
+export const cursorParam: Parser<string> = (raw) =>
+  raw.length === 0 ? fail('must not be empty') : raw.length > 4096 ? fail('must be at most 4096 characters') : raw
+cursorParam.fromJson = (v) => (typeof v === 'string' ? cursorParam(v) : fail('must be a string'))
+
+// A fixed-length stand-in for a text, however long it is
+export const textDigest = (fingerprint: string): string => createHash('sha256').update(fingerprint).digest('base64url')
 
 export function enumParam<T extends string>(names: readonly T[]): Parser<T> {
   const known = new Set<string>(names)

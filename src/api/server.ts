@@ -43,7 +43,8 @@ export interface ApiServer {
 }
 
 const noLog: Logger = { debug() {}, info() {}, warn() {}, error() {} }
-const HEADER_SLACK = 16 * 1024
+// A GET with a long query string reaches the pipeline, which answers 400 with the CORS headers; the parser cannot
+const MAX_HEADER_BYTES = 1024 * 1024
 
 export function createApiServer(opts: ApiServerOptions): ApiServer {
   const { db, config } = opts
@@ -55,8 +56,7 @@ export function createApiServer(opts: ApiServerOptions): ApiServer {
   const proxy = opts.proxy ?? opts.proxyFor?.(state)
   const handler = createRequestHandler({ db, clock, table, proxy, config, log, state })
 
-  // room for a query string just over the limit, so that the answer is ours and not the parser's
-  const server = http.createServer({ maxHeaderSize: config.maxQueryBytes + HEADER_SLACK }, handler)
+  const server = http.createServer({ maxHeaderSize: MAX_HEADER_BYTES }, handler)
   server.on('clientError', (error: NodeJS.ErrnoException, socket) => {
     if (!socket.writable) return
     const status = error.code === 'HPE_HEADER_OVERFLOW' ? 431 : 400

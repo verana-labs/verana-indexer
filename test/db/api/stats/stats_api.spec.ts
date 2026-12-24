@@ -332,6 +332,31 @@ for (const [dataset, dir] of DATASETS) {
         }
       })
 
+      test('a bound outside the int8 nanosecond range answers with the totals of the buckets that exist', async () => {
+        const { from, until } = span('GLOBAL')
+        const plain = await fx.get(`/v5/stats/stats?${q('GLOBAL', from, until)}&result_type=TOTAL`)
+        expect(plain.status).toBe(200)
+        const far = '2263-01-01T00:00:00Z'
+        const wide = await fx.get(
+          `/v5/stats/stats?entity_type=GLOBAL&timestamp_from=${encodeURIComponent(iso(from, true))}&timestamp_until=${encodeURIComponent(far)}&result_type=TOTAL`
+        )
+        expect(wide.status).toBe(200)
+        expect(wide.json.timestamp_until).toBe(far)
+        expect(wide.json.total).toEqual(plain.json.total)
+        const both = await fx.get(
+          `/v5/stats/stats?entity_type=GLOBAL&timestamp_from=${encodeURIComponent(iso(from, true))}&timestamp_until=${encodeURIComponent(far)}`
+        )
+        expect(both.status).toBe(200)
+        expect(both.json.total).toEqual(plain.json.total)
+        const early = '0001-01-01T00:00:00Z'
+        const zero = await fx.get(
+          `/v5/stats/stats?entity_type=GLOBAL&timestamp_from=${encodeURIComponent(early)}&timestamp_until=${encodeURIComponent(iso(until, true))}&result_type=TOTAL`
+        )
+        expect(zero.status).toBe(200)
+        expect(zero.json.timestamp_from).toBe(early)
+        expect(zero.json.total).toEqual(plain.json.total)
+      })
+
       test('a past block holds only the changes up to it', async () => {
         const { from, until } = span('GLOBAL')
         for (const h of spread(
@@ -672,6 +697,21 @@ for (const [dataset, dir] of DATASETS) {
           expect(sum).toBeGreaterThanOrEqual(prev)
           prev = sum
         }
+      })
+
+      test('a bound outside the int8 nanosecond range ranks what exists', async () => {
+        const from = await firstHour()
+        const until = await lastEnd()
+        const url = (f: string, u: string) =>
+          `/v5/stats/most-active?entity_type=CORPORATION&limit=100&timestamp_from=${encodeURIComponent(f)}&timestamp_until=${encodeURIComponent(u)}`
+        const plain = await fx.get(url(iso(from, true), iso(until, true)))
+        expect(plain.status).toBe(200)
+        const wide = await fx.get(url(iso(from, true), '9999-01-01T00:00:00Z'))
+        expect(wide.status).toBe(200)
+        expect(wide.json.entities).toEqual(plain.json.entities)
+        const early = await fx.get(url('0001-01-01T00:00:00Z', iso(until, true)))
+        expect(early.status).toBe(200)
+        expect(early.json.entities).toEqual(plain.json.entities)
       })
 
       test('400 for a missing or other type, a range off the hour or reversed, a limit out of range, a paging key', async () => {

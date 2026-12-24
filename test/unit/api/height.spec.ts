@@ -23,6 +23,7 @@ const state = (over: Partial<ApiState> = {}): ApiState => ({
   processedTimeNs: BigInt(0),
   processedAtNs: BigInt(0),
   heartbeatAtNs: null,
+  nodeLatestHeight: null,
   historyComplete: true,
   vprId: null,
   stoppedAtNs: null,

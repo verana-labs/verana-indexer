@@ -2,6 +2,7 @@
 // Synthetic chain states for the resolver tests. `baseline()` is a world in which every DID is trusted; the tests
 // change one thing at a time and say what the spec derives. Times are derived from heights by the clock.
 
+import { createHash } from 'node:crypto'
 import { sriOracle } from '../../helper/resolver/signer'
 import type {
   AccreditationRole,
@@ -122,6 +123,12 @@ const vid = (v: string, h = 10): VidRowSpec => ({
 export const ANY_OBJECT_SCHEMA = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}'
 
 export const schemaTextOf = (s: SchemaSpec): string => s.jsonSchema ?? ANY_OBJECT_SCHEMA
+
+// The identity the evaluator holds of a credential: a digest of what it carries, so that a changed credential has another
+export const identityOf = (c: CredentialSpec): string =>
+  createHash('sha256')
+    .update(JSON.stringify([c.key, documentOf(c)]))
+    .digest('hex')
 
 // The credential as carried, when the world gives none
 export function documentOf(c: CredentialSpec): Record<string, unknown> | null {

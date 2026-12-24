@@ -415,6 +415,66 @@ describe('commits', () => {
     expect(await state(t.db)).toMatchObject({ is_crawling: false, stopped_reason: 'waiting for the node' })
   })
 
+  test('the latest height the node reported is stored with the heartbeat, and cleared when the node cannot be read', async () => {
+    const reachable = new MemorySource(doc, emptyBlocks(1, 4, T0))
+    await makeApplier(t, reachable, { now: () => 1_700_000_000_000 }).run()
+    expect(await state(t.db)).toMatchObject({ node_latest_height: '4', heartbeat_at_ns: '1700000000000000000' })
+
+    const down = new MemorySource(doc, emptyBlocks(1, 4, T0))
+    down.latestHeight = async () => {
+      throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
+    }
+    const applier = makeApplier(t, down, {
+      sleep: async () => {
+        applier.stop()
+      },
+    })
+    await applier.run()
+    expect(await state(t.db)).toMatchObject({ node_latest_height: null, stopped_reason: 'waiting for the node' })
+  })
+
+  test('the stored node height rises during a long sync pass, and the tip reads stay one per interval', async () => {
+    let reads = 0
+    const slow = new MemorySource(doc, emptyBlocks(1, 60, T0), { delayMs: 15 })
+    slow.latestHeight = async () => (++reads === 1 ? 60 : 1000 + reads)
+    const applier = makeApplier(t, slow, { blockIntervalMs: 20, now: Date.now })
+    const done = applier.run()
+    let stored = 0
+    const until = Date.now() + 5000
+    while (Date.now() < until && stored <= 1000) {
+      await new Promise((r) => setTimeout(r, 10))
+      stored = Number((await state(t.db)).node_latest_height)
+    }
+    const processed = Number((await state(t.db)).processed_height)
+    applier.stop()
+    await done
+    expect(stored).toBeGreaterThan(1000)
+    expect(processed).toBeLessThan(60)
+
+    const tipDb = await openApplierDb()
+    try {
+      let tipReads = 0
+      const source = new MemorySource(doc, emptyBlocks(1, 2, T0))
+      source.latestHeight = async () => {
+        tipReads++
+        return 2
+      }
+      const tip = makeApplier(tipDb, source, {
+        follow: true,
+        blockIntervalMs: 20,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        now: Date.now,
+      })
+      const running = tip.run()
+      await new Promise((r) => setTimeout(r, 400))
+      tip.stop()
+      await running
+      expect(tipReads).toBeLessThanOrEqual(22)
+    } finally {
+      await tipDb.close()
+    }
+  })
+
   test('empty blocks cost no statement beyond the buffered rows', async () => {
     const count = async (n: number): Promise<number> => {
       const local = await openApplierDb()

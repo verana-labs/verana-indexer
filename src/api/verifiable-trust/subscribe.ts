@@ -10,6 +10,7 @@ import type { ApiConfig } from '../config'
 import { ApiError, problemOf, shortText, toApiError } from '../framework/errors'
 import type { PeerSocket } from '../indexer/subscribe'
 import { BlockData, timeText } from './changes'
+import { textDigest } from './params'
 import type { Selector, VtPorts } from './types'
 
 export const VT_SUBSCRIBE_PATH = '/v5/verifiable-trust/subscribe'
@@ -65,11 +66,19 @@ const refuse = (socket: Duplex, status: number, detail: string, headers: Record<
 }
 
 // The subscribe message as the schema allows it
-function parseSubscribe(
+export function parseSubscribe(
   message: unknown
 ): { action: 'subscribe'; sub: Omit<Subscription, 'block'> } | { action: 'unsubscribe' } {
   const check = vtSchemas().validator('subscribe.schema.json')
-  if (!check(message)) {
+  let valid = false
+  try {
+    valid = check(message)
+  } catch (error) {
+    // a value nested beyond what the validator can compare does not conform
+    if (!(error instanceof RangeError)) throw error
+    check.errors = null
+  }
+  if (!valid) {
     const first = check.errors?.[0]
     throw new ApiError(400, first ? `${first.instancePath || 'message'} ${first.message}` : 'invalid message')
   }
@@ -88,7 +97,7 @@ function parseSubscribe(
   for (const k of ['dids', 'corporationId', 'vsAccounts', 'schemaIds', 'includeIssuers'] as const) {
     if (m[k] !== undefined) (selector as Record<string, unknown>)[k] = m[k]
   }
-  return { action: 'subscribe', sub: { selector, channels, key: stable({ selector, channels }) } }
+  return { action: 'subscribe', sub: { selector, channels, key: textDigest(stable({ selector, channels })) } }
 }
 
 export const attachVtSubscribe = (opts: VtSubscribeOptions): VtSubscribeHub => new Hub(opts)
@@ -423,21 +432,21 @@ class Hub implements VtSubscribeHub {
     const served = new Set<Client>()
     // a connection that subscribes while the block is read takes the next round
     for (;;) {
-      const targets = [...this.clients].filter((c) => c.sub && c.sub.block <= height && !served.has(c))
+      const targets = [...this.clients].flatMap((client) =>
+        client.sub && client.sub.block <= height && !served.has(client) ? [{ client, sub: client.sub }] : []
+      )
       if (targets.length === 0) break
       // every share is read before the first is sent: a failure leaves the block for the next try
-      for (const client of targets) {
-        const sub = client.sub as Subscription
+      for (const { sub } of targets) {
         if (!messages.has(sub.key)) {
           messages.set(sub.key, `${head}${JSON.stringify(await data.changes(sub.selector, sub.channels))}}`)
         }
       }
-      const asked = new Map(targets.map((c) => [c, c.sub]))
-      for (const client of targets) {
-        const sub = client.sub
+      for (const { client, sub } of targets) {
         served.add(client)
-        // a connection that left or resubscribed while the block was read gets nothing of it
-        if (sub && sub === asked.get(client)) this.send(client, messages.get(sub.key) as string)
+        if (client.sub === sub) this.send(client, messages.get(sub.key) as string)
+        // a connection that subscribed again while the block was read takes the next round
+        else if (client.sub && client.sub.block <= height) served.delete(client)
       }
     }
     this.cursor = height

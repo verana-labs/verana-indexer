@@ -14,6 +14,21 @@ export function finalizeBody(route: Route, body: unknown, view: View): Body {
 
 const unsafe = (v: number): boolean => !Number.isSafeInteger(v) && (!Number.isFinite(v) || Number.isInteger(v))
 
+// JSON published by others and served as it was: its numbers follow plain JSON rules
+const published = new WeakSet<object>()
+const released = new WeakSet<object>()
+
+export function verbatim<T>(value: T): T {
+  if (value !== null && typeof value === 'object') published.add(value)
+  return value
+}
+
+function release(value: object): void {
+  if (released.has(value)) return
+  released.add(value)
+  for (const child of Object.values(value)) if (child !== null && typeof child === 'object') release(child)
+}
+
 const unsafeNumber = (key: string | number): TypeError => new TypeError(`number at "${key}" is not a safe value`)
 const dateAt = (key: string | number): TypeError => new TypeError(`date at "${key}" must be encoded by the handler`)
 
@@ -34,6 +49,7 @@ function prepare(holder: Record<string, unknown> | unknown[], key: string | numb
       return true
   }
   if (v === null) return true
+  if (published.has(v)) return true
   if (v instanceof Date) throw dateAt(key)
   if (Object.isFrozen(v) || typeof (v as { toJSON?: unknown }).toJSON === 'function') return false
   if (Array.isArray(v)) {
@@ -53,7 +69,8 @@ export function serialize(value: unknown): string {
   }
   return JSON.stringify(value, function (this: Record<string, unknown>, key: string, v: unknown) {
     if (typeof v === 'bigint') return encodeInt64(v)
-    if (typeof v === 'number' && unsafe(v)) throw unsafeNumber(key)
+    if (typeof v === 'object' && v !== null && published.has(v)) release(v)
+    if (typeof v === 'number' && unsafe(v) && !released.has(this)) throw unsafeNumber(key)
     if (this[key] instanceof Date) throw dateAt(key)
     return v
   })

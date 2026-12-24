@@ -11,7 +11,17 @@ import type { RouteCtx } from '../framework/route'
 import { headStamp, type PresentedMemo, presentedMemo } from '../trust/cache'
 import { sectionsParser, serviceTypesParser, type TrustRequest, type TrustSection } from '../trust/params'
 import { trustDataOf } from './envelope'
-import { boolParam, didList, limitParam, p, schemaIdList, strictList, textParam } from './params'
+import {
+  boolParam,
+  cursorParam,
+  didList,
+  limitParam,
+  p,
+  schemaIdList,
+  strictList,
+  textDigest,
+  textParam,
+} from './params'
 import type { VtPorts, VtView } from './types'
 
 type Json = Record<string, unknown>
@@ -104,7 +114,7 @@ export async function listPresented(
     throw badRequest('trustServiceTypes needs the services section')
   }
   const { cursor, limit, ...rest } = params
-  const fingerprint = stable(rest)
+  const fingerprint = textDigest(stable(rest))
   let after = cursor === undefined ? null : decodeCursor(cursor, fingerprint)
 
   const view = await ports.viewAt(height)
@@ -237,7 +247,7 @@ export const presentedParams = () => [
   p('credentialClaims', boolParam),
   p('trustSections', sectionsParser),
   p('trustServiceTypes', serviceTypesParser),
-  p('cursor', textParam),
+  p('cursor', cursorParam),
   p('limit', limitParam(1, 1024)),
 ]
 

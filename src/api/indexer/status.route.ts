@@ -50,6 +50,12 @@ export default defineRoute({
           ),
         ])
       : [null, null]
+    // the applier's own read of the node, valid while it is crawling, never below what it has processed
+    const stored =
+      state.isCrawling && state.nodeLatestHeight !== null
+        ? Math.max(state.nodeLatestHeight, state.processedHeight)
+        : null
+    const nodeHeight = latest ?? stored
     const error = state.lastError
     const vprId = state.vprId ?? current.vprId ?? ''
     const ecs = await ecsInForce(ctx.db, state.processedHeight)
@@ -61,8 +67,8 @@ export default defineRoute({
       vpr_id: vprId,
       last_processed_height: encodeInt64(state.processedHeight),
       last_processed_time: encodeTimeNs(state.processedTimeNs, 'sub'),
-      node_latest_height: height(latest),
-      catching_up: latest !== null && state.processedHeight < latest,
+      node_latest_height: height(nodeHeight),
+      catching_up: nodeHeight !== null && state.processedHeight < nodeHeight,
       block_interval_ms: ctx.config.blockIntervalMs,
       earliest_proxy_height: height(earliest),
       history_complete: state.historyComplete,

@@ -3,6 +3,8 @@ import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
+import { parseDidDocument } from '../../../../src/resolver/material/did_document'
+import { readPresentation } from '../../../../src/resolver/material/presentation'
 import {
   base58Decode,
   type LookupKey,
@@ -10,6 +12,7 @@ import {
   type VerificationMethod,
   verifyDocument,
 } from '../../../../src/resolver/material/proof'
+import { readVtjsc, verifyVtjsc } from '../../../../src/resolver/material/vtjsc'
 import { createKey, signDocument, sriOracle, vtc } from '../../../helper/resolver/signer'
 import { verifyDataIntegrity } from '../../../helper/resolver/verify'
 
@@ -223,6 +226,74 @@ describe('what is not a signed document', () => {
   })
 })
 
+describe('a proof that names a member of Object.prototype', () => {
+  const f = credo.ed25519
+  const look = listing(multikey(f))
+  const names = Object.getOwnPropertyNames(Object.prototype)
+  const unreadable = { toString: 1, valueOf: 1 }
+
+  test.each(names)('cryptosuite %s is an unsupported suite', (cryptosuite) => {
+    const t = clone(f.vc)
+    t.proof.cryptosuite = cryptosuite
+    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
+      code: 'UNSUPPORTED_SUITE',
+      detail: `cryptosuite ${cryptosuite}`,
+    })
+  })
+
+  test('a cryptosuite, type or purpose that cannot be read as text is a failed proof', () => {
+    const suite = clone(f.vc)
+    suite.proof.cryptosuite = unreadable
+    expect(verifyDataIntegrity(enc(suite), look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    const type = clone(f.vc)
+    type.proof.type = unreadable
+    expect(verifyDataIntegrity(enc(type), look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    const purpose = clone(f.vc)
+    purpose.proof.proofPurpose = unreadable
+    expect(verifyDataIntegrity(enc(purpose), look, CREDENTIAL).code).toBe('PURPOSE_INVALID')
+    let deep: unknown = 'x'
+    for (let i = 0; i < 20000; i++) deep = [deep]
+    const nested = clone(f.vc)
+    nested.proof.cryptosuite = deep
+    expect(verifyDocument(nested, look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+  })
+
+  describe('through the presentation and the VTJSC readers', () => {
+    const did = 'did:web:evil.example'
+    const key = createKey('ed25519', 'proto')
+    const parsed = parseDidDocument(
+      JSON.stringify({
+        id: did,
+        verificationMethod: [{ id: `${did}#k`, type: 'Multikey', controller: did, publicKeyMultibase: key.multibase }],
+        assertionMethod: [`${did}#k`],
+      }),
+      did
+    )
+    const proofOf = (cryptosuite: string) => ({
+      type: 'DataIntegrityProof',
+      cryptosuite,
+      proofPurpose: 'assertionMethod',
+      verificationMethod: `${did}#k`,
+      proofValue: `z${b58(new Uint8Array(64).fill(1))}`,
+    })
+
+    test.each(names)('%s', (cryptosuite) => {
+      if (!parsed) throw new Error('document')
+      const vp = { type: ['VerifiablePresentation'], verifiableCredential: [], proof: proofOf(cryptosuite) }
+      expect(readPresentation(enc(vp), parsed)?.signature.code).toBe('UNSUPPORTED_SUITE')
+      const jsc = {
+        type: ['VerifiableCredential', 'JsonSchemaCredential'],
+        issuer: did,
+        credentialSubject: { jsonSchema: { $ref: 'vpr:verana:x:cs:1' } },
+        proof: proofOf(cryptosuite),
+      }
+      const read = readVtjsc(enc(jsc), 'https://evil.example/jsc.json')
+      if (!read) throw new Error('vtjsc')
+      expect(verifyVtjsc(read, parsed).code).toBe('UNSUPPORTED_SUITE')
+    })
+  })
+})
+
 describe('independent signers', () => {
   test.each(['db-eddsa-jcs.json', 'db-ecdsa-jcs.json'])('digitalbazaar %s', (name) => {
     const { didDoc, vc } = fixture(name)
@@ -361,5 +432,62 @@ describe('key forms', () => {
     expect([...base58Decode('1112')]).toEqual([0, 0, 0, 1])
     expect([...base58Decode('2g')]).toEqual([0x61])
     expect(() => base58Decode('0')).toThrow()
+  })
+
+  describe('base58 against the digit by digit decoder', () => {
+    const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    const reference = (text: string): Uint8Array => {
+      let zeros = 0
+      while (zeros < text.length && text[zeros] === '1') zeros++
+      let n = 0n
+      for (const ch of text) {
+        const i = ALPHABET.indexOf(ch)
+        if (i < 0) throw new Error('base58: bad character')
+        n = n * 58n + BigInt(i)
+      }
+      const bytes: number[] = []
+      while (n > 0n) {
+        bytes.unshift(Number(n & 0xffn))
+        n >>= 8n
+      }
+      return Uint8Array.from([...new Array<number>(zeros).fill(0), ...bytes])
+    }
+    const outcome = (decode: (t: string) => Uint8Array, text: string): string => {
+      try {
+        return Buffer.from(decode(text)).toString('hex')
+      } catch (e) {
+        return `throws ${(e as Error).message}`
+      }
+    }
+
+    let state = 99
+    const random = (n: number): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state % n
+    }
+    const textOfLength = (length: number): string =>
+      Array.from({ length }, () => ALPHABET[random(random(4) === 0 ? 1 : 58)]).join('')
+
+    test('the same bytes, and the same error for a bad character', () => {
+      const texts = ['', '1', '2', '11', '111', 'z', '0', '1112', '2g', '1O', 'l1', '😀', '1😀1']
+      for (let i = 0; i < 3000; i++) {
+        let text = textOfLength(random(300))
+        if (i % 7 === 0 && text.length > 0) {
+          const at = [0, Math.floor(text.length / 2), text.length - 1][random(3)]
+          text = `${text.slice(0, at)}${'0OIl+/ _'[random(8)]}${text.slice(at + 1)}`
+        }
+        texts.push(text)
+      }
+      for (const text of texts) expect(outcome(base58Decode, text)).toBe(outcome(reference, text))
+    })
+
+    test('a text of 1,000,000 characters decodes in a time that stays small', () => {
+      const text = `11${textOfLength(1_000_000)}`
+      const start = performance.now()
+      const bytes = base58Decode(text)
+      expect(performance.now() - start).toBeLessThan(5000)
+      expect(bytes.length).toBeGreaterThan(700_000)
+      expect([...bytes.slice(0, 2)]).toEqual([0, 0])
+    })
   })
 })

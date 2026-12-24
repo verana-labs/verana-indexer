@@ -188,7 +188,7 @@ function closedWindow(rows: IdentifierRow[], at: Ns, matched: (r: IdentifierRow)
 const issuerClosedDate = (rows: IdentifierRow[], at: Ns, issuerLookup: RowMatch[]): Ns | null =>
   issuerLookup.length === 0 ? closedWindow(rows, at, () => true) : null
 
-// The subject (check 1) matches no row of the presenting entry the check accepts
+// The subject or the presenter (check 1) matches no row of the presenting entry the check accepts
 const subjectClosedDate = (rows: IdentifierRow[], at: Ns, presenterVsId: string, accepted: boolean): Ns | null =>
   accepted ? null : closedWindow(rows, at, (r) => r.vsId === presenterVsId)
 
@@ -267,6 +267,8 @@ interface Facts {
   subjectEntries: EntryMatch[]
   issuerEntry: EntryMatch | null
   subjectToEntry: EntryMatch | null
+  // the presenting DID matches the presenting entry at T
+  presenterMatches: boolean
   issuerMaterial: DidMaterial | null
   signerMatch: SignerMatch | null
   signerMaterial: DidMaterial | null
@@ -327,8 +329,11 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     ? (issuerEntries.find((e) => e.vsId === anchoring.payerVsId) ?? null)
     : chooseEntry(issuerEntries)
   const subjectToEntry = subjectEntries.find((e) => e.vsId === presenter.vsId) ?? null
+  const presenterEntry = groupByEntry(await cx.lookupOf(presenter.did)).find((e) => e.vsId === presenter.vsId) ?? null
+  const presenterMatches = presenterEntry !== null
   const dates: (Ns | null)[] = [clampOrNull(cred.validUntil)]
   if (subjectToEntry?.role === 'FORMER') dates.push(subjectToEntry.transitionUntil)
+  if (presenterEntry?.role === 'FORMER') dates.push(presenterEntry.transitionUntil)
   if (issuerEntry?.role === 'FORMER') dates.push(issuerEntry.transitionUntil)
   // a match relied on that ended when its window closed keeps the date of that window
   if (cred.issuerDid !== null) {
@@ -340,6 +345,7 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
   if (cred.subjectId !== null) {
     dates.push(subjectClosedDate(await cx.rows(cred.subjectId), T, presenter.vsId, subjectToEntry !== null))
   }
+  dates.push(subjectClosedDate(await cx.rows(presenter.did), T, presenter.vsId, presenterMatches))
 
   const issuerMaterial = cred.issuerDid === null ? null : await cx.material(cred.issuerDid)
 
@@ -430,7 +436,7 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     exclusions.push(aboveExclusion('VALIDATOR', issuerAcc, issuerCorp))
   exclusions.push(...holderExclusions)
 
-  const conformant = jsonSchema !== null && cred.document !== null && conforms(jsonSchema, cred.document).ok
+  const conformant = jsonSchema !== null && cred.document !== null && conforms(jsonSchema, cred.document, cred.key).ok
 
   return {
     cred,
@@ -449,6 +455,7 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
     subjectEntries,
     issuerEntry,
     subjectToEntry,
+    presenterMatches,
     issuerMaterial,
     signerMatch,
     signerMaterial,
@@ -463,7 +470,7 @@ async function gather(cx: EvalCx, cred: CredentialRow, presenter: PairRef): Prom
 }
 
 const present: Record<InputId, (f: Facts) => boolean> = {
-  subjectMatch: (f) => f.cred.subjectId !== null && f.subjectToEntry !== null,
+  subjectMatch: (f) => f.cred.subjectId !== null && f.subjectToEntry !== null && f.presenterMatches,
   issuerMatch: (f) => f.issuerLookup.length > 0,
   issuerDocument: (f) => docInForce(f.issuerMaterial),
   schemaRecord: (f) => f.schema !== null,

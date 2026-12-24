@@ -260,6 +260,20 @@ describe('sort column pagination', () => {
       expect(decodeCursor(token, 'text').k).toBe('abc')
       expect(() => decodeCursor(encodeCursor({ c: 'tu', d: 'a', k: '1', i: '0', f: 'f' }), 'numeric')).toThrow(/cursor/)
     })
+
+    test('decode rejects an id or an int8 value outside the int8 range', () => {
+      const id = (i: string) => () => decodeCursor(encodeCursor({ c: 'tu', d: 'a', k: '1', i, f: 'f' }), 'int8')
+      expect(id('9223372036854775807')().i).toBe('9223372036854775807')
+      for (const i of ['9223372036854775808', '99999999999999999999']) expect(id(i)).toThrow(/cursor/)
+      const key = (k: string) => () => decodeCursor(encodeCursor({ c: 'n', d: 'a', k, i: '1', f: 'f' }), 'int8')
+      expect(key('9223372036854775807')().k).toBe('9223372036854775807')
+      expect(key('-9223372036854775808')().k).toBe('-9223372036854775808')
+      for (const k of ['9223372036854775808', '-9223372036854775809', '99999999999999999999']) {
+        expect(key(k)).toThrow(/cursor/)
+      }
+      const wide = encodeCursor({ c: 'tu', d: 'a', k: '99999999999999999999', i: '1', f: 'f' })
+      expect(decodeCursor(wide, 'numeric').k).toBe('99999999999999999999')
+    })
   })
 
   test('the fingerprint ignores limit and cursor and the order of parameters', () => {

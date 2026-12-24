@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from '@jest/globals'
 import { createChainProxy, warmEarliest } from '../../../../src/api/proxy'
 import { startApi } from '../../../../src/api/start'
 import type { ChainProxy } from '../../../../src/core/proxy'
-import { type IndexerFixture, openIndexerFixture, SECOND_START } from './fixture'
+import { type IndexerFixture, LAST, openIndexerFixture, SECOND_START } from './fixture'
 
 interface Hit {
   path: string
@@ -59,9 +59,26 @@ describe('the API builds its chain proxy from the node configuration', () => {
     expect(node.hits.find((h) => h.path === '/td/v1/params')?.height).toBe(String(SECOND_START))
   })
 
-  test('without a node URL every node field is null', async () => {
+  test('without a node URL the status serves the height the applier stored, and the chain id is that of the current segment', async () => {
     f = await openIndexerFixture({ proxyFor: (state) => createChainProxy(state, {}) })
-    expect((await f.get('/v5/indexer/version')).json.environment.network.chain_id).toBeNull()
+    const status = (await f.get('/v5/indexer/status')).json
+    expect(status.chain_id).toEqual(expect.any(String))
+    expect((await f.get('/v5/indexer/version')).json.environment.network).toEqual({
+      chain_id: status.chain_id,
+      app_name: null,
+      node_version: null,
+      cosmos_sdk_version: null,
+    })
+    expect(status).toMatchObject({
+      node_latest_height: String(LAST),
+      catching_up: false,
+      earliest_proxy_height: null,
+    })
+  })
+
+  test('without a node URL and no stored height every node field is null', async () => {
+    f = await openIndexerFixture({ proxyFor: (state) => createChainProxy(state, {}) })
+    await f.setState({ node_latest_height: null })
     expect((await f.get('/v5/indexer/status')).json).toMatchObject({
       node_latest_height: null,
       earliest_proxy_height: null,

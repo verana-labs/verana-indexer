@@ -7,9 +7,13 @@
 import { createHash } from 'node:crypto'
 import type { Options, ValidateFunction } from 'ajv'
 import Ajv2020 from 'ajv/dist/2020'
+import equal from 'ajv/dist/runtime/equal'
 import { LinearRegExp } from './linear_regexp'
 import { brokenRule } from './schema_structure'
 import { rfc3986Resolver } from './uri_reference'
+
+// the library types it as a namespace
+const equalValues = equal as unknown as (a: unknown, b: unknown) => boolean
 
 export type Conformance = { ok: true } | { ok: false }
 
@@ -25,8 +29,11 @@ export function declares2020(schema: unknown): boolean {
 // ---- validators -------------------------------------------------------------------------------------------------
 
 const MAX_VALIDATORS = 512
+const MAX_RESULTS = 4096
 
 const cache = new Map<string, ValidateFunction | null>()
+// the result depends on the schema and the credential only: key is the digest of the first and the identity of the second
+const results = new Map<string, boolean>()
 export const conformanceStats = { compiled: 0, hits: 0 }
 
 const options: Options = {
@@ -42,6 +49,44 @@ const options: Options = {
   },
 }
 
+// The text of a JSON value, equal for two values exactly when JSON Schema equality holds: key order is free, numbers are
+// doubles, arrays are ordered
+function canonical(value: unknown): string {
+  if (value === null) return 'null'
+  switch (typeof value) {
+    case 'string':
+      return JSON.stringify(value)
+    case 'boolean':
+      return String(value)
+    case 'number':
+      if (!Number.isFinite(value)) throw new TypeError('not JSON')
+      return String(value)
+    case 'object': {
+      if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+      const members = value as Record<string, unknown>
+      return `{${Object.keys(members)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canonical(members[k])}`)
+        .join(',')}}`
+    }
+    default:
+      throw new TypeError('not JSON')
+  }
+}
+
+// No two items are equal; a value that has no canonical text is compared pairwise
+function distinct(items: unknown[]): boolean {
+  try {
+    return new Set(items.map(canonical)).size === items.length
+  } catch (e) {
+    if (!(e instanceof TypeError || e instanceof RangeError)) throw e
+  }
+  for (let i = 1; i < items.length; i++) {
+    for (let j = 0; j < i; j++) if (equalValues(items[i], items[j])) return false
+  }
+  return true
+}
+
 function validator(): Ajv2020 {
   const ajv = new Ajv2020(options)
   ajv.removeKeyword('dependencies')
@@ -52,6 +97,14 @@ function validator(): Ajv2020 {
     type: 'number',
     schemaType: 'number',
     validate: (divisor: number, value: number) => value % divisor === 0,
+  })
+  // the library compares every pair of items
+  ajv.removeKeyword('uniqueItems')
+  ajv.addKeyword({
+    keyword: 'uniqueItems',
+    type: 'array',
+    schemaType: 'boolean',
+    validate: (enabled: boolean, items: unknown[]) => !enabled || distinct(items),
   })
   return ajv
 }
@@ -65,9 +118,10 @@ function compile(schema: Record<string, unknown>): ValidateFunction | null {
   }
 }
 
-function validatorOf(text: string, schema: unknown): ValidateFunction | null {
+const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+function validatorOf(key: string, schema: unknown): ValidateFunction | null {
   if (!declares2020(schema)) return null
-  const key = createHash('sha256').update(text).digest('hex')
   if (cache.has(key)) {
     conformanceStats.hits++
     const held = cache.get(key) as ValidateFunction | null
@@ -84,27 +138,38 @@ function validatorOf(text: string, schema: unknown): ValidateFunction | null {
 
 export function clearConformanceCache(): void {
   cache.clear()
+  results.clear()
   conformanceStats.compiled = 0
   conformanceStats.hits = 0
 }
 
-// `schema` is the stored `json_schema` (its text, or the parsed value); `credential` the stored credential document
-export function conforms(schema: string | object, credential: unknown): Conformance {
-  let text: string
+// `schema` is the stored `json_schema` (its text, or the parsed value); `credential` the stored credential document;
+// `identity` the digest of the credential that the caller holds, which keeps the result for the next call
+export function conforms(schema: string | object, credential: unknown, identity?: string): Conformance {
+  const text = typeof schema === 'string' ? schema : JSON.stringify(schema)
+  const key = digestOf(text)
+  const resultKey = identity === undefined ? null : `${key}:${identity}`
+  const held = resultKey === null ? undefined : results.get(resultKey)
+  if (held !== undefined) return { ok: held }
+  const verdict = check(key, text, schema, credential)
+  if (resultKey !== null) {
+    results.set(resultKey, verdict.ok)
+    if (results.size > MAX_RESULTS) results.delete(results.keys().next().value as string)
+  }
+  return verdict
+}
+
+function check(key: string, text: string, schema: string | object, credential: unknown): Conformance {
   let parsed: unknown
   if (typeof schema === 'string') {
-    text = schema
     try {
-      parsed = JSON.parse(schema)
+      parsed = JSON.parse(text)
     } catch {
       return { ok: false }
     }
-  } else {
-    parsed = schema
-    text = JSON.stringify(schema)
-  }
+  } else parsed = schema
   try {
-    const validate = validatorOf(text, parsed)
+    const validate = validatorOf(key, parsed)
     return validate !== null && validate(credential) === true ? { ok: true } : { ok: false }
   } catch {
     // a schema too deep to read validates nothing

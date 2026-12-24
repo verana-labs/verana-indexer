@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals'
-import { serialize } from '../../../../src/api/framework/envelope'
+import { serialize, verbatim } from '../../../../src/api/framework/envelope'
 import { encodeDec18, encodeInt64, encodeTimeNs } from '../../../../src/core/encode'
 import { fastArrayParser } from '../../../../src/core/pg_array_parsers'
 
@@ -43,6 +43,17 @@ describe('serialize', () => {
     expect(serialize({ a: Object.freeze({ b: BigInt(1) }) })).toBe('{"a":{"b":"1"}}')
     expect(serialize(Object.freeze({ a: BigInt(2) }))).toBe('{"a":"2"}')
     expect(serialize({ a: { toJSON: () => ({ b: BigInt(3) }) } })).toBe('{"a":{"b":"3"}}')
+  })
+
+  test('verbatim JSON is written with plain number rules on both paths and the guard stays on for the rest', () => {
+    const third = () => verbatim(JSON.parse('{"n":12345678901234567890,"m":[1e30,1.5],"s":{"t":-1e300}}'))
+    const text = '{"n":12345678901234567000,"m":[1e+30,1.5],"s":{"t":-1e+300}}'
+    expect(serialize({ a: third(), b: BigInt(1) })).toBe(`{"a":${text},"b":"1"}`)
+    expect(serialize({ a: third(), b: Object.freeze({ c: BigInt(2) }) })).toBe(`{"a":${text},"b":{"c":"2"}}`)
+    expect(() => serialize({ a: third(), b: 2 ** 60 })).toThrow('number at "b" is not a safe value')
+    expect(() => serialize({ a: third(), b: Object.freeze({ c: 2 ** 60 }) })).toThrow(
+      'number at "c" is not a safe value'
+    )
   })
 
   test('lossy numbers and dates are refused with the key', () => {

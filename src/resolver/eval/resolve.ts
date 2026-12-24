@@ -1,5 +1,6 @@
 // Library entry points: Resolve and the reads that TRQP and the trust enrichments of other methods use. Every function
 // of one Resolver shares the reads and the verdicts of its request.
+import { verbatim } from '../../api/framework/envelope'
 import { issuerAuthorization } from './authorization'
 import type { CheckTable } from './check_table'
 import { EvalCx } from './context'
@@ -171,7 +172,7 @@ export class Resolver {
       body.issuerAuthorizations = list
     }
     if (req.presentations) body.presentations = this.presentationsJson(pe)
-    if (req.services) body.services = pe.local.material?.services ?? []
+    if (req.services) body.services = (pe.local.material?.services ?? []).map(verbatim)
     return { kind: 'ok', body }
   }
 
@@ -213,7 +214,7 @@ export class Resolver {
     out.expiresAtTime = isoOrNull(l.expiresAt)
     out.trusted = r.trusted
     out.failure = failureJson(r.failure)
-    if (req.credentialClaims) out.claims = l.cred.claims
+    if (req.credentialClaims) out.claims = verbatim(l.cred.claims)
     if (req.evidence) out.evidence = await this.credentialEvidence(r)
     return out
   }

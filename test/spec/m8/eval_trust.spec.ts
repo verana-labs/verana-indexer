@@ -8,6 +8,7 @@ import {
   clone,
   cr,
   DID,
+  DIGEST_EXPIRES,
   ev,
   mkCred,
   mkEvaluation,
@@ -499,6 +500,71 @@ describe('EVAL-2: matching, pair choice and former identifiers', () => {
     expect(sameInstant(resultOf(r, 'sc-b').expiresAtTime, T(90))).toBe(true)
     // check 1 reads the entry d matches at T: the closed window leaves none, so its credentials fail it
     expect(failureOf(resultOf(r, 'sc-b'))).toEqual({ rule: 'VT-CRED-W3C-LINKED-VP', code: 'SUBJECT_MISMATCH' })
+  })
+
+  describe('check 1 for a credential whose subject is another identifier of the entry', () => {
+    // b presents the Service credential issued to b2, the identifier entry 3 rotated to; it is anchored after the rotation
+    const toCurrent = (until: number): State => {
+      const s = rotated()
+      svc(s, '3').vids[0].transitionUntil = T(until)
+      cr(s, 'sc-b').subjectId = 'did:web:b2.test'
+      anchoringOf(s, 'sc-b').height = 85
+      return s
+    }
+
+    it('fails once the window of the presenter has ended, for a presenter that no longer matches its entry', async () => {
+      const r = await resolved(point(toCurrent(90)), { did: DID.b })
+      expect(r).toMatchObject({
+        vsId: '3',
+        match: null,
+        trusted: false,
+        failure: { rule: 'VS-REQ-2', code: 'SERVICE_CREDENTIAL_MISSING' },
+      })
+      expect(failureOf(resultOf(r, 'sc-b'))).toEqual({ rule: 'VT-CRED-W3C-LINKED-VP', code: 'SUBJECT_MISMATCH' })
+    })
+
+    it('passes while the window of the presenter is open, and for the current identifier', async () => {
+      const former = await resolved(point(toCurrent(200)), { did: DID.b })
+      expect(former).toMatchObject({ vsId: '3', match: 'FORMER', trusted: true })
+      expect(resultOf(former, 'sc-b').failure).toBeNull()
+      const s = toCurrent(200)
+      const copy = clone(ev(s, DID.b))
+      copy.did = 'did:web:b2.test'
+      copy.keys = ['did:web:b2.test#k1']
+      s.evaluations = s.evaluations.filter((e) => e.did !== copy.did).concat(copy)
+      const current = await resolved(point(s), { did: 'did:web:b2.test' })
+      expect(current).toMatchObject({ vsId: '3', trusted: true })
+      expect(resultOf(current, 'sc-b').failure).toBeNull()
+    })
+
+    it('ends no later than the window of a former presenter', async () => {
+      const r = await resolved(point(toCurrent(200)), { did: DID.b })
+      expect(sameInstant(resultOf(r, 'sc-b').expiresAtTime, T(200))).toBe(true)
+    })
+
+    it('keeps the past end of the window of a presenter that no longer matches', async () => {
+      const r = await resolved(point(toCurrent(90)), { did: DID.b })
+      expect(sameInstant(resultOf(r, 'sc-b').expiresAtTime, T(90))).toBe(true)
+    })
+
+    it('gives the same dates when the subject is the presenter', async () => {
+      for (const until of [200, 90]) {
+        const s = rotated()
+        svc(s, '3').vids[0].transitionUntil = T(until)
+        const r = await resolved(point(s), { did: DID.b })
+        expect(sameInstant(resultOf(r, 'sc-b').expiresAtTime, T(until))).toBe(true)
+      }
+    })
+
+    it('has no end from the presenter that is the current identifier', async () => {
+      const s = toCurrent(200)
+      const copy = clone(ev(s, DID.b))
+      copy.did = 'did:web:b2.test'
+      copy.keys = ['did:web:b2.test#k1']
+      s.evaluations = s.evaluations.filter((e) => e.did !== copy.did).concat(copy)
+      const r = await resolved(point(s), { did: 'did:web:b2.test' })
+      expect(sameInstant(resultOf(r, 'sc-b').expiresAtTime, DIGEST_EXPIRES)).toBe(true)
+    })
   })
 
   it('a string that is CURRENT for one entry and FORMER for another: the CURRENT entry, unless vsId names the other', async () => {

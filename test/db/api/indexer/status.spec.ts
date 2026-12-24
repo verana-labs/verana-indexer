@@ -67,6 +67,7 @@ async function open(proxy?: unknown) {
   f = await openIndexerFixture({ proxy })
   baseline = await f.fx.t.db('indexer_state').where('id', 1).first()
 }
+const clearStored = () => f.setState({ node_latest_height: null })
 const restore = () =>
   f.setState({
     is_running: baseline.is_running,
@@ -77,6 +78,8 @@ const restore = () =>
     processed_height: baseline.processed_height,
     chain_applied_height: baseline.chain_applied_height,
     history_complete: baseline.history_complete,
+    node_latest_height: baseline.node_latest_height,
+    heartbeat_at_ns: baseline.heartbeat_at_ns,
   })
 
 describe('Get Indexer Status without a node (L5070-5105)', () => {
@@ -94,7 +97,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
       chain_id: 'vna-idx5-2',
       vpr_id: 'vna-idx5-1',
       last_processed_height: String(LAST),
-      node_latest_height: null,
+      node_latest_height: String(LAST),
       catching_up: false,
       block_interval_ms: 1000,
       earliest_proxy_height: null,
@@ -282,6 +285,57 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
   })
 })
 
+describe('Get Indexer Status with the node height the applier stored', () => {
+  const ns = (ms: number) => (BigInt(ms) * BigInt(1_000_000)).toString()
+  beforeAll(() => open())
+  afterEach(() => restore())
+  afterAll(() => f.close())
+
+  test('far behind: the stored height is served and the indexer is catching up', async () => {
+    await f.setState({ processed_height: String(LAST - 10), node_latest_height: String(LAST + 40) })
+    const r = await f.get(URL)
+    expect(r.json).toMatchObject({ node_latest_height: String(LAST + 40), catching_up: true })
+    expectRegistryShape('IndexerStatus', r.json, { milestone: 'M8a', closed: true })
+  })
+
+  test('at the head: the stored height equals the last processed height and catching_up is false', async () => {
+    await f.setState({ node_latest_height: String(LAST) })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: String(LAST), catching_up: false })
+  })
+
+  test('a stored height one heartbeat old, below the last processed height, is not served below it', async () => {
+    await f.setState({ node_latest_height: String(LAST - 3) })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: String(LAST), catching_up: false })
+  })
+
+  test('a stopped applier gives null: the node is not known to be reachable', async () => {
+    await f.setState({
+      is_running: false,
+      is_crawling: false,
+      processed_height: String(LAST - 10),
+      node_latest_height: String(LAST + 40),
+    })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: null, catching_up: false })
+  })
+
+  test('an applier with no heartbeat for max(3 intervals, 30 s) gives null', async () => {
+    await f.setState({
+      is_crawling: true,
+      processed_height: String(LAST - 10),
+      node_latest_height: String(LAST + 40),
+      heartbeat_at_ns: ns(Date.now() - 60_000),
+    })
+    expect((await f.get(URL)).json).toMatchObject({ is_crawling: false, node_latest_height: null, catching_up: false })
+    await f.setState({ heartbeat_at_ns: ns(Date.now() - 5000) })
+    expect((await f.get(URL)).json).toMatchObject({ is_crawling: true, node_latest_height: String(LAST + 40) })
+  })
+
+  test('a failed read of the node leaves no stored height: null', async () => {
+    await f.setState({ processed_height: String(LAST - 10), node_latest_height: null })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: null, catching_up: false })
+  })
+})
+
 describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
   afterEach(async () => {
     await restore()
@@ -308,9 +362,22 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
     expect(r.json.catching_up).toBe(true)
   })
 
+  test('the REST value wins over the stored height', async () => {
+    await open(node({ from: 1, latest: LAST + 40 }).proxy)
+    await f.setState({ node_latest_height: String(LAST + 5) })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: String(LAST + 40), catching_up: true })
+  })
+
+  test('the stored height serves when REST does not answer', async () => {
+    await open(node({ from: 1, latest: null }).proxy)
+    await f.setState({ node_latest_height: String(LAST + 5) })
+    expect((await f.get(URL)).json).toMatchObject({ node_latest_height: String(LAST + 5), catching_up: true })
+  })
+
   test('B34 a node that went down while the applier moved gives null', async () => {
     const n = node({ from: 1, latest: LAST - 8 })
     await open(n.proxy)
+    await clearStored()
     await f.setState({ processed_height: String(LAST - 10) })
     await f.get(URL)
     n.setLatest(null)
@@ -360,6 +427,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
       throw new Error('connection refused')
     }
     await open(chainProxy(down))
+    await clearStored()
     const r = await f.get(URL)
     expect(r.status).toBe(200)
     expect(r.json).toMatchObject({ node_latest_height: null, catching_up: false, earliest_proxy_height: null })
@@ -369,6 +437,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
   test('A8b a pruned node whose latest height is unknown gives null for earliest_proxy_height', async () => {
     const n = node({ from: 957, latest: null })
     await open(n.proxy)
+    await clearStored()
     expect((await f.get(URL)).json).toMatchObject({ node_latest_height: null, earliest_proxy_height: null })
   })
 
@@ -385,6 +454,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
   test('A19 a node that does not answer holds the status for no more than 1 s', async () => {
     const hang: Transport = () => new Promise(() => undefined)
     await open(chainProxy(hang, 5000))
+    await clearStored()
     const started = Date.now()
     const r = await f.get(URL)
     const took = Date.now() - started
@@ -396,6 +466,7 @@ describe('Get Indexer Status with a node (A8, A8b, A19)', () => {
 
   test('B34 the node fields are null when no proxy is configured at all', async () => {
     await open()
+    await clearStored()
     expect((await f.get(URL)).json).toMatchObject({ node_latest_height: null, earliest_proxy_height: null })
   })
 })

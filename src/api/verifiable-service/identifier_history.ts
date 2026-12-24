@@ -14,7 +14,7 @@ export default defineRoute({
     const rows =
       vid !== undefined
         ? await vidRowsOfVid(ctx.db, vid, ctx.height)
-        : await vidRowsOf(ctx.db, Number(vsId), ctx.height)
+        : await vidRowsOf(ctx.db, String(vsId), ctx.height)
     if (rows.length === 0) throw notFound('no identifier history row matches')
     const at = await responseTimeNs(ctx)
     const owners = new Map<number, string>()

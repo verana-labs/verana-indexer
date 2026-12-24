@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { toBech32 } from '@cosmjs/encoding'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from '@jest/globals'
 import knexFactory from 'knex'
+import { defineRoute } from '../../../src/api/framework/route'
 import { createApiServer } from '../../../src/api/server'
 import { TEST_REGISTRY, testRoutes } from '../../helper/api_routes'
 import { expectRegistryShape } from '../../helper/registry_shape'
@@ -434,9 +435,16 @@ describe('parameters', () => {
     expect(over.detail).toMatch(/too long/)
   })
 
-  test('A4 a request line far over the limit is answered by us in problem+json', async () => {
+  test('A4 a query string of 60,000 bytes is the same 400 as one just over the limit', async () => {
     const r = await fx.raw(
       `GET /v5/test/echo?ids=${'1'.repeat(60000)} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`
+    )
+    expect(expectProblem(r, 400).detail).toMatch(/too long/)
+  })
+
+  test('A4 a request line far over the limit is answered by us in problem+json', async () => {
+    const r = await fx.raw(
+      `GET /v5/test/echo?ids=${'1'.repeat(3 * 1024 * 1024)} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`
     )
     expect(r.status).toBe(431)
     expect(r.headers['content-type']).toBe('application/problem+json')
@@ -525,6 +533,58 @@ describe('limits', () => {
     expect(active).toBe(0)
   })
 
+  test('a handler of many statements stops at the deadline and gives its connection back', async () => {
+    let started = 0
+    const many = defineRoute({
+      path: '/v5/test/many-statements',
+      response: 'TestEcho',
+      handler: async (ctx) => {
+        for (let i = 0; i < 30; i++) {
+          started++
+          await ctx.db.raw('SELECT pg_sleep(0.1)')
+        }
+        return { params: {} }
+      },
+    })
+    const f = await openApiFixture({ config: { requestTimeoutMs: 400 }, routes: [many] })
+    try {
+      const r = await f.get('/v5/test/many-statements')
+      expectProblem(r, 503)
+      expect(r.headers['retry-after']).toBe('5')
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      expect(started).toBeLessThan(10)
+      const busy = await f.t.db.raw(
+        `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND query LIKE '%pg_sleep(0.1)%' AND state <> 'idle' AND pid <> pg_backend_pid()`
+      )
+      expect(busy.rows[0].n).toBe(0)
+    } finally {
+      await f.close()
+    }
+  })
+
+  test('storage that does not answer is a 503 at the deadline, not after the pool gives up', async () => {
+    const dead = knexFactory({
+      client: 'pg',
+      connection: { host: '127.0.0.1', port: 1, user: 'x', password: 'x', database: 'x' },
+      pool: { min: 0, max: 1, acquireTimeoutMillis: 4000, propagateCreateError: false, createRetryIntervalMillis: 50 },
+      acquireConnectionTimeout: 4000,
+    })
+    const api = createApiServer({ db: dead, routes: testRoutes(), config: testConfig({ requestTimeoutMs: 300 }) })
+    const port = await api.listen(0, '127.0.0.1')
+    try {
+      for (const path of ['/v5/test/versions?module=vs', '/v5/test/nothing-here']) {
+        const started = Date.now()
+        const r = await fetch(`http://127.0.0.1:${port}${path}`)
+        expect(Date.now() - started).toBeLessThan(1500)
+        expect(r.status).toBe(503)
+        expect(r.headers.get('retry-after')).toBe('5')
+      }
+    } finally {
+      await api.close()
+      await dead.destroy()
+    }
+  })
+
   test('a request inside the deadline is unaffected, and the pool is not leaked', async () => {
     for (let i = 0; i < 12; i++) expect((await slow.get('/v5/test/slow?ms=1')).status).toBe(200)
     expect((await slow.get('/v5/test/versions?module=vs')).status).toBe(200)
@@ -593,6 +653,15 @@ describe('CORS', () => {
       expect(r.headers['access-control-expose-headers']).toMatch(/X-Indexer-Status/)
       expect(r.headers['access-control-expose-headers']).toMatch(/Retry-After/)
     }
+  })
+
+  test('a long query string is a 400 with the CORS headers', async () => {
+    const r = await cors.raw(
+      `GET /v5/test/echo?ids=${'1'.repeat(60000)} HTTP/1.1\r\nHost: x\r\nOrigin: https://example.org\r\nConnection: close\r\n\r\n`
+    )
+    expect(r.status).toBe(400)
+    expect(r.headers['access-control-allow-origin']).toBe('*')
+    expect(r.json.detail).toMatch(/too long/)
   })
 
   test('B17 a preflight answers 204 and allows the At-Block-Height header', async () => {

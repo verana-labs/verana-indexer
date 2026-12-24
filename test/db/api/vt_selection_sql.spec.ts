@@ -455,6 +455,57 @@ describe('List Changes from the database', () => {
     expect(changes).toEqual([])
   })
 
+  const changesAt = async (
+    selector: Selector,
+    block: number
+  ): Promise<{ viaEvaluator: string[]; viaList: string[] }> => {
+    const render = (changes: { did: string; vsId: string }[]): string[] =>
+      changes.map((c) => `${c.vsId}|${c.did}`).sort()
+    const evaluated = await new BlockData(sqlPorts(t.db), block).changes(selector, subscribedOf(['trust']))
+    const page = (await listChanges(
+      sqlPorts(t.db),
+      { fromBlock: block, ...selector, channels: ['trust'] as never, limit: 1000 },
+      LAST
+    )) as { blocks: { block: string; changes: { did: string; vsId: string }[] }[] }
+    return {
+      viaEvaluator: render(evaluated as unknown as { did: string; vsId: string }[]),
+      viaList: render(page.blocks.find((b) => b.block === String(block))?.changes ?? []),
+    }
+  }
+
+  test('an entry that the one hop adds at the block before brings its pairs at the block too', async () => {
+    const C2 = 'did:web:c2.test'
+    await t.db('verifiable_service_v').where('entry_id', '4').delete()
+    await t.db('verifiable_service_v').insert([version(service(4, 3, C), 1, 9), version(service(4, 3, C2), 9, null)])
+    await t
+      .db('vid_history')
+      .where({ vs_id: '4', vid: C })
+      .update({
+        replaced_at: timeOf(9),
+        replaced_height: '9',
+        transition_until: timeOf(12),
+      })
+    await t.db('vid_history').insert({ vs_id: '4', vid: C2, acquired_at: timeOf(9), acquired_height: '9' })
+    await t.db('resolver_envelope').insert({ height: '9', vs_id: '4', did: C2, channels: bit('trust') })
+    // entry 4 is below entry 2 up to block 8 only
+    expect(await changesAt({ dids: [A] }, 9)).toEqual({
+      viaEvaluator: [`4|${C}`, `4|${C2}`],
+      viaList: [`4|${C}`, `4|${C2}`],
+    })
+  })
+
+  test('the window of a former identifier at the block before is read at the time of that block', async () => {
+    await t
+      .db('accreditation_v')
+      .insert([version(accreditation(13, 3, null), 1, null), version(accreditation(14, 1, 13), 1, null)])
+    await t.db('resolver_envelope').insert({ height: '11', vs_id: '1', did: ECO, channels: bit('trust') })
+    // B is a former identifier of entry 3 up to the time of block 11 (exclusive): entry 1 is below it at block 10
+    expect(await changesAt({ dids: [B] }, 11)).toEqual({
+      viaEvaluator: [`1|${ECO}`],
+      viaList: [`1|${ECO}`],
+    })
+  })
+
   test('the first block after a gap has no block before it: no error, accounts read at the block alone', async () => {
     await t.db('blocks').where('height', '7').delete()
     const page = (await listChanges(

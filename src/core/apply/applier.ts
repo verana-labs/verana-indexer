@@ -29,9 +29,11 @@ import {
   beat,
   fullMessage,
   isTransient,
+  markNodeDown,
   markRunning,
   markShutdown,
   markStopped,
+  noteNodeHeight,
   type PublicError,
   processedAt,
   runningStatus,
@@ -152,6 +154,9 @@ export class Applier {
   private commits = 0
   // node latest height of the range being synced: blocks within one of it are at the tip
   private tipHeight = Number.POSITIVE_INFINITY
+  // inside the sync pass of the cycle, where the loop reads the node only once per pass
+  private syncing = false
+  private reading = false
   // the start bootstrap has run: every block fetches at its triggers from then on
   private bootstrapped = false
   private materialStored = false
@@ -189,7 +194,7 @@ export class Applier {
     const startedAt = this.now()
     await markRunning(this.db, new Date(startedAt))
     const timer = setInterval(() => {
-      beat(this.db, new Date(this.now())).catch(() => undefined)
+      this.heartbeat().catch(() => undefined)
     }, this.blockIntervalMs)
     timer.unref()
     try {
@@ -197,6 +202,22 @@ export class Applier {
     } finally {
       clearInterval(timer)
     }
+  }
+
+  // During a sync pass the loop does not read the node, so the beat carries a fresh height; one read at a time
+  private async heartbeat(): Promise<void> {
+    if (this.syncing && !this.reading) {
+      this.reading = true
+      try {
+        const latest = await this.opts.source.latestHeight()
+        if (this.syncing) return await noteNodeHeight(this.db, latest, new Date(this.now()))
+      } catch {
+        // a failed read leaves the stored height to the loop
+      } finally {
+        this.reading = false
+      }
+    }
+    await beat(this.db, new Date(this.now()))
   }
 
   private async loop(startedAt: number): Promise<RunResult> {
@@ -220,7 +241,7 @@ export class Applier {
         if (isTransient(error)) {
           const wait = backoffMs(this.attempt++)
           this.log.warn('node read failed, retrying', { wait_ms: wait, error: fullMessage(error) })
-          await markStopped(this.db, 'waiting for the node', error)
+          await markNodeDown(this.db, error)
           await this.sleep(wait)
           continue
         }
@@ -245,13 +266,19 @@ export class Applier {
       if (this.aborted) return
       const next = this.nextHeight()
       const latest = await this.opts.source.latestHeight()
+      await noteNodeHeight(this.db, latest, new Date(this.now()))
       if (next > latest) {
         if (!this.follow) return
         await this.sleep(this.blockIntervalMs)
         continue
       }
       this.tipHeight = latest
-      await this.syncRange(this.opts.source, next, latest)
+      this.syncing = true
+      try {
+        await this.syncRange(this.opts.source, next, latest)
+      } finally {
+        this.syncing = false
+      }
       this.tipHeight = Number.POSITIVE_INFINITY
     }
   }

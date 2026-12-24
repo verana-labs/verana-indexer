@@ -215,7 +215,9 @@ describe('compiled validators are cached by schema digest', () => {
     setClaims(s, 'p', goodClaims('PERSONA'))
     await probe(s)
     const first = { ...conformanceStats }
+    setClaims(s, 'p', { ...goodClaims('PERSONA'), another: 1 })
     await probe(s)
+    setClaims(s, 'p', { ...goodClaims('PERSONA'), another: 2 })
     await probe(s)
     expect(first.compiled).toBeGreaterThanOrEqual(1)
     expect(conformanceStats.compiled).toBe(first.compiled)

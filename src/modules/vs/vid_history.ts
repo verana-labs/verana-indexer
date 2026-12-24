@@ -70,7 +70,7 @@ export async function openRowOf(db: Db, vsId: number): Promise<VidHistoryRow | n
 }
 
 // The rows of an entry in the order of VS-QRY-5: acquired height, then id
-export async function vidRowsOf(db: Db, vsId: number, height: number): Promise<VidHistoryRow[]> {
+export async function vidRowsOf(db: Db, vsId: number | string, height: number): Promise<VidHistoryRow[]> {
   const rows = (await db(VID_HISTORY)
     .where('vs_id', String(vsId))
     .where('acquired_height', '<=', String(height))

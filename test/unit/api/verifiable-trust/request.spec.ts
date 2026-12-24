@@ -62,6 +62,19 @@ describe('Resolve body', () => {
   })
 })
 
+describe('Resolve body nested deep', () => {
+  const deep = `${'['.repeat(20_000)}${']'.repeat(20_000)}`
+  const body = (items: string): string => `{"did":"did:web:a.test","accreditations":{"schemaIds":[${items}]}}`
+
+  test('one deep item is a 400', () => {
+    expect(status(body(`"1",${deep}`))).toBe(400)
+  })
+
+  test('two equal deep items are a 400', () => {
+    expect(status(body(`${deep},${deep}`))).toBe(400)
+  })
+})
+
 describe('raw body routes', () => {
   const base = { response: 'X', handler: () => ({}) }
   test('a route reads the body itself only when it says so', () => {

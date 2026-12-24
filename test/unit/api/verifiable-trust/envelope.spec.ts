@@ -1,8 +1,9 @@
 import { describe, expect, test } from '@jest/globals'
+import { serialize } from '../../../../src/api/framework/envelope'
 import { trustDataOf } from '../../../../src/api/verifiable-trust/envelope'
 import { createResolver } from '../../../../src/resolver/eval'
 import { contextOf, readerOf } from '../../../helper/m8_seams'
-import { baseline, point } from '../../../spec/m8/_world'
+import { baseline, cr, DID, ev, point } from '../../../spec/m8/_world'
 
 const resolver = () => {
   const p = point(baseline())
@@ -49,5 +50,22 @@ describe('trust_data envelope', () => {
 
   test('an entry that does not exist has no envelope', async () => {
     expect(await trustDataOf(resolver(), '99', { full: false, sections: new Set(), serviceTypes: null })).toBeNull()
+  })
+
+  test('the claims and the services of third-party JSON are served with plain JSON numbers', async () => {
+    const state = baseline()
+    cr(state, 'sc-a').claims = { name: 'Alpha Service', n: 12345678901234567000 }
+    ev(state, DID.a).services.push({ id: `${DID.a}#s`, type: 'X', serviceEndpoint: { n: 1e30 } })
+    const p = point(state)
+    const data = await trustDataOf(createResolver(readerOf(p), contextOf(p)), '2', {
+      full: false,
+      sections: new Set(['identity', 'services']),
+      serviceTypes: null,
+      claims: true,
+    })
+    const text = serialize({ trust_data: data })
+    expect(text).toContain('"n":12345678901234567000')
+    expect(text).toContain('"n":1e+30')
+    expect(() => serialize({ trust_data: data, other: 2 ** 60 })).toThrow('number at "other" is not a safe value')
   })
 })

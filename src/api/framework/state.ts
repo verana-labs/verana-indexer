@@ -19,6 +19,8 @@ export interface ApiState {
   processedAtNs: bigint | null
   // last sign of life of the applier
   heartbeatAtNs: bigint | null
+  // latest height the applier's node reported at its last read, null when that read failed
+  nodeLatestHeight: number | null
   historyComplete: boolean
   vprId: string | null
   stoppedAtNs: bigint | null
@@ -32,7 +34,7 @@ export interface ApiState {
 type Row = Record<string, unknown>
 
 const stateSql = (timeout: boolean): string => `
-SELECT ${timeout ? "set_config('statement_timeout', ?, true), " : ''}i.chain_applied_height, i.processed_height, i.processed_time_ns, i.processed_at_ns, i.heartbeat_at_ns, i.history_complete,
+SELECT ${timeout ? "set_config('statement_timeout', ?, true), " : ''}i.chain_applied_height, i.processed_height, i.processed_time_ns, i.processed_at_ns, i.heartbeat_at_ns, i.node_latest_height, i.history_complete,
   i.vpr_id, i.is_running, i.is_crawling, i.stopped_at, i.stopped_reason, i.last_error, i.material_from_height,
   COALESCE((
     SELECT json_agg(json_build_object(
@@ -71,6 +73,7 @@ export async function readApiState(db: Db, timeoutMs?: number): Promise<ApiState
     processedTimeNs: orNull(row.processed_time_ns, toNs),
     processedAtNs: orNull(row.processed_at_ns, toNs),
     heartbeatAtNs: orNull(row.heartbeat_at_ns, toNs),
+    nodeLatestHeight: orNull(row.node_latest_height, toRowNumber),
     historyComplete: row.history_complete as boolean,
     vprId: (row.vpr_id as string | null) ?? null,
     stoppedAtNs: orNull(row.stopped_at, toNs),

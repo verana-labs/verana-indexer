@@ -42,7 +42,7 @@ async function evaluated(s: State, table: CheckTable = CHECK_TABLE) {
   const p = point(s)
   const r = new Resolver(readerOf(p), contextOf(p), table)
   const pe = await r.ev.pair({ did: DID.c, vsId: '4' })
-  const local = pe.local.creds.find((c) => c.cred.key === 'p')
+  const local = pe.local.creds.find((c) => c.cred.id === cr(s, 'p').id)
   if (!local) throw new Error('no probe')
   return { failedAt: local.failedAt, failure: local.failure, order: local.order, names: local.namesPass }
 }

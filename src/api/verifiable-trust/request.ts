@@ -41,7 +41,15 @@ export function parseResolveBody(text: string | null): ResolveBody {
     throw badRequest('the body is not valid JSON')
   }
   const validate = vtSchemas().validator('request.schema.json')
-  if (!validate(value)) {
+  let valid = false
+  try {
+    valid = validate(value)
+  } catch (error) {
+    // a value nested beyond what the validator can compare does not conform
+    if (!(error instanceof RangeError)) throw error
+    validate.errors = null
+  }
+  if (!valid) {
     const first = validate.errors?.[0]
     throw badRequest(
       `the body does not conform to the request schema: ${first?.instancePath ?? ''} ${first?.message ?? ''}`.trim()
