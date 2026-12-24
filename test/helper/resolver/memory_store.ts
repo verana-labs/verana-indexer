@@ -1,9 +1,16 @@
 import type { DidEvaluation, VtjscRecord } from '../../../src/resolver/material/evaluate'
 import type { MaterialStore } from '../../../src/resolver/material/store'
-import { applyFetch, EMPTY_STATE, type FetchRecord, type ResourceState } from '../../../src/resolver/material/types'
+import {
+  applyFetch,
+  EMPTY_STATE,
+  type FetchRecord,
+  type ResourceKind,
+  type ResourceState,
+} from '../../../src/resolver/material/types'
 
 // The material store in memory, the model of the database one
 export class MemoryStore implements MaterialStore {
+  // by URL and kind
   readonly fetches = new Map<string, FetchRecord[]>()
   readonly evaluations = new Map<string, { height: number; evaluation: DidEvaluation }[]>()
   readonly vtjsc = new Map<string, { height: number; record: VtjscRecord }[]>()
@@ -15,9 +22,9 @@ export class MemoryStore implements MaterialStore {
     return this.blockTime(height)
   }
 
-  async resourceStateAt(url: string, height: number): Promise<ResourceState> {
+  async resourceStateAt(url: string, kind: ResourceKind, height: number): Promise<ResourceState> {
     let state = EMPTY_STATE
-    for (const r of (this.fetches.get(url) ?? [])
+    for (const r of (this.fetches.get(`${url}\0${kind}`) ?? [])
       .filter((x) => x.height <= height)
       .sort((a, b) => a.height - b.height)) {
       state = applyFetch(state, r)
@@ -27,9 +34,10 @@ export class MemoryStore implements MaterialStore {
 
   async saveFetches(records: readonly FetchRecord[]): Promise<void> {
     for (const r of records) {
-      const list = this.fetches.get(r.url) ?? []
+      const key = `${r.url}\0${r.kind}`
+      const list = this.fetches.get(key) ?? []
       if (list.some((x) => x.height === r.height)) throw new Error(`two fetches of ${r.url} at ${r.height}`)
-      this.fetches.set(r.url, [...list, r])
+      this.fetches.set(key, [...list, r])
     }
   }
 

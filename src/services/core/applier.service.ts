@@ -2,7 +2,7 @@ import { Service } from '@ourparentcenter/moleculer-decorators-extended'
 import type { ServiceBroker } from 'moleculer'
 import BaseService from '../../base/base.service'
 import knex, { closeDb } from '../../common/utils/db_connection'
-import { Applier } from '../../core/apply/applier'
+import { Applier, type RunResult } from '../../core/apply/applier'
 import { applierSettings } from '../../core/apply/settings'
 import { RpcSource } from '../../core/fetch/rpc_source'
 import { loadRegistry } from '../../core/registry'
@@ -15,6 +15,8 @@ import { resolverSettings } from '../../resolver/settings'
 export default class ApplierService extends BaseService {
   private applier: Applier | null = null
   private done: Promise<unknown> | null = null
+  // replaced by a test, which must not end its own process
+  exit: (code: number) => void = (code) => process.exit(code)
 
   public constructor(public broker: ServiceBroker) {
     super(broker)
@@ -44,7 +46,7 @@ export default class ApplierService extends BaseService {
       commitMs: settings.commitMs,
       partitionStep: settings.partitionStep,
       prefetch: { maxBytes: settings.prefetchBytes },
-      blockIntervalMs: settings.blockIntervalMs,
+      blockIntervalMs: settings.pollIntervalMs,
       follow: true,
       phase2: new ResolverRunner(knex, materialHooks(materialSettings(resolver))),
       resolverWork: true,
@@ -54,9 +56,23 @@ export default class ApplierService extends BaseService {
       },
       log,
     })
-    this.done = this.applier.run().then((result) => {
-      this.logger.info('applier ended', { status: result.status, processed: result.processedHeight })
-    })
+    this.done = this.follow(this.applier.run())
+  }
+
+  // A run that ends is logged. One that rejects has lost the database or hit a bug: the process ends so that the
+  // orchestrator starts it again. A recorded stop is a result, not a rejection, and replays on every restart.
+  follow(run: Promise<RunResult>): Promise<void> {
+    return run.then(
+      (result) => {
+        this.logger.info('applier ended', { status: result.status, processed: result.processedHeight })
+      },
+      (error: unknown) => {
+        this.logger.error('applier failed, the process ends', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+        this.exit(1)
+      }
+    )
   }
 
   async stopped() {

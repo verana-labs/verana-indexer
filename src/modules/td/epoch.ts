@@ -27,7 +27,7 @@ export const epochRoute: RouteHook = () => networkRouting()
 const TD_FIELDS: FieldDef[] = [
   stored('epoch', 'int8', encoders.int64, { source: 'td close_epoch epoch' }),
   stored('closed_height', 'int8', encoders.int64, { source: 'block of the close' }),
-  stored('closed_at', 'int8', encoders.time('sub'), { source: 'block time of the close' }),
+  stored('closed_at', 'time', encoders.time('sub'), { source: 'block time of the close' }),
   stored('tu_peg_value', 'numeric', encoders.dec18, { source: 'td close_epoch tu_peg_value' }),
   stored('tu_decay_rate', 'numeric', encoders.dec18, { source: 'td close_epoch tu_decay_rate' }),
   stored('applied_tu_decay_rate', 'numeric', encoders.dec18, {

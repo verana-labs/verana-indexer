@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import type { Applier } from '../../../../src/core/apply/applier'
+import { markShutdown } from '../../../../src/core/apply/status'
 import { RpcError } from '../../../../src/core/fetch/errors'
 import { emptyBlocks, genesisDoc, MemorySource, SEC, T0 } from '../../../fixtures/core/apply/blocks'
 import { control } from '../../../fixtures/modules_m1a/control'
@@ -110,6 +112,38 @@ describe('status and recovery', () => {
     expect(result.blocks).toBeGreaterThan(0)
     expect(result.blocks).toBeLessThan(50)
     expect(await state(t.db)).toMatchObject({ is_running: false, is_crawling: false })
+  })
+
+  test('a graceful stop says when and why crawling stopped', async () => {
+    const applier: Applier = makeApplier(t, new MemorySource(doc, emptyBlocks(1, 3, T0)), {
+      follow: true,
+      sleep: async () => applier.stop(),
+    })
+    expect((await applier.run()).status).toBe('aborted')
+    const row = await state(t.db)
+    expect(row).toMatchObject({ is_running: false, is_crawling: false, stopped_reason: 'shutdown' })
+    expect(row.stopped_at).not.toBeNull()
+  })
+
+  test('after the next start the status says crawling again before any new block is committed', async () => {
+    const source = new MemorySource(doc, emptyBlocks(1, 3, T0))
+    const first = makeApplier(t, source)
+    await first.run()
+    await markShutdown(t.db)
+    expect(await state(t.db)).toMatchObject({ is_crawling: false, stopped_reason: 'shutdown' })
+
+    const seen: Record<string, unknown>[] = []
+    const second: Applier = makeApplier(t, source, {
+      follow: true,
+      sleep: async () => {
+        seen.push(await state(t.db))
+        second.stop()
+      },
+    })
+    await second.run()
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ is_running: true, is_crawling: true, stopped_at: null, stopped_reason: null })
+    expect(seen[0].processed_height).toBe('3')
   })
 })
 

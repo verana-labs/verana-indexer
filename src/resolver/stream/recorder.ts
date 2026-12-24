@@ -3,6 +3,7 @@
 // Independent of any subscription: the stored bits are filtered at read.
 import { lastHolder } from '../eval/matching'
 import { compareIds, pairKey } from '../eval/util'
+import { expandRecord } from './render'
 import {
   ACCREDITATION_ENTRY,
   CORPORATION,
@@ -77,6 +78,24 @@ export async function pairsOfEntry(view: StreamView, vsId: string): Promise<Pair
     vids.map(async (did) => ((await matchesOf(view, did)).some((e) => e.vsId === vsId) ? did : null))
   )
   return found.filter((d): d is string => d !== null).map((did) => ({ did, vsId }))
+}
+
+// The former identifiers that match no entry and kept the pair of this one
+async function lastHoldersOfEntry(view: StreamView, vsId: string): Promise<PairRef[]> {
+  const vids = await view.reads.vidsOf(vsId)
+  const found = await Promise.all(
+    vids.map(async (did) =>
+      (await matchesOf(view, did)).length === 0 && (await pairsOfDid(view, did)).some((p) => p.vsId === vsId)
+        ? did
+        : null
+    )
+  )
+  return found.filter((d): d is string => d !== null).map((did) => ({ did, vsId }))
+}
+
+async function lastHoldersOfCorporation(view: StreamView, corporationId: string): Promise<PairRef[]> {
+  const entries = await view.reads.entriesOfCorporation(corporationId)
+  return (await Promise.all(entries.map((vs) => lastHoldersOfEntry(view, vs)))).flat()
 }
 
 export async function pairsOfCorporation(view: StreamView, corporationId: string): Promise<PairRef[]> {
@@ -278,6 +297,22 @@ class Recorder {
     return out
   }
 
+  // The pairs of the DIDs that identify an ecosystem as an identifier of the entry it moved from, within the window of
+  // the move
+  private async movedPairs(ecosystemIds: Iterable<string>): Promise<PairRef[]> {
+    const { cur } = this
+    const out: PairRef[] = []
+    for (const id of ecosystemIds) {
+      for (const move of (await cur.reader.ecosystem(id))?.moves ?? []) {
+        if (move.transitionUntil === null || cur.time >= move.transitionUntil) continue
+        for (const did of await cur.reads.vidsOf(move.formerVsId)) {
+          if ((await cur.reader.ecosystemsOf(did)).includes(id)) out.push(...(await pairsOfDid(cur, did)))
+        }
+      }
+    }
+    return out
+  }
+
   private async currentPair(vsId: string): Promise<PairRef | null> {
     const e = await this.cur.resolver.cx.entry(vsId)
     return e ? { did: e.currentVid, vsId } : null
@@ -286,8 +321,9 @@ class Recorder {
   // the pairs of the entries at the block; a genesis also reaches the pairs the block before had
   private async entryPairs(vsIds: Iterable<string>, bits: Bit[], idx: number, both = false): Promise<void> {
     for (const vs of vsIds) {
-      const pairs = await pairsOfEntry(this.cur, vs)
-      if (both && this.prev) pairs.push(...(await pairsOfEntry(this.prev, vs)))
+      const pairs = [...(await pairsOfEntry(this.cur, vs)), ...(await lastHoldersOfEntry(this.cur, vs))]
+      if (both && this.prev)
+        pairs.push(...(await pairsOfEntry(this.prev, vs)), ...(await lastHoldersOfEntry(this.prev, vs)))
       for (const p of pairs) for (const b of bits) this.src.pair(p, b, idx)
     }
   }
@@ -343,7 +379,8 @@ class Recorder {
     if (has(CORPORATION)) {
       for (const c of subj.corp) {
         this.src.corp(c, 'corporation', idx)
-        for (const p of await pairsOfCorporation(cur, c)) for (const b of reevaluate) this.src.pair(p, b, idx)
+        const pairs = [...(await pairsOfCorporation(cur, c)), ...(await lastHoldersOfCorporation(cur, c))]
+        for (const p of pairs) for (const b of reevaluate) this.src.pair(p, b, idx)
       }
     }
     if (has(DEPOSIT) || has(CORPORATION)) {
@@ -372,6 +409,7 @@ class Recorder {
       const held = subj.vs.size > 0 ? new Set(await this.ecosystemEntryIds()) : new Set<string>()
       for (const vs of subj.vs) if (held.has(vs)) owners.add(vs)
       await this.entryPairs(owners, ['ecosystems'], idx, genesis)
+      for (const p of await this.movedPairs(subj.eco)) this.src.pair(p, 'ecosystems', idx)
     }
 
     if (has(STATISTICS)) {
@@ -483,7 +521,7 @@ class Recorder {
     if (
       await compare(
         'ecosystems',
-        gated((v) => v.reads.ecosystems(p.vsId))
+        gated(async (v) => v.reads.ecosystems(await v.reader.ecosystemsOf(p.did)))
       )
     )
       out.set('ecosystems', true)
@@ -605,7 +643,12 @@ class Recorder {
         corporations.push({ corporationId, bit, triggers })
       }
     }
-    return { pairs, corporations }
+    // a corporation bit reaches the pairs the corporation owns at the read; the pairs of former identifiers that match no
+    // entry are not among them
+    return {
+      pairs: await expandRecord({ pairs, corporations }, (c) => lastHoldersOfCorporation(this.cur, c)),
+      corporations,
+    }
   }
 }
 

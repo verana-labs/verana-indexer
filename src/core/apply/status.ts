@@ -1,3 +1,4 @@
+import { isCancelledQuery, isStorageError } from '../../api/framework/errors'
 import { cleanText, jsonText } from '../encode/sanitize'
 import { HeightNotFound, RpcError, resultsPending } from '../fetch/errors'
 import type { Db } from '../types'
@@ -79,6 +80,9 @@ export function isTransient(error: unknown): boolean {
   return false
 }
 
+// The database could not be reached or dropped the connection; a statement its own timeout cancelled is not that
+export const isStorageFailure = (error: unknown): boolean => isStorageError(error) && !isCancelledQuery(error)
+
 export const BACKOFF_START_MS = 10_000
 export const BACKOFF_MAX_MS = 300_000
 export const BACKOFF_FACTOR = 1.5
@@ -89,10 +93,18 @@ export const backoffMs = (attempt: number): number =>
 
 const nowNs = (now: Date): string => (BigInt(now.getTime()) * BigInt(1_000_000)).toString()
 
+// Status columns written in the commit of a run
+export const runningStatus = {
+  is_running: true,
+  is_crawling: true,
+  stopped_at: null,
+  stopped_reason: null,
+}
+
 export async function markRunning(db: Db, now = new Date()): Promise<void> {
   await db('indexer_state')
     .where('id', 1)
-    .update({ is_running: true, heartbeat_at_ns: nowNs(now) })
+    .update({ ...runningStatus, heartbeat_at_ns: nowNs(now) })
 }
 
 // Sign of life, written between commits and while the applier waits for the node
@@ -131,16 +143,10 @@ export async function markNodeDown(db: Db, error: unknown, now = new Date()): Pr
     .update({ ...stoppedColumns('waiting for the node', error, now), node_latest_height: null })
 }
 
-export async function markShutdown(db: Db): Promise<void> {
-  await db('indexer_state').where('id', 1).update({ is_running: false, is_crawling: false })
-}
-
-// Status columns written in the commit of a run
-export const runningStatus = {
-  is_running: true,
-  is_crawling: true,
-  stopped_at: null,
-  stopped_reason: null,
+export async function markShutdown(db: Db, now = new Date()): Promise<void> {
+  await db('indexer_state')
+    .where('id', 1)
+    .update({ is_running: false, is_crawling: false, stopped_at: nowNs(now), stopped_reason: 'shutdown' })
 }
 
 // Wall-clock commit time of the last processed block, written with processed_height

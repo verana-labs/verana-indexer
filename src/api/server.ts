@@ -138,7 +138,7 @@ export function createApiServer(opts: ApiServerOptions): ApiServer {
           resolve()
         })
       })
-      timer = setInterval(() => void poll(), config.blockIntervalMs)
+      timer = setInterval(() => void poll(), config.pollIntervalMs)
       timer.unref()
       return (server.address() as AddressInfo).port
     },

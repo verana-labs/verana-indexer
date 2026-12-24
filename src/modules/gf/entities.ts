@@ -82,15 +82,15 @@ export const GOVERNANCE_FRAMEWORK_VERSION: EntityDef = {
       nullable: true,
       source: 'owner; null for an ecosystem or network version',
     }),
-    stored('created', 'int8', encoders.time('seconds'), {
+    stored('created', 'time', encoders.time('seconds'), {
       source: 'block time in whole seconds; genesis time for a version created at genesis without one',
     }),
     stored('version', 'int4', encoders.int32, { source: 'decoded version; 1 at creation' }),
-    stored('active_since', 'int8', encoders.time('seconds'), {
+    stored('active_since', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'increase event; creation time for version 1 of an ecosystem or corporation; null for a draft',
     }),
-    stored('acceptance_deadline', 'int8', encoders.time('seconds'), {
+    stored('acceptance_deadline', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'increase event; the exported subject deadline for the version in force at a restart; null otherwise',
     }),
@@ -111,13 +111,13 @@ export const GOVERNANCE_FRAMEWORK_DOCUMENT: EntityDef = {
   fields: [
     stored('id', 'int8', encoders.int64, { source: 'event gfd_id' }),
     stored('gfv_id', 'int8', encoders.int64, { source: 'event gfv_id' }),
-    stored('created', 'int8', encoders.time('seconds'), {
+    stored('created', 'time', encoders.time('seconds'), {
       source: 'block time in whole seconds; genesis time for a document of a version created at genesis without one',
     }),
     stored('language', 'text', encoders.text, { source: 'decoded doc_language of the first add; never changes' }),
     stored('url', 'text', encoders.text, { source: 'decoded doc_url of the last add' }),
     stored('digest_sri', 'text', encoders.text, { source: 'decoded doc_digest_sri of the last add' }),
-    stored('modified', 'int8', encoders.time('sub'), {
+    stored('modified', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'block time of the last add that set url and digest_sri; null for a create or genesis document',
     }),
@@ -135,7 +135,7 @@ export const ECOSYSTEM_ACCEPTANCE: EntityDef = {
     stored('ecosystem_id', 'int8', encoders.int64, { source: 'event ecosystem_id' }),
     stored('corporation_id', 'int8', encoders.int64, { source: 'event corporation_id' }),
     stored('version', 'int4', encoders.int32, { source: 'event version' }),
-    stored('accepted', 'int8', encoders.time('seconds'), { source: 'event now; exported accepted at genesis' }),
+    stored('accepted', 'time', encoders.time('seconds'), { source: 'event now; exported accepted at genesis' }),
     derived('id', 'entry id of the row'),
     derived('version_in_force', 'active_version of the ecosystem at the response block'),
     derived('current', 'version equals version_in_force'),
@@ -154,7 +154,7 @@ export const NETWORK_GOVERNANCE: EntityDef = {
     stored('network_governance_framework_versions', 'int8[]', idList, {
       source: 'genesis network_governance.versions; appended by the network add of a new draft',
     }),
-    stored('ngf_acceptance_deadline', 'int8', encoders.time('seconds'), {
+    stored('ngf_acceptance_deadline', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'genesis network_governance; event acceptance_deadline of the network increase',
     }),

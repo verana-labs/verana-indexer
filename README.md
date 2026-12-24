@@ -87,7 +87,8 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `NODE_REST_URL` | REST of the node for the chain-proxied fields | none |
 | `NODE_REST_URLS` | JSON object of earlier chain ids to their REST URLs | none |
 | `PROXY_CONCURRENCY` | node calls of the API in flight at once, a whole number of at least 1 | `32` |
-| `BLOCK_INTERVAL_MS` | block interval of the chain; the follow poll and the status route use it | `1000` |
+| `BLOCK_INTERVAL_MS` | expected block interval of the chain, announced as `block_interval_ms`; subscribers take twice it as the liveness timeout and the status route takes three times it (at least 30 s) as the heartbeat age limit | `6000` |
+| `NODE_POLL_INTERVAL_MS` | how often the applier reads the node for a new block, and the wait of the API's fallback poll and of the subscription retries | `1000` |
 | `APPLY_COMMIT_BLOCKS`, `APPLY_COMMIT_MS` | a commit closes after this many blocks or milliseconds | `500`, `2000` |
 | `PREFETCH_BYTES` | bytes of fetched blocks held ahead of the applier | `67108864` |
 | `PARTITION_STEP` | block height range of one partition of the block tables; fixed once the tables exist | `1000000` |
@@ -169,3 +170,5 @@ pnpm run build
 ## Deployment
 
 The Docker image is built from `docker/Dockerfile`; the Helm chart is in `charts/` (see `charts/README.md`). For a different network set `CHAIN_RPC`, `NODE_REST_URL` and the database credentials.
+
+A node upgrade that adds an event to one of the twelve VPR modules needs an indexer release that handles it first. An event of those modules that this release does not know stops crawling at its block: Get Indexer Status shows `is_crawling` false, `stopped_reason` `fail-stop` and `last_error` `block <height>: unknown event <module>/<type>`, the API keeps answering, and a restart stops at the same block. The way forward is a release that handles the event.

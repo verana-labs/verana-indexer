@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { describe, expect, test } from '@jest/globals'
 import { didsParams, listIndexedDids } from '../../../../src/api/verifiable-trust/dids'
 import { listPresented, presentedParams } from '../../../../src/api/verifiable-trust/presented'
@@ -10,6 +11,13 @@ const cursorParser = (defs: { name: string; parse: (raw: string) => unknown }[])
   const parse = defs.find((d) => d.name === 'cursor')?.parse
   if (!parse) throw new Error('no cursor parameter')
   return parse
+}
+
+// A real cursor with one field replaced
+const forged = (cursor: string, index: number, value: unknown): string => {
+  const fields = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
+  fields[index] = value
+  return Buffer.from(JSON.stringify(fields)).toString('base64url')
 }
 
 const didsOf = (n: number): string[] =>
@@ -59,6 +67,34 @@ describe('List Indexed DIDs cursor', () => {
     expect(() => parse('')).toThrow('must not be empty')
     expect(() => parse('a'.repeat(4097))).toThrow('at most 4096 characters')
   })
+
+  test.each([
+    ['a vsId of 2^63', 1, '9223372036854775808'],
+    ['a vsId of 2^64-1', 1, '18446744073709551615'],
+    ['an acquired height that is not an integer', 3, 1.5],
+    ['an acquired height of 1e30', 3, 1e30],
+    ['an acquired height of 2^63', 3, 2 ** 63],
+    ['a negative acquired height', 3, -1],
+    ['a DID with U+0000', 4, 'did:x:\u0000'],
+  ])('a cursor with %s is refused', async (_name, index, value) => {
+    const list = didsOf(3)
+    const page = (await listIndexedDids(rowsPorts(list), { dids: list, limit: 1 }, 100)) as { nextCursor: string }
+    await expect(
+      listIndexedDids(rowsPorts(list), { dids: list, limit: 1, cursor: forged(page.nextCursor, index, value) }, 100)
+    ).rejects.toMatchObject({ status: 400, detail: 'cursor is not valid' })
+  })
+
+  test('the largest stored vsId is still a cursor', async () => {
+    const list = didsOf(3)
+    const page = (await listIndexedDids(rowsPorts(list), { dids: list, limit: 1 }, 100)) as { nextCursor: string }
+    await expect(
+      listIndexedDids(
+        rowsPorts(list),
+        { dids: list, limit: 1, cursor: forged(page.nextCursor, 1, '9223372036854775807') },
+        100
+      )
+    ).resolves.toBeDefined()
+  })
 })
 
 describe('List Presented Credentials cursor', () => {
@@ -107,5 +143,15 @@ describe('List Presented Credentials cursor', () => {
     await expect(
       listPresented(ports(), { schemaIds: ['1'], ecosystemIds: ['1'], limit: 1, cursor: first.nextCursor }, HEAD)
     ).rejects.toMatchObject({ status: 400 })
+  })
+
+  test.each([
+    ['a vsId of 2^63', '9223372036854775808'],
+    ['a vsId of 2^64-1', '18446744073709551615'],
+  ])('a cursor with %s is refused', async (_name, value) => {
+    const first = (await listPresented(ports(), { schemaIds: ['1'], limit: 1 }, HEAD)) as { nextCursor: string }
+    await expect(
+      listPresented(ports(), { schemaIds: ['1'], limit: 1, cursor: forged(first.nextCursor, 1, value) }, HEAD)
+    ).rejects.toMatchObject({ status: 400, detail: 'cursor is not valid' })
   })
 })

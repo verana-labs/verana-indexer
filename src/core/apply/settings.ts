@@ -7,7 +7,8 @@ export interface ApplierSettings {
   commitBlocks: number
   commitMs: number
   prefetchBytes: number
-  blockIntervalMs: number
+  // how often the node is read for a new block
+  pollIntervalMs: number
 }
 
 const int = (value: string | undefined, fallback: number): number => {
@@ -27,6 +28,6 @@ export function applierSettings(env: NodeJS.ProcessEnv = process.env): ApplierSe
     commitBlocks: int(env.APPLY_COMMIT_BLOCKS, 500),
     commitMs: int(env.APPLY_COMMIT_MS, 2000),
     prefetchBytes: int(env.PREFETCH_BYTES, 64 * 1024 * 1024),
-    blockIntervalMs: int(env.BLOCK_INTERVAL_MS, 1000),
+    pollIntervalMs: int(env.NODE_POLL_INTERVAL_MS, 1000),
   }
 }

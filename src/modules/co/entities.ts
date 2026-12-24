@@ -37,7 +37,7 @@ export const CORPORATION: EntityDef = {
   fields: [
     stored('id', 'int8', encoders.int64, { source: 'event corporation_id' }),
     stored('policy_address', 'text', encoders.text, { source: 'event policy_address' }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now' }),
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     stored('language', 'text', encoders.text, { source: 'decoded MsgCreateCorporation language' }),
     stored('vs_id', 'int8', encoders.int64, { source: 'event vs_id' }),
     stored('active_version', 'int4', encoders.int32, { source: '1 at creation; increase event' }),
@@ -46,7 +46,7 @@ export const CORPORATION: EntityDef = {
       source: 'null at creation',
     }),
     stored('accepted_ngf_version', 'int4', encoders.int32, { source: 'event accepted_ngf_version; accept event' }),
-    stored('acceptance_deadline', 'int8', encoders.time('seconds'), {
+    stored('acceptance_deadline', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'null at creation; increase event',
     }),

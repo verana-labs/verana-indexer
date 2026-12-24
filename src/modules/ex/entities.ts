@@ -60,7 +60,7 @@ export const EXCHANGE_RECORD: EntityDef = {
     }),
     stored('tx_hash', 'text', encoders.text, { source: 'transaction of the event, upper-case hex' }),
     stored('height', 'int8', encoders.int64, { source: 'block of the event' }),
-    stored('time', 'int8', encoders.time('seconds'), { column: 'time_ns', source: 'event now' }),
+    stored('time', 'time', encoders.time('seconds'), { column: 'time_ns', source: 'event now' }),
     stored('msg_index', 'int4', encoders.int32, { source: 'message index of the batch' }),
     stored('schema_id', 'int8', encoders.int64, { source: 'event schema_id' }),
     stored('issuer_accreditation_id', 'int8', encoders.int64, {
@@ -81,7 +81,7 @@ export const EXCHANGE_RECORD: EntityDef = {
       source: 'event vua_issuer_accreditation_id',
     }),
     stored('credential_digest', 'text', encoders.text, { nullable: true, source: 'event credential_digest, base64' }),
-    stored('credential_valid_until', 'int8', encoders.time('seconds'), {
+    stored('credential_valid_until', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'event credential_valid_until',
     }),
@@ -91,7 +91,7 @@ export const EXCHANGE_RECORD: EntityDef = {
     }),
     stored('signer', 'text', encoders.text, { source: 'decoded message signer, the VS account of the payer entry' }),
     stored('ecosystem_id', 'int8', encoders.int64, { source: 'ecosystem of schema_id' }),
-    stored('presentation_valid_until', 'int8', encoders.time('seconds'), {
+    stored('presentation_valid_until', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'time + presentation_validity_period of the schema at the event; null for 0s and for an issuance',
     }),

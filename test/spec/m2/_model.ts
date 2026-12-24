@@ -1016,11 +1016,13 @@ export class Model {
       const p = this.cloneProposal(pid, h)
       if (!p) return
       const status = jattr(ev, 'status') as string
+      const before = JSON.stringify([p.status, p.final_tally_result])
       if (p.status === 'PROPOSAL_STATUS_SUBMITTED') this.freeze(p, status, h)
       const tally = ev.attrs.tally_result ? JSON.parse(ev.attrs.tally_result) : null
       if (tally) p.final_tally_result = tally
       p.status = status
-      this.setProposal(h, p, b)
+      if (JSON.stringify([p.status, p.final_tally_result]) === before) this.put(this.proposals, p.id, h, p)
+      else this.setProposal(h, p, b)
       return
     }
     if (name === 'EventTallyError') {

@@ -40,11 +40,16 @@ export async function authorize(
 ): Promise<TrqpResponse> {
   const req = parseRequest('authorization', body)
   const point = await selectPoint(reader.blocks, req.time?.ns ?? null, header)
-  const out = (value: boolean, message?: MessageKey, verana: Record<string, unknown> = {}): TrqpResponse =>
-    respond(req, point, { key: 'authorized', value, message }, { ...emptyBreadcrumb(FIELDS, point.height), ...verana })
-
   const profile = trqpSchemas().profile
-  if (!profile.actions.authorization.includes(req.action)) return out(false, 'unsupported_action')
+  const supported = profile.actions.authorization.includes(req.action)
+  const out = (value: boolean, message?: MessageKey, verana: Record<string, unknown> = {}): TrqpResponse =>
+    respond(
+      req,
+      point,
+      { key: 'authorized', value: supported && value, message: supported ? message : 'unsupported_action' },
+      { ...emptyBreadcrumb(FIELDS, point.height), ...verana }
+    )
+
   const resource = checkResource(req.resource, reader.blocks.vprId)
   if (resource.kind === 'unsupported') return out(false, 'unsupported_resource')
   if (resource.kind === 'other_network') return out(false, 'resource_other_network')
@@ -55,8 +60,8 @@ export async function authorize(
   const e = cs && (await reads.ecosystem(cs.ecosystemId))
   if (!cs || !e) return out(false, 'resource_not_found')
 
-  const role = profile.actions.action_role_map[req.action]
-  const modeField = profile.actions.action_mode_field[req.action]
+  const role = supported ? profile.actions.action_role_map[req.action] : null
+  const modeField = supported ? profile.actions.action_mode_field[req.action] : null
   const mode = modeField === 'issuer_onboarding_mode' ? cs.issuerMode : modeField ? cs.verifierMode : null
   const header0 = { schema_id: cs.id, ecosystem_id: e.id, onboarding_mode: mode }
 
@@ -72,15 +77,26 @@ export async function authorize(
 
   const co = vs.corporationId
   const ctl = co === (await reads.entry(e.vsId))?.corporationId
+  const corporationBarred = await reads.corporationBarred(co)
+  const barredInEcosystem = await reads.ecosystemBarred(e.id, co)
+  const gfAccepted = ctl || (await reads.gfAccepted(e.id, co))
+  if (!supported) {
+    return out(false, undefined, {
+      ...header0,
+      vs_id: vs.id,
+      corporation_id: co,
+      controller: ctl,
+      corporation_barred: corporationBarred,
+      barred_in_ecosystem: barredInEcosystem,
+      gf_accepted: gfAccepted,
+    })
+  }
   const pRole = role ?? 'ECOSYSTEM'
   const entries = (await reads.accreditations(vs.id, cs.id, pRole)).sort(byId)
   const active = (a: TrqpAccreditation): boolean => a.state === 'ACTIVE' && !a.deleted
   const picked = entries.find((a) => active(a) && !a.excludedAbove) ?? entries[entries.length - 1] ?? null
   const deposit = await reads.deposit(vs.id, cs.id, pRole)
   const participationBarred = deposit?.barred === true
-  const corporationBarred = await reads.corporationBarred(co)
-  const barredInEcosystem = await reads.ecosystemBarred(e.id, co)
-  const gfAccepted = ctl || (await reads.gfAccepted(e.id, co))
   const tu = deposit?.tu ?? ZERO
 
   const rule = ruleOf(req.action, mode)

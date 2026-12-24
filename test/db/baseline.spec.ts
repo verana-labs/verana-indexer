@@ -303,6 +303,34 @@ describe('the v5 baseline migration', () => {
     }
   })
 
+  test('the times that reach year 9999 are stored wide, in the entity tables and in their copies', async () => {
+    await applyMigrations(t.db)
+    const wide = [
+      ['digest_v', 'expires'],
+      ['accreditation_v', 'effective_until'],
+      ['delegate_authorization_v', 'expiration'],
+      ['governance_framework_version_v', 'acceptance_deadline'],
+      ['accreditation_shadow', 'effective_from'],
+      ['accreditation_shadow', 'effective_until'],
+      ['feegrant_slot', 'expires_at'],
+      ['exchange_record_v', 'presentation_valid_until'],
+      ['vid_history', 'transition_until'],
+      ['ecosystem_vs_history', 'transition_until'],
+    ]
+    for (const [table, column] of wide) {
+      const row = await t
+        .db('information_schema.columns')
+        .whereRaw('table_schema = current_schema()')
+        .where({ table_name: table, column_name: column })
+        .first('data_type', 'numeric_precision', 'numeric_scale')
+      expect({ table, column, row }).toEqual({
+        table,
+        column,
+        row: { data_type: 'numeric', numeric_precision: 21, numeric_scale: 0 },
+      })
+    }
+  })
+
   test('the tables of every entity def are the ones the store lays out', async () => {
     await applyMigrations(t.db)
     const reference = await openEmptyDb()
@@ -313,7 +341,7 @@ describe('the v5 baseline migration', () => {
       const columns = async (db: Knex, table: string): Promise<unknown[]> =>
         (
           await db.raw(
-            `SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
+            `SELECT column_name, data_type, numeric_precision, numeric_scale, is_nullable, column_default FROM information_schema.columns
              WHERE table_schema = current_schema() AND table_name = ? AND column_name <> 'language_key'
              ORDER BY ordinal_position`,
             [table]

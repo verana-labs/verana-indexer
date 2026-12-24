@@ -124,6 +124,24 @@ describe('what one DID fetches', () => {
     expect(world.hitsOf('a.example', '/.well-known/did.json')).toBe(1)
   })
 
+  test('a URL needed as resources of two kinds is fetched once for each, and the outcomes are kept apart', async () => {
+    const { a, b } = twoServices()
+    const docUrl = world.url('b.example', '/.well-known/did.json')
+    const f = plain(world.fetchFn())
+    await f.fetchDid(b.did)
+    // the same URL named as a schema
+    await f.fetchVtjscs([docUrl, docUrl])
+    await f.fetchDid(a.did)
+    expect(world.hitsOf('b.example', '/.well-known/did.json')).toBe(2)
+    expect(await f.inForce(docUrl, 'DID_DOCUMENT')).toMatchObject({ error: null })
+    expect((await f.inForce(docUrl, 'DID_DOCUMENT')).copy).not.toBeNull()
+    expect(await f.inForce(docUrl, 'VTJSC')).toEqual({ copy: null, error: 'UNREACHABLE' })
+    expect(f.records().filter((r) => r.url === docUrl)).toEqual([
+      expect.objectContaining({ ok: true, kind: 'DID_DOCUMENT' }),
+      expect.objectContaining({ ok: false, kind: 'VTJSC', error: 'UNREACHABLE' }),
+    ])
+  })
+
   test('another method has no document and no network; a non-DID is none', async () => {
     const calls: string[] = []
     const f = plain(async (url) => {
@@ -333,33 +351,33 @@ describe('a failed fetch (FETCH-8)', () => {
     const p = publish()
     const store = new MemoryStore()
     await block(store, 1, p.did)
-    const first = await storeReader(store, 1).inForce(docUrl())
+    const first = await storeReader(store, 1).inForce(docUrl(), 'DID_DOCUMENT')
     expect(first.copy?.height).toBe(1)
     expect(first.error).toBeNull()
 
     const saved = world.docs.get('a.example/.well-known/did.json')
     world.set('a.example', '/.well-known/did.json', { body: {}, status: 500 })
     await block(store, 2, p.did)
-    const afterOne = await storeReader(store, 2).inForce(docUrl())
+    const afterOne = await storeReader(store, 2).inForce(docUrl(), 'DID_DOCUMENT')
     expect(afterOne.copy?.height).toBe(1)
     expect(afterOne.error).toBe('UNREACHABLE')
     // the presentations of the copy in force are fetched again at that fetch
     expect(world.hitsOf('a.example', '/vp.json')).toBe(2)
 
     await block(store, 3, p.did)
-    const afterTwo = await storeReader(store, 3).inForce(docUrl())
+    const afterTwo = await storeReader(store, 3).inForce(docUrl(), 'DID_DOCUMENT')
     expect(afterTwo.copy).toBeNull()
     expect(afterTwo.error).toBe('UNREACHABLE')
     // a dropped document names no presentation
     expect(world.hitsOf('a.example', '/vp.json')).toBe(2)
 
     // no fetch in between: the state of a block with no fetch is the state it inherits
-    const between = await storeReader(store, 4).inForce(docUrl())
+    const between = await storeReader(store, 4).inForce(docUrl(), 'DID_DOCUMENT')
     expect(between.copy).toBeNull()
 
     if (saved) world.set('a.example', '/.well-known/did.json', saved)
     await block(store, 5, p.did)
-    const restored = await storeReader(store, 5).inForce(docUrl())
+    const restored = await storeReader(store, 5).inForce(docUrl(), 'DID_DOCUMENT')
     expect(restored.copy?.height).toBe(5)
     expect(restored.error).toBeNull()
   })
@@ -369,14 +387,14 @@ describe('a failed fetch (FETCH-8)', () => {
     const store = new MemoryStore()
     await block(store, 1, p.did)
     const f = blockFetcher(store, 1, settings(world.fetchFn()))
-    expect((await f.inForce(docUrl())).copy).toBeNull()
+    expect((await f.inForce(docUrl(), 'DID_DOCUMENT')).copy).toBeNull()
   })
 
   test('no copy and a failure: nothing is in force and the error is kept', async () => {
     world.set('a.example', '/.well-known/did.json', { body: {}, status: 503 })
     const store = new MemoryStore()
     const f = await block(store, 1, a().did)
-    expect(await f.inForce(docUrl())).toEqual({ copy: null, error: 'UNREACHABLE' })
+    expect(await f.inForce(docUrl(), 'DID_DOCUMENT')).toEqual({ copy: null, error: 'UNREACHABLE' })
     const records: FetchRecord[] = f.records()
     expect(records).toEqual([expect.objectContaining({ ok: false, error: 'UNREACHABLE', height: 1 })])
   })
@@ -387,10 +405,10 @@ describe('a failed fetch (FETCH-8)', () => {
     await block(store, 1, p.did)
     world.set('a.example', '/vp.json', { body: {}, status: 500 })
     await block(store, 2, p.did)
-    const state = await storeReader(store, 2).inForce(world.url('a.example', '/vp.json'))
+    const state = await storeReader(store, 2).inForce(world.url('a.example', '/vp.json'), 'LINKED_VP')
     expect(state.copy?.height).toBe(1)
     expect(state.error).toBe('UNREACHABLE')
-    const doc = await storeReader(store, 2).inForce(docUrl())
+    const doc = await storeReader(store, 2).inForce(docUrl(), 'DID_DOCUMENT')
     expect(doc.copy?.height).toBe(2)
     expect(doc.error).toBeNull()
   })

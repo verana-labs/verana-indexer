@@ -203,6 +203,26 @@ describe('authz MsgExec', () => {
     expect(out[0].msg).toBe(inner[0])
   })
 
+  describe('two MsgUpdateCorporation in one transaction', () => {
+    const corpMsg = (corporation: string, vs: string) => msg(UPDATE_CORP, { signer: POLICY, corporation, vs_id: vs })
+    const corpEv = (corporation: string, vs: string) =>
+      vpr('co', 'update_corporation', { corporation_id: corporation, former_vs_id: '1', vs_id: vs })
+    const a = corpMsg('verana1a', '10')
+    const b = corpMsg('verana1b', '20')
+
+    test.each([
+      ['both emit', [a, b], [corpEv('1', '10'), corpEv('2', '20')], [a, b]],
+      ['the first is a no-op', [a, b], [corpEv('2', '20')], [b]],
+      ['the second is a no-op', [a, b], [corpEv('1', '10')], [a]],
+      ['the order is reversed and the second is a no-op', [b, a], [corpEv('1', '10')], [a]],
+      ['the order is reversed and the first is a no-op', [b, a], [corpEv('2', '20')], [b]],
+    ])('%s', (_name, inner, events, want) => {
+      const out = splitBlock(block([tx([authzExec(...inner)], events)]), none).slice(1, -1)
+
+      expect(out.map((x) => x.msg)).toEqual(want)
+    })
+  })
+
   test('L1207 events no rule assigns stay in a batch with no msg', () => {
     const events = [storeEv('D1'), ev('mystery', {}, 0)]
 

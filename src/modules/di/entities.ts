@@ -43,9 +43,9 @@ export const DIGEST: EntityDef = {
       nullable: true,
       source: 'issuance event schema_id; null for a notarization, genesis "0" is null',
     }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now; genesis created' }),
-    stored('revoked', 'int8', encoders.time('seconds'), { nullable: true, source: 'revoke_digest now' }),
-    stored('expires', 'int8', encoders.time('seconds'), {
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now; genesis created' }),
+    stored('revoked', 'time', encoders.time('seconds'), { nullable: true, source: 'revoke_digest now' }),
+    stored('expires', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'store_digest expires, issuance credential_valid_until, genesis expires',
     }),

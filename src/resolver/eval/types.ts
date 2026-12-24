@@ -287,8 +287,10 @@ export interface StateReader {
   jsonSchema(id: string): Promise<string | null>
   ecosystem(id: string): Promise<EcosystemRow | null>
   vtjsc(url: string): Promise<VtjscRow | null>
-  // the VTJSC records listed for the Ecosystem DID of the entry (`evidence.vtjscs`), ordered by url
-  vtjscsOf(vsId: string): Promise<VtjscListing[]>
+  // the ids of the ecosystems the DID identifies at H, archived ones included, ascending
+  ecosystemsOf(did: string): Promise<string[]>
+  // the VTJSC records listed for the ecosystems the DID identifies (`evidence.vtjscs`), ordered by url
+  vtjscsOf(did: string): Promise<VtjscListing[]>
   material(did: string): Promise<DidMaterial | null>
   // credential_issuance anchorings of the digest, earliest first
   anchorings(digest: string): Promise<AnchoringRow[]>

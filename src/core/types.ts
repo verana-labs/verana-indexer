@@ -95,7 +95,7 @@ export interface ProposalLookup {
 
 export type FieldKind = 'stored' | 'derived' | 'item' | 'proxied'
 
-export type SqlType = 'text' | 'int4' | 'int8' | 'numeric' | 'bool' | 'jsonb' | 'text[]' | 'int8[]'
+export type SqlType = 'text' | 'int4' | 'int8' | 'time' | 'numeric' | 'bool' | 'jsonb' | 'text[]' | 'int8[]'
 
 // Storage value (bigint times, string amounts) to response JSON
 export type FieldEncoder = (value: unknown) => Json
@@ -410,5 +410,5 @@ export function toRowNumber(value: string | number | bigint): number {
   return n
 }
 
-// Nanosecond times are int8 in storage and bigint in code
+// Nanosecond times come back from pg as decimal strings and are bigint in code
 export const toNs = (value: string | number | bigint): bigint => BigInt(value)

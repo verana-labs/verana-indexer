@@ -77,7 +77,11 @@ async function open(
   const f = await openApiFixture({
     replay: false,
     routes: [eventsRoute],
-    config: { blockIntervalMs: options.blockIntervalMs ?? 200, ws: wsConfig(options.ws) },
+    config: {
+      blockIntervalMs: options.blockIntervalMs ?? 200,
+      pollIntervalMs: options.blockIntervalMs ?? 200,
+      ws: wsConfig(options.ws),
+    },
   })
   if (options.replayTo !== undefined) await advance(f, SEG1, options.replayTo, { commitBlocks: 100 })
   return f

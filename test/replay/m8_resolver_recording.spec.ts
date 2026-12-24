@@ -121,19 +121,21 @@ async function changes(to: number): Promise<Record<string, string>> {
   }
 }
 
-// Every resolver table, every column, up to the last block of the recording. What an indexer process start writes is left out of the
+// Every resolver table, every column but the digests that the database derives from a key, up to the last block of the recording. What an indexer process start writes is left out of the
 // live run and the replay alike: the BOOTSTRAP work, the stream bookkeeping of the envelopes (resolver_envelope holds them), the
 // `fetch` flag of the work, and the failed fetches and evaluations of DIDs that never had material
 const TABLES: Record<string, string> = {
   resolver_artifact:
-    "SELECT x::text t FROM resolver_artifact x WHERE fetched_height <= $TO AND NOT (kind = 'DID_DOCUMENT' AND error IS NOT NULL AND NOT EXISTS (SELECT 1 FROM resolver_artifact s WHERE s.url = x.url AND s.error IS NULL))",
+    "SELECT ROW(x.id, x.url, x.kind, x.fetched_height, x.final_url, x.content_type, x.blob_sha256, x.error)::text t FROM resolver_artifact x WHERE fetched_height <= $TO AND NOT (kind = 'DID_DOCUMENT' AND error IS NOT NULL AND NOT EXISTS (SELECT 1 FROM resolver_artifact s WHERE s.url = x.url AND s.error IS NULL))",
   resolver_blob: 'SELECT x::text t FROM resolver_blob x',
   resolver_digest_did: 'SELECT x::text t FROM resolver_digest_did x WHERE eval_from <= $TO',
   resolver_envelope: 'SELECT x::text t FROM resolver_envelope x WHERE height <= $TO',
   resolver_envelope_corp: 'SELECT x::text t FROM resolver_envelope_corp x WHERE height <= $TO',
-  resolver_issuer_did: 'SELECT x::text t FROM resolver_issuer_did x WHERE eval_from <= $TO',
-  resolver_presented_vtjsc: 'SELECT x::text t FROM resolver_presented_vtjsc x WHERE eval_from <= $TO',
-  resolver_vtjsc_did: 'SELECT x::text t FROM resolver_vtjsc_did x WHERE eval_from <= $TO',
+  resolver_issuer_did:
+    'SELECT ROW(x.issuer_did, x.did, x.eval_from)::text t FROM resolver_issuer_did x WHERE eval_from <= $TO',
+  resolver_presented_vtjsc:
+    'SELECT ROW(x.url, x.did, x.eval_from, x.schema_id)::text t FROM resolver_presented_vtjsc x WHERE eval_from <= $TO',
+  resolver_vtjsc_did: 'SELECT ROW(x.url, x.did, x.eval_from)::text t FROM resolver_vtjsc_did x WHERE eval_from <= $TO',
   resolver_work:
     "SELECT (to_jsonb(x) - 'id' - 'payload' || jsonb_build_object('payload', x.payload - 'fetch'))::text t FROM resolver_work x WHERE height <= $TO AND kind NOT IN ('BOOTSTRAP', 'RECORD_STREAM')",
   did_evaluation_v:

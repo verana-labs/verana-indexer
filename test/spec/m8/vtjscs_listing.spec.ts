@@ -4,7 +4,7 @@
 import type { Api } from '../m1b/_harness'
 import { type State, startWorldApi } from './_contract'
 import { at, get, PRESENTED, post, RESOLVE } from './_http'
-import { baseline, DID, HEAD, sch, single, snapshot, svc, T, timeline, VPR, vtj } from './_world'
+import { baseline, DID, HEAD, mkService, sch, single, snapshot, svc, T, timeline, VPR, vtj } from './_world'
 
 jest.setTimeout(120_000)
 
@@ -103,6 +103,92 @@ describe('evidence.vtjscs', () => {
   it('accepts an issuer that is a former identifier of the entry', async () => {
     const four = (await listed(80)).find((r) => r.url === url('4'))
     expect(four).toMatchObject({ issuer: DID.ecs, proofFailure: null })
+  })
+})
+
+// The records follow the ecosystems the DID identifies at the block, as the `ecosystems` section selects them
+describe('evidence.vtjscs of a DID that is not the current identifier of its entry', () => {
+  const NEW = 'did:web:ecs8.test'
+  const urls = (r: any): string[] => r.json.evidence.vtjscs.map((x: any) => x.url)
+  const ecosystems = (r: any): string[] => r.json.ecosystems.map((e: any) => `${e.id}:${e.match}`)
+  const ask = (a: Api, did: string, extra: Record<string, unknown> = {}) =>
+    post(a, RESOLVE, { did, evidence: true, ecosystems: { includeArchived: true }, ...extra }, at(HEAD))
+
+  // ecosystem 1 moves from entry 1 to a new entry 8 at block 80
+  const moved = (window: number): State => {
+    const s = baseline()
+    s.services.push(mkService('8', '1', NEW))
+    s.ecosystems[0].vsId = '8'
+    s.ecosystems[0].vsHistory = [
+      { vsId: '1', fromHeight: 5, untilHeight: 80, transitionUntil: T(window) },
+      { vsId: '8', fromHeight: 80, untilHeight: null, transitionUntil: null },
+    ]
+    return s
+  }
+
+  it('lists the records of an ecosystem the DID identifies as the former entry, within the window of the move', async () => {
+    const world = await startWorldApi(single(moved(200)), 'vtjscs_move_open')
+    try {
+      const former = await ask(world, DID.ecs)
+      expect(ecosystems(former)).toEqual(['1:FORMER'])
+      const current = await ask(world, NEW)
+      expect(ecosystems(current)).toEqual(['1:CURRENT'])
+      expect(urls(former)).toEqual(urls(current))
+      expect(urls(former)).toHaveLength(4)
+    } finally {
+      await world.close()
+    }
+  })
+
+  it('lists none once the window of the move is over', async () => {
+    const world = await startWorldApi(single(moved(90)), 'vtjscs_move_closed')
+    try {
+      const former = await ask(world, DID.ecs)
+      expect(ecosystems(former)).toEqual([])
+      expect(urls(former)).toEqual([])
+    } finally {
+      await world.close()
+    }
+  })
+
+  // entry 1 rotated the DID away at 80, its window runs to T(200)
+  const rotated = (window: number, taken: boolean): State => {
+    const s = baseline()
+    svc(s, '1').vids = [
+      { vid: DID.ecs, acquiredHeight: 10, replacedHeight: 80, transitionUntil: T(window) },
+      { vid: 'did:web:ecs2.test', acquiredHeight: 80, replacedHeight: null, transitionUntil: null },
+    ]
+    if (taken)
+      s.services.push({
+        ...mkService('9', '3', DID.ecs),
+        vids: [{ vid: DID.ecs, acquiredHeight: 85, replacedHeight: null, transitionUntil: null }],
+      })
+    return s
+  }
+
+  it('follows the ecosystems of the DID, not of the entry evaluated, when the DID is current for another entry', async () => {
+    const world = await startWorldApi(single(rotated(200, true)), 'vtjscs_taken')
+    try {
+      const out = await ask(world, DID.ecs)
+      expect(out.json.vsId).toBe('9')
+      expect(ecosystems(out)).toEqual(['1:FORMER'])
+      expect(urls(out)).toHaveLength(4)
+      expect(urls(await ask(world, DID.ecs, { vsId: '1' }))).toEqual(urls(out))
+    } finally {
+      await world.close()
+    }
+  })
+
+  it('is empty for a DID that matches no entry, whatever its last entry holds', async () => {
+    const world = await startWorldApi(single(rotated(90, false)), 'vtjscs_no_match')
+    try {
+      const out = await ask(world, DID.ecs)
+      expect(out.json.match).toBeNull()
+      expect(ecosystems(out)).toEqual([])
+      expect(urls(out)).toEqual([])
+    } finally {
+      await world.close()
+    }
   })
 })
 

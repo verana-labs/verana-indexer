@@ -228,9 +228,6 @@ export function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyO
         return fail('SIGNATURE_INVALID', 'proof context is not a prefix of the document context')
       }
       secured = { ...unsecured, '@context': config['@context'] }
-    } else if ('@context' in unsecured) {
-      // a proof without one is hashed with the document's
-      config['@context'] = unsecured['@context']
     }
     let data: Buffer
     let ok = false

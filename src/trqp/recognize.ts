@@ -28,10 +28,15 @@ export async function recognize(
 ): Promise<TrqpResponse> {
   const req = parseRequest('recognition', body)
   const point = await selectPoint(reader.blocks, req.time?.ns ?? null, header)
+  const supported = trqpSchemas().profile.actions.recognition.includes(req.action)
   const out = (value: boolean, message?: MessageKey, verana: Record<string, unknown> = {}): TrqpResponse =>
-    respond(req, point, { key: 'recognized', value, message }, { ...emptyBreadcrumb(FIELDS, point.height), ...verana })
+    respond(
+      req,
+      point,
+      { key: 'recognized', value: supported && value, message: supported ? message : 'unsupported_action' },
+      { ...emptyBreadcrumb(FIELDS, point.height), ...verana }
+    )
 
-  if (!trqpSchemas().profile.actions.recognition.includes(req.action)) return out(false, 'unsupported_action')
   const resource = checkResource(req.resource, reader.blocks.vprId)
   if (resource.kind === 'unsupported') return out(false, 'unsupported_resource')
   if (resource.kind === 'other_network') return out(false, 'resource_other_network')

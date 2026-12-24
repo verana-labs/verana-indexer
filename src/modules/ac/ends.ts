@@ -108,5 +108,6 @@ export const expireAccreditationSkipped: Handler = async (ctx) => {
   const current = await currentOf(ctx, id)
   const changes: Fields = { ...markerOf(ctx, current), swept_height: null }
   const { item } = await writeEntity(ctx, ACCREDITATION, id, String(id), changes)
+  if (current.fields.deleted !== true) addChildOf(ctx, current.fields, -1)
   asChangeFromLive(item)
 }

@@ -18,7 +18,7 @@ import {
   parseFilter,
   type Resolution,
   type RoutedItem,
-  resolveFilter,
+  resolveFilters,
   routedOfItem,
 } from './selection'
 
@@ -45,6 +45,8 @@ export interface SubscribeStats {
   itemLoads: number
   // blocks whose items were rendered
   renders: number
+  // batches of filters whose names were resolved
+  resolutions: number
   // blocks passed to the connections
   blocks: number
   // block messages sent
@@ -121,7 +123,7 @@ const refuse = (socket: Duplex, status: number, detail: string, headers: Record<
 export const attachSubscribe = (opts: SubscribeOptions): SubscribeHub => new Hub(opts)
 
 class Hub implements SubscribeHub {
-  readonly stats: SubscribeStats = { itemLoads: 0, renders: 0, blocks: 0, sent: 0 }
+  readonly stats: SubscribeStats = { itemLoads: 0, renders: 0, resolutions: 0, blocks: 0, sent: 0 }
   private readonly wss: WebSocketServer
   private readonly clients = new Set<Client>()
   private cursor: Cursor | null = null
@@ -370,7 +372,7 @@ class Hub implements SubscribeHub {
   // The stream starts at the block after the last one processed, read now; the delivery cursor can lag behind it and
   // its blocks are not sent to a connection that starts later
   private async activate(client: Client, filter: Filter, answers: number): Promise<void> {
-    await Promise.race([this.kick(), sleep(this.opts.config.blockIntervalMs)])
+    await Promise.race([this.kick(), sleep(this.opts.config.pollIntervalMs)])
     if (client.closing) return
     const row = (await this.opts.db('indexer_state').where('id', 1).first('processed_height', 'processed_time_ns')) as
       | { processed_height: string | number; processed_time_ns: string | number | null }
@@ -487,7 +489,7 @@ class Hub implements SubscribeHub {
     this.retry = setTimeout(() => {
       this.retry = null
       void this.kick()
-    }, this.opts.config.blockIntervalMs)
+    }, this.opts.config.pollIntervalMs)
     this.retry.unref()
   }
 
@@ -551,14 +553,18 @@ class Hub implements SubscribeHub {
     const texts = rendered.map((event) => JSON.stringify(event))
     const routed: RoutedItem[] = items.map(routedOfItem)
     const resolutions = new Map<string, Resolution>()
-    if (resolvers.length > 0) {
+    // with no item nothing is matched, so no name needs resolving
+    if (resolvers.length > 0 && items.length > 0) {
       for (;;) {
         const missing = new Map<string, Filter>()
         for (const c of this.clients) {
           if (c.sub && c.sub.block <= block.height && !resolutions.has(c.sub.key)) missing.set(c.sub.key, c.sub.filter)
         }
         if (missing.size === 0) break
-        for (const [key, filter] of missing) resolutions.set(key, await resolveFilter(this.opts.db, filter, resolvers))
+        this.stats.resolutions++
+        const keys = [...missing.keys()]
+        const resolved = await resolveFilters(this.opts.db, [...missing.values()], resolvers)
+        for (const [i, key] of keys.entries()) resolutions.set(key, resolved[i])
       }
     }
     // no await from here to the end: a subscription that starts now is placed after this block

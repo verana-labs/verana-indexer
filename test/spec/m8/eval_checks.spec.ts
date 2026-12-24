@@ -359,6 +359,12 @@ describe('check 3: the VTJSC record and the schema', () => {
     expect(p.trusted).toBe(false)
     expect(failureOf(p)).toEqual({ rule: 'VT-CRED-W3C-LINKED-VP', code: 'SCHEMA_NOT_PUBLIC' })
   })
+
+  it('a credential in another container has issuer.resolvesAsVs false', async () => {
+    const s = withProbe()
+    Object.assign(cr(s, 'p'), { container: 'OTHER', digests: null })
+    expect((await probe(s)).issuer.resolvesAsVs).toBe(false)
+  })
 })
 
 describe('check 4: the VTJSC signer', () => {

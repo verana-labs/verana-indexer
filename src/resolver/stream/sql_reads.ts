@@ -238,8 +238,12 @@ export class SqlStreamReads implements StreamReads {
       .select('*') as Promise<Row[]>
   }
 
-  async ecosystems(vsId: string): Promise<unknown[]> {
-    const ecos = await this.ecosystemRows(vsId)
+  async ecosystems(ecosystemIds: readonly string[]): Promise<unknown[]> {
+    if (ecosystemIds.length === 0) return []
+    const ecos = (await this.rows('ecosystem_v')
+      .whereRaw('entry_id = ANY(?::int8[])', [pgArray(ecosystemIds)])
+      .orderBy('entry_id')
+      .select('*')) as Row[]
     const ids = ecos.map((e) => idText(e.entry_id))
     const [frameworks, schemas] = await Promise.all([this.frameworks('ecosystem_id', ids), this.schemaRows(ids)])
     return ecos.map((e) => ({

@@ -67,6 +67,7 @@ describe('List Indexer Events with 10,000 listed values', () => {
     const accounts = Array.from({ length: 10_000 }, (_, i) => account(LIVE + 1 + i))
     const r = await timed(filterOfParams({ vs_accounts: accounts }))
     expect(r.rows).toBe(0)
+    expect(r.resolved).toBeLessThan(2_000)
     expect(r.page).toBeLessThan(2_000)
   })
 
@@ -74,6 +75,7 @@ describe('List Indexer Events with 10,000 listed values', () => {
     const ids = Array.from({ length: 10_000 }, (_, i) => String(LIVE + 1 + i))
     const r = await timed(filterOfParams({ vs_ids: ids }))
     expect(r.rows).toBe(0)
+    expect(r.resolved).toBeLessThan(2_000)
     expect(r.page).toBeLessThan(2_000)
   })
 
@@ -81,6 +83,7 @@ describe('List Indexer Events with 10,000 listed values', () => {
     const vids = Array.from({ length: 10_000 }, (_, i) => `did:web:e${LIVE + 1 + i}`)
     const r = await timed(filterOfParams({ vids }))
     expect(r.rows).toBe(0)
+    expect(r.resolved).toBeLessThan(2_000)
     expect(r.page).toBeLessThan(2_000)
   })
 

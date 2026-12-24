@@ -172,7 +172,7 @@ class Signers {
   private async load(did: string): Promise<Signer | null> {
     const mapped = documentUrl(did)
     if (mapped.status !== 'URL') return null
-    const { copy } = await this.reader.inForce(mapped.url)
+    const { copy } = await this.reader.inForce(mapped.url, 'DID_DOCUMENT')
     if (!copy) return null
     const doc = parseDidDocument(copy.bytes, did)
     return doc ? { doc, ref: ref(copy) } : null
@@ -225,7 +225,7 @@ export async function evaluateDid(
   })
   if (mapped.status !== 'URL') return done(empty)
 
-  const { copy, error } = await reader.inForce(mapped.url)
+  const { copy, error } = await reader.inForce(mapped.url, 'DID_DOCUMENT')
   const own = copy ? parseDidDocument(copy.bytes, did) : null
   const evaluation: DidEvaluation = {
     ...empty,
@@ -241,13 +241,15 @@ export async function evaluateDid(
   evaluation.services = own.services
 
   const signers = new Signers(reader)
-  const found = new Map<string, { record: CredentialRecord; read: ReadCredential }>()
-  // the signed presentations, with the block time of the fetch in force that read each
-  const signed: { record: PresentationRecord; credentials: ReadCredential[]; time: bigint | null }[] = []
+  const found = new Map<string, CredentialRecord>()
+  // the signed presentations, with the verdict on each
+  const signed: { record: PresentationRecord; verdict: ProofVerdict }[] = []
+  // the latest fetch of a signed presentation that carries a credential, by identity
+  const latestFetch = new Map<string, bigint | null>()
   let ord = 0
   for (const service of credentialLinkedVps(own)) {
     for (const endpoint of service.endpoints) {
-      const { copy: vp, error: vpError } = await reader.inForce(endpoint)
+      const { copy: vp, error: vpError } = await reader.inForce(endpoint, 'LINKED_VP')
       const record: PresentationRecord = {
         ord: ord++,
         serviceId: service.id,
@@ -284,21 +286,23 @@ export async function evaluateDid(
       record.signatureValid = read.signatureValid
       record.signature = { code: read.signature.code, detail: read.signature.detail ?? null }
       record.credentialIds = read.credentialIds
-      if (read.signatureValid) signed.push({ record, credentials: read.credentials, time: record.fetchedAtTime })
+      if (read.signatureValid) {
+        signed.push({ record, verdict: read.signature })
+        for (const c of read.credentials) {
+          const seen = latestFetch.get(c.identity)
+          latestFetch.set(
+            c.identity,
+            seen === undefined || record.fetchedAtTime === null || (seen !== null && record.fetchedAtTime > seen)
+              ? record.fetchedAtTime
+              : seen
+          )
+        }
+      }
     }
   }
 
   // a credential with valid dates whose `validFrom` is later than the latest fetch of a signed presentation that carries
   // it is disregarded
-  const latestFetch = new Map<string, bigint | null>()
-  for (const p of signed)
-    for (const c of p.credentials) {
-      const seen = latestFetch.get(c.identity)
-      latestFetch.set(
-        c.identity,
-        seen === undefined || p.time === null || (seen !== null && p.time > seen) ? p.time : seen
-      )
-    }
   const notYetValid = (c: ReadCredential): boolean => {
     const time = latestFetch.get(c.identity) ?? null
     return (
@@ -308,24 +312,26 @@ export async function evaluateDid(
       instantAfter({ ns: c.validFromNs, rest: c.validFromRest }, time)
     )
   }
+  // a signed presentation is read again, one at a time, for the credentials that are kept
   for (const p of signed) {
-    for (const c of p.credentials) {
+    const { copy: vp } = await reader.inForce(p.record.endpoint, 'LINKED_VP')
+    for (const c of (vp ? readPresentation(vp.bytes, own, p.verdict) : null)?.credentials ?? []) {
       if (notYetValid(c)) {
         p.record.notYetValid.push({ id: c.id, validFromNs: c.validFromNs as bigint })
         continue
       }
       p.record.credentialIdentities.push(c.identity)
       const seen = found.get(c.identity)
-      if (seen) seen.record.presentations.push(p.record.ord)
-      else found.set(c.identity, { record: credentialRecord(c, p.record.ord), read: c })
+      if (seen) seen.presentations.push(p.record.ord)
+      else found.set(c.identity, credentialRecord(c, p.record.ord))
     }
   }
 
   const fetchedNow = fetchedAnew(previous, evaluation)
-  for (const { record, read } of found.values()) {
+  for (const record of found.values()) {
     const earlier = previous?.credentials.find((c) => c.identity === record.identity) ?? null
-    if (read.format === 'W3C_VTC' && read.document) {
-      record.proof = await proofOf(read, signers, earlier?.proof ?? null, counts)
+    if (record.format === 'W3C_VTC' && record.document) {
+      record.proof = await proofOf(record, signers, earlier?.proof ?? null, counts)
     }
     if (record.vtjscUrl !== null) {
       // the schema is read again only when the material of the DID was fetched
@@ -352,7 +358,7 @@ function fetchedAnew(previous: DidEvaluation | null, now: DidEvaluation): boolea
 }
 
 async function proofOf(
-  read: ReadCredential,
+  read: Pick<CredentialRecord, 'issuerDid' | 'document'>,
   signers: Signers,
   before: ProofOutcome | null,
   counts: { verified: number; reused: number }
@@ -405,9 +411,13 @@ const plain = (v: unknown): unknown =>
         ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))
         : v
 
-// Whether two evaluations hold the same material and outcomes
+const sameValue = (a: unknown, b: unknown): boolean => jcs(plain(a)) === jcs(plain(b))
+
+// Whether two evaluations hold the same material and outcomes, compared one credential at a time
 export function sameEvaluation(a: DidEvaluation, b: DidEvaluation): boolean {
-  return jcs(plain(a)) === jcs(plain(b))
+  const { credentials: ac, ...restA } = a
+  const { credentials: bc, ...restB } = b
+  return sameValue(restA, restB) && ac.length === bc.length && ac.every((c, i) => sameValue(c, bc[i]))
 }
 
 // One VTJSC record, written at each fetch of that VTJSC
@@ -436,7 +446,7 @@ export async function vtjscRecord(
   vprId: string,
   exists: (schemaId: number, height: number) => Promise<boolean> = async () => true
 ): Promise<VtjscRecord> {
-  const { copy, error } = await reader.inForce(url)
+  const { copy, error } = await reader.inForce(url, 'VTJSC')
   const base: VtjscRecord = {
     url,
     fetchedHeight: copy?.height ?? null,

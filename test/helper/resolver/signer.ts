@@ -100,7 +100,7 @@ export interface SignOptions {
   verificationMethod: string
   purpose?: string
   created?: string
-  // leave the context out of the proof (the hash is the same)
+  // leave the context out of the proof, and so out of the hashed proof options
   proofContext?: boolean
   tamper?: { badSignature?: boolean; noProof?: boolean }
   // a proof of another cryptosuite name over the same hash (to test unsupported suites)
@@ -117,7 +117,7 @@ export function signDocument(doc: Json, o: SignOptions): Json {
     created: o.created ?? nowIso(),
     proofPurpose: o.purpose ?? 'assertionMethod',
   }
-  if (unsecured['@context'] !== undefined) options['@context'] = unsecured['@context']
+  if (o.proofContext !== false && unsecured['@context'] !== undefined) options['@context'] = unsecured['@context']
   const data = Buffer.concat([sha256(jcsOracle(options)), sha256(jcsOracle(unsecured))])
   let sig =
     o.key.type === 'ed25519'
@@ -132,7 +132,7 @@ export function signDocument(doc: Json, o: SignOptions): Json {
   return {
     ...unsecured,
     proof: {
-      ...(o.proofContext !== false && ctx !== undefined ? { '@context': ctx } : {}),
+      ...(ctx !== undefined ? { '@context': ctx } : {}),
       ...rest,
       proofValue: mbEncode(sig),
     },

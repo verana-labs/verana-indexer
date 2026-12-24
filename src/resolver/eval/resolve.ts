@@ -136,7 +136,7 @@ export class Resolver {
         didDocumentError: pe.local.material?.didDocumentError ?? null,
         ecsWhitelist: [...cx.ctx.ecsWhitelist],
         verificationMethods: (pe.local.material?.keys ?? []).map((k) => ({ id: k.id, digestSri: k.digestSri })),
-        vtjscs: (await cx.vtjscsOf(ref.vsId)).map(vtjscJson),
+        vtjscs: (await cx.vtjscsOf(req.did)).map(vtjscJson),
       }
     }
     if (req.issuerAuthorizations) {

@@ -109,9 +109,16 @@ describe('action', () => {
     expect(a).toMatchObject({ recognized: true, verana: base.verana })
   })
 
-  it('an action outside the five is false with the unsupported-action message and only evaluated_block set', async () => {
+  it('an action outside the five is false with the unsupported-action message and the breadcrumb of the same request', async () => {
     const r = await check(req({ action: 'sell' }))
     expect(r).toMatchObject({ recognized: false, message: MESSAGES.unsupported_action })
+    expect(r.verana).toEqual((await check(req({ action: 'issue' }))).verana)
+    expect(r.verana.schema_id).toBe('40')
+  })
+
+  it('an action outside the five with a resource outside the profile has only evaluated_block set', async () => {
+    const r = await check(req({ action: 'sell', resource: 'schema-3' }))
+    expect(r.message).toBe(MESSAGES.unsupported_action)
     expect(Object.entries(r.verana).filter(([k, v]) => k !== 'evaluated_block' && v !== null)).toEqual([])
   })
 })

@@ -47,6 +47,8 @@ chain:
   restUrl: ""
   # JSON object of earlier chain ids to their REST URLs, e.g. '{"vna-testnet-1":"https://archive.example.org"}'
   restUrls: ""
+  # Expected block interval of the chain in milliseconds, announced to clients (BLOCK_INTERVAL_MS)
+  blockIntervalMs: 6000
 
 # DB and Redis configuration
 # enabled: true runs the service as a sidecar of the indexer pod (keep host: localhost

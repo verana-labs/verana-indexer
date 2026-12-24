@@ -69,6 +69,13 @@ export async function seedGroups(appState: unknown, ctx: SeedCtx): Promise<SeedR
   const records: SeedRecord[] = []
   const policyOfGroup = new Map<number, string>()
   const groups = new Map(list(state.groups).map((g) => [text(g.id), g]))
+  const membersOfGroup = new Map<string, Json[]>()
+  for (const m of list(state.group_members)) {
+    const key = text(m.group_id)
+    const members = membersOfGroup.get(key)
+    if (members) members.push(m)
+    else membersOfGroup.set(key, [m])
+  }
   const env: Env = { trx: ctx.trx, store: ctx.store, height, timeNs: ctx.genesis.genesisTimeNs }
 
   for (const p of list(state.group_policies)) {
@@ -90,7 +97,7 @@ export async function seedGroups(appState: unknown, ctx: SeedCtx): Promise<SeedR
 
     // members the index does not hold as the genesis says are written at the genesis height
     const kept = new Map((await membersAt(ctx.trx, id, before)).map((m) => [m.address, m]))
-    const wanted = list(state.group_members).filter((m) => text(m.group_id) === text(group.id))
+    const wanted = membersOfGroup.get(text(group.id)) ?? []
     for (const row of wanted) {
       const member = (row.member ?? {}) as Json
       const address2 = lower(text(member.address))

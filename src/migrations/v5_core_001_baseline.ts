@@ -9,7 +9,7 @@ const DEFAULT_PARTITION_STEP = 1_000_000
 // Columns the store adds to an entity that can end
 const DELETION = [
   'deleted bool NOT NULL DEFAULT false',
-  'deleted_at int8',
+  'deleted_at numeric(21,0)',
   'deleted_height int8',
   'swept_height int8',
   'end_reason text',
@@ -322,14 +322,14 @@ async function co(knex: Knex): Promise<void> {
   await createEntity(knex, 'corporation', [
     'id int8 NOT NULL',
     'policy_address text NOT NULL',
-    'created int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
     'language text NOT NULL',
     'vs_id int8 NOT NULL',
     'active_version int4 NOT NULL',
     'sponsor_corporation_id int8',
     'accepted_ngf_version int4 NOT NULL',
-    'acceptance_deadline int8',
-    'modified int8 NOT NULL',
+    'acceptance_deadline numeric(21,0)',
+    'modified numeric(21,0) NOT NULL',
   ])
   // CO-QRY-2 filters: policy_address, vs_id, modified_after
   await knex.raw('CREATE INDEX corporation_v_policy_idx ON corporation_v (policy_address)')
@@ -343,12 +343,12 @@ async function group(knex: Knex): Promise<void> {
     'version int8 NOT NULL',
     'total_weight text NOT NULL',
     'metadata text NOT NULL',
-    'created_at int8 NOT NULL',
+    'created_at numeric(21,0) NOT NULL',
     'policy_address text NOT NULL',
     'policy_version int8 NOT NULL',
     'decision_policy jsonb NOT NULL',
     'policy_metadata text NOT NULL',
-    'policy_created_at int8 NOT NULL',
+    'policy_created_at numeric(21,0) NOT NULL',
   ])
   await knex.raw('CREATE INDEX group_state_v_policy_idx ON group_state_v (policy_address)')
 
@@ -376,12 +376,12 @@ async function group(knex: Knex): Promise<void> {
     'group_policy_address text NOT NULL',
     'metadata text NOT NULL',
     'proposers text[] NOT NULL',
-    'submit_time int8 NOT NULL',
+    'submit_time numeric(21,0) NOT NULL',
     'group_version int8 NOT NULL',
     'group_policy_version int8 NOT NULL',
     'status text NOT NULL',
     'final_tally_result jsonb NOT NULL',
-    'voting_period_end int8 NOT NULL',
+    'voting_period_end numeric(21,0) NOT NULL',
     'executor_result text NOT NULL',
     'messages jsonb NOT NULL',
     'title text NOT NULL',
@@ -389,7 +389,7 @@ async function group(knex: Knex): Promise<void> {
     'executed_height int8',
     'exec_tx_hash text',
     'council_proposal_id int8',
-    'modified_at int8 NOT NULL',
+    'modified_at numeric(21,0) NOT NULL',
   ])
   // GR-QRY-3 filters: group_policy_address (corporation_id, council), status, proposer, modified_after,
   // council_proposal_id
@@ -432,14 +432,14 @@ async function poa(knex: Knex): Promise<void> {
       'status text NOT NULL',
       'jailed bool NOT NULL',
       'tokens jsonb NOT NULL',
-      'added_at int8 NOT NULL',
+      'added_at numeric(21,0) NOT NULL',
       'added_height int8 NOT NULL',
       'add_proposal_id int8',
-      'removed_at int8',
+      'removed_at numeric(21,0)',
       'removed_height int8',
       'removal text',
       'remove_proposal_id int8',
-      'unbonded_at int8',
+      'unbonded_at numeric(21,0)',
       'unbonded_height int8',
       ...DELETION,
     ],
@@ -474,8 +474,8 @@ async function vs(knex: Knex): Promise<void> {
     'period int8',
     'spend_limit jsonb NOT NULL',
     'fee_spend_limit jsonb NOT NULL',
-    'created int8 NOT NULL',
-    'modified int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
+    'modified numeric(21,0) NOT NULL',
   ])
   // VS-QRY-2 filters: corporation_id, vs_account, vid, vid_prefix, msg_type, modified_after
   await knex.raw('CREATE INDEX verifiable_service_v_corporation_idx ON verifiable_service_v (corporation_id)')
@@ -495,7 +495,7 @@ async function vs(knex: Knex): Promise<void> {
       acquired_height int8 NOT NULL,
       replaced_at int8,
       replaced_height int8,
-      transition_until int8,
+      transition_until numeric(21,0),
       CHECK ((replaced_at IS NULL) = (replaced_height IS NULL) AND (replaced_at IS NULL) = (transition_until IS NULL))
     )
   `)
@@ -509,7 +509,7 @@ async function cs(knex: Knex): Promise<void> {
   await createEntity(knex, 'credential_schema', [
     'id int8 NOT NULL',
     'ecosystem_id int8 NOT NULL',
-    'created int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
     'archived bool NOT NULL',
     'issuer_grantor_accreditation_validity_period int4 NOT NULL',
     'verifier_grantor_accreditation_validity_period int4 NOT NULL',
@@ -534,8 +534,8 @@ async function cs(knex: Knex): Promise<void> {
     'description text NOT NULL',
     'json_schema_digest_sri text NOT NULL',
     'ecs_kind text',
-    'archived_at int8',
-    'modified int8 NOT NULL',
+    'archived_at numeric(21,0)',
+    'modified numeric(21,0) NOT NULL',
   ])
   // CS-QRY-2 filters: ecosystem_id, archived, the enums, verifier_credential_schema_id, digest, ecs_kind, modified_after
   await knex.raw('CREATE INDEX credential_schema_v_ecosystem_idx ON credential_schema_v (ecosystem_id)')
@@ -563,14 +563,14 @@ async function ec(knex: Knex): Promise<void> {
   await createEntity(knex, 'ecosystem', [
     'id int8 NOT NULL',
     'vs_id int8 NOT NULL',
-    'created int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
     'archived bool NOT NULL',
     'language text NOT NULL',
     'active_version int4 NOT NULL',
-    'acceptance_deadline int8',
-    'archived_at int8',
+    'acceptance_deadline numeric(21,0)',
+    'archived_at numeric(21,0)',
     'deposit jsonb',
-    'modified int8 NOT NULL',
+    'modified numeric(21,0) NOT NULL',
   ])
   // ES-QRY-2 filters: archived, vs_id, corporation_id (through vs_id), modified_after
   await knex.raw('CREATE INDEX ecosystem_v_vs_idx ON ecosystem_v (vs_id)')
@@ -586,7 +586,7 @@ async function ec(knex: Knex): Promise<void> {
       from_height int8 NOT NULL,
       until_at int8,
       until_height int8,
-      transition_until int8,
+      transition_until numeric(21,0),
       CHECK ((until_at IS NULL) = (until_height IS NULL) AND (until_at IS NULL) = (transition_until IS NULL))
     )
   `)
@@ -610,13 +610,13 @@ async function xr(knex: Knex): Promise<void> {
     'rate numeric NOT NULL',
     'rate_scale int4 NOT NULL',
     'validity_duration int8 NOT NULL',
-    'expires int8 NOT NULL',
+    'expires numeric(21,0) NOT NULL',
     'state bool NOT NULL',
-    'updated int8 NOT NULL',
+    'updated numeric(21,0) NOT NULL',
     'last_feeder text',
-    'created_at int8 NOT NULL',
+    'created_at numeric(21,0) NOT NULL',
     'created_height int8 NOT NULL',
-    'expired_marked_for int8',
+    'expired_marked_for numeric(21,0)',
   ])
   // XR-QRY-1/-2 filters: the pair, state, expires; the expiry source reads the earliest unfinished `expires`
   await knex.raw(
@@ -631,12 +631,12 @@ async function xr(knex: Knex): Promise<void> {
     [
       'xr_id int8 NOT NULL',
       'feeder text NOT NULL',
-      'expiration int8 NOT NULL',
+      'expiration numeric(21,0) NOT NULL',
       'min_interval int8 NOT NULL',
       'max_deviation_bps int4 NOT NULL',
-      'granted_at int8 NOT NULL',
+      'granted_at numeric(21,0) NOT NULL',
       'granted_height int8 NOT NULL',
-      'last_update_at int8',
+      'last_update_at numeric(21,0)',
       'last_update_height int8',
       ...DELETION,
     ],
@@ -655,20 +655,20 @@ async function gf(knex: Knex): Promise<void> {
     'id int8 NOT NULL',
     'ecosystem_id int8',
     'corporation_id int8',
-    'created int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
     'version int4 NOT NULL',
-    'active_since int8',
-    'acceptance_deadline int8',
+    'active_since numeric(21,0)',
+    'acceptance_deadline numeric(21,0)',
   ])
   // Documents are keyed and ordered by the language folded to ASCII lower case, bytewise as the node orders them
   await createEntity(knex, 'governance_framework_document', [
     'id int8 NOT NULL',
     'gfv_id int8 NOT NULL',
-    'created int8 NOT NULL',
+    'created numeric(21,0) NOT NULL',
     'language text NOT NULL',
     'url text NOT NULL',
     'digest_sri text NOT NULL',
-    'modified int8',
+    'modified numeric(21,0)',
     `language_key text COLLATE "C" GENERATED ALWAYS AS (translate(language, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) STORED`,
   ])
   // Version of an owner, documents of a version in language order
@@ -685,7 +685,12 @@ async function gf(knex: Knex): Promise<void> {
   await createEntity(
     knex,
     'ecosystem_acceptance',
-    ['ecosystem_id int8 NOT NULL', 'corporation_id int8 NOT NULL', 'version int4 NOT NULL', 'accepted int8 NOT NULL'],
+    [
+      'ecosystem_id int8 NOT NULL',
+      'corporation_id int8 NOT NULL',
+      'version int4 NOT NULL',
+      'accepted numeric(21,0) NOT NULL',
+    ],
     true
   )
   // Acceptances of an ecosystem and of a corporation
@@ -695,7 +700,7 @@ async function gf(knex: Knex): Promise<void> {
   await createEntity(
     knex,
     'network_governance',
-    ['network_governance_framework_versions int8[] NOT NULL', 'ngf_acceptance_deadline int8'],
+    ['network_governance_framework_versions int8[] NOT NULL', 'ngf_acceptance_deadline numeric(21,0)'],
     true
   )
 
@@ -732,10 +737,10 @@ async function de(knex: Knex): Promise<void> {
       'delegate text NOT NULL',
       'msg_types text[] NOT NULL',
       'spend_limit jsonb NOT NULL',
-      'expiration int8',
+      'expiration numeric(21,0)',
       'period int8',
       'accepted_cgf_version int4 NOT NULL',
-      'granted_at int8 NOT NULL',
+      'granted_at numeric(21,0) NOT NULL',
       'granted_height int8 NOT NULL',
       ...DELETION,
     ],
@@ -774,9 +779,9 @@ async function de(knex: Knex): Promise<void> {
       'msg_types text[] NOT NULL',
       'allowed_msg_type_urls text[]',
       'spend_limit jsonb NOT NULL',
-      'expiration int8',
+      'expiration numeric(21,0)',
       'period int8',
-      'granted_at int8 NOT NULL',
+      'granted_at numeric(21,0) NOT NULL',
       'granted_height int8 NOT NULL',
       ...DELETION,
     ],
@@ -801,12 +806,12 @@ async function de(knex: Knex): Promise<void> {
       'sponsored_corporation_id int8 NOT NULL',
       'msg_types text[] NOT NULL',
       'spend_limit jsonb NOT NULL',
-      'expiration int8',
+      'expiration numeric(21,0)',
       'period int8',
       'covers_fees bool NOT NULL',
       'fee_spend_limit jsonb NOT NULL',
-      'created int8 NOT NULL',
-      'last_raised_at int8',
+      'created numeric(21,0) NOT NULL',
+      'last_raised_at numeric(21,0)',
       'last_raised_height int8',
       ...DELETION,
     ],
@@ -828,7 +833,7 @@ async function de(knex: Knex): Promise<void> {
     'totals jsonb NOT NULL',
     'origin text NOT NULL',
     'height int8 NOT NULL',
-    'time_ns int8 NOT NULL',
+    'time_ns numeric(21,0) NOT NULL',
     'tx_hash text',
     'msg_index int4',
     'proposal_id text',
@@ -850,7 +855,7 @@ async function de(knex: Knex): Promise<void> {
       grantee text NOT NULL,
       valid_from int8 NOT NULL,
       valid_to int8,
-      expires_at int8,
+      expires_at numeric(21,0),
       PRIMARY KEY (granter, grantee, valid_from),
       CHECK (valid_to IS NULL OR valid_to > valid_from)
     )
@@ -903,16 +908,16 @@ async function ac(knex: Knex): Promise<void> {
     'schema_id int8 NOT NULL',
     'role text NOT NULL',
     'vs_id int8 NOT NULL',
-    'created int8 NOT NULL',
-    'effective_from int8',
-    'effective_until int8',
+    'created numeric(21,0) NOT NULL',
+    'effective_from numeric(21,0)',
+    'effective_until numeric(21,0)',
     'validation_fees numeric NOT NULL',
     'issuance_fees numeric NOT NULL',
     'verification_fees numeric NOT NULL',
     'validator_accreditation_id int8',
     'onboarding_state text NOT NULL',
-    'onboarding_exp int8',
-    'onboarding_last_state_change int8 NOT NULL',
+    'onboarding_exp numeric(21,0)',
+    'onboarding_last_state_change numeric(21,0) NOT NULL',
     'onboarding_fees numeric NOT NULL',
     'onboarding_deposit numeric NOT NULL',
     'onboarding_funding_account text NOT NULL',
@@ -920,8 +925,8 @@ async function ac(knex: Knex): Promise<void> {
     'issuance_fee_discount numeric NOT NULL',
     'verification_fee_discount numeric NOT NULL',
     'vua_reward_rate numeric',
-    'modified int8 NOT NULL',
-    'adjusted int8',
+    'modified numeric(21,0) NOT NULL',
+    'adjusted numeric(21,0)',
     ...DELETION,
     `CONSTRAINT accreditation_v_end_reason_chk CHECK (end_reason IS NULL OR end_reason IN ('REVOKED', 'SLASHED', 'EXPIRED', 'WITHDRAWN', 'GENESIS_REMOVED'))`,
     `CONSTRAINT accreditation_v_onboarding_state_chk CHECK (onboarding_state IN ('PENDING', 'VALIDATED'))`,
@@ -987,8 +992,8 @@ async function ac(knex: Knex): Promise<void> {
       ecosystem_id int8 NOT NULL,
       corporation_id int8 NOT NULL,
       validator_accreditation_id int8,
-      effective_from int8,
-      effective_until int8,
+      effective_from numeric(21,0),
+      effective_until numeric(21,0),
       live bool NOT NULL DEFAULT true,
       renewal_pending bool NOT NULL DEFAULT false,
       participation_barred bool NOT NULL DEFAULT false,
@@ -1219,7 +1224,7 @@ async function td(knex: Knex): Promise<void> {
   await createEntity(knex, 'epoch', [
     'epoch int8 NOT NULL',
     'closed_height int8 NOT NULL',
-    'closed_at int8 NOT NULL',
+    'closed_at numeric(21,0) NOT NULL',
     'tu_peg_value numeric NOT NULL',
     'tu_decay_rate numeric NOT NULL',
     'applied_tu_decay_rate numeric',
@@ -1321,9 +1326,9 @@ async function di(knex: Knex): Promise<void> {
       'digest text NOT NULL',
       'vs_id int8 NOT NULL',
       'schema_id int8',
-      'created int8 NOT NULL',
-      'revoked int8',
-      'expires int8',
+      'created numeric(21,0) NOT NULL',
+      'revoked numeric(21,0)',
+      'expires numeric(21,0)',
       'revoked_accreditation_id int8',
       'source text NOT NULL',
       'created_height int8 NOT NULL',
@@ -1368,7 +1373,7 @@ async function ex(knex: Knex): Promise<void> {
     'exchange_id text',
     'tx_hash text NOT NULL',
     'height int8 NOT NULL',
-    'time_ns int8 NOT NULL',
+    'time_ns numeric(21,0) NOT NULL',
     'msg_index int4 NOT NULL',
     'schema_id int8 NOT NULL',
     'issuer_accreditation_id int8',
@@ -1377,11 +1382,11 @@ async function ex(knex: Knex): Promise<void> {
     'verifier_vs_id int8',
     'vua_issuer_accreditation_id int8',
     'credential_digest text',
-    'credential_valid_until int8',
+    'credential_valid_until numeric(21,0)',
     'presentation_digest text',
     'signer text NOT NULL',
     'ecosystem_id int8 NOT NULL',
-    'presentation_valid_until int8',
+    'presentation_valid_until numeric(21,0)',
     'payer_vs_id int8 NOT NULL',
     'corporation_id int8 NOT NULL',
     'issuer_entry_id int8 NOT NULL',

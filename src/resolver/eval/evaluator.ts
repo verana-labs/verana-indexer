@@ -203,7 +203,7 @@ export class Evaluator {
 
   private async loadResult(cl: CredLocal): Promise<CredResult> {
     if (cl.notChecked) {
-      return { local: cl, presentedBy: null, failure: cl.failure, trusted: false, resolvesAsVs: undefined }
+      return { local: cl, presentedBy: null, failure: cl.failure, trusted: false, resolvesAsVs: false }
     }
     let resolvesAsVs: boolean | undefined
     if (cl.exempt) resolvesAsVs = undefined
@@ -222,9 +222,8 @@ export class Evaluator {
   // Service credential, each presented by that issuer
   async results(pe: PairEval): Promise<CredResult[]> {
     const out = await Promise.all(pe.local.creds.map((c) => this.result(c)))
-    const own = new Set(pe.local.creds.map((c) => c.cred.key))
     for (const c of pe.aIdentity?.creds ?? []) {
-      if (!own.has(c.cred.key)) out.push({ ...(await this.result(c)), presentedBy: pe.aIdentity?.did ?? null })
+      out.push({ ...(await this.result(c)), presentedBy: pe.aIdentity?.did ?? null })
     }
     return out
   }

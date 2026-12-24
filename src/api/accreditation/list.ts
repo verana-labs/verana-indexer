@@ -29,7 +29,6 @@ import {
   stringParser,
   whereModifiedAfter,
 } from '../framework'
-import { INT64_MAX, whereTimeBefore, whereTimeFrom } from '../framework/modified'
 import { enrich, filterParams, trustParams, trustRequestOf, trustRequires, whereTrust } from '../trust'
 import { addActionFields, readPointOf, stateReadsOf } from './actions'
 import { renderAccreditations, versionOfRow } from './view'
@@ -136,13 +135,11 @@ function whereStored(ctx: RouteCtx, q: Knex.QueryBuilder): void {
     )
   if (p.when !== undefined) {
     q.whereNotNull('a.effective_from')
-    whereTimeBefore(q, 'a.effective_from', p.when + 1n)
-    if (p.when >= INT64_MAX) q.whereNull('a.effective_until')
-    else if (p.when >= -INT64_MAX - 1n)
-      q.where((b) => b.whereNull('a.effective_until').orWhere('a.effective_until', '>', String(p.when)))
+    q.where('a.effective_from', '<=', p.when.toString())
+    q.where((b) => b.whereNull('a.effective_until').orWhere('a.effective_until', '>', p.when.toString()))
   }
-  if (p.min_effective_until !== undefined) whereTimeFrom(q, 'a.effective_until', p.min_effective_until)
-  if (p.max_effective_until !== undefined) whereTimeBefore(q, 'a.effective_until', p.max_effective_until)
+  if (p.min_effective_until !== undefined) q.where('a.effective_until', '>=', p.min_effective_until.toString())
+  if (p.max_effective_until !== undefined) q.where('a.effective_until', '<', p.max_effective_until.toString())
   if (p.modified_after !== undefined) whereModifiedAfter(q, 'a.modified', p.modified_after)
   whereCounters(q, 'ACCREDITATION', 'a.entry_id', ctx.height, p)
   whereCounterBounds(

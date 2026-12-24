@@ -96,13 +96,15 @@ export function authorize(
   presenting: Presenting = {}
 ): Expected {
   const v = empty(height)
-  if (!(req.action in ROLE)) return { authorized: false, message: MESSAGES.unsupported_action, verana: v }
+  const supported = req.action in ROLE
+  const answer = (x: Expected): Expected =>
+    supported ? x : { ...x, authorized: false, message: MESSAGES.unsupported_action }
   const res = resourceOf(s, vprId, req.resource)
-  if (res.message || !res.schemaId) return { authorized: false, message: res.message ?? undefined, verana: v }
+  if (res.message || !res.schemaId) return answer({ authorized: false, message: res.message ?? undefined, verana: v })
   const cs = s.schemas.find((x) => x.id === res.schemaId)
   const e = cs && s.ecosystems.find((x) => x.id === cs.ecosystemId)
-  if (!cs || !e) return { authorized: false, message: MESSAGES.resource_not_found, verana: v }
-  const role = ROLE[req.action]
+  if (!cs || !e) return answer({ authorized: false, message: MESSAGES.resource_not_found, verana: v })
+  const role = supported ? ROLE[req.action] : null
   const mode = role === null ? null : role.startsWith('ISSUER') ? cs.issuerOnboardingMode : cs.verifierOnboardingMode
   v.schema_id = cs.id
   v.ecosystem_id = e.id
@@ -113,13 +115,21 @@ export function authorize(
   let message: string | undefined
   if (!authorityOk) message = MESSAGES.authority_not_ecosystem
   else if (!vs) message = MESSAGES.entity_not_service
-  if (!vs) return { authorized: false, message, verana: v }
+  if (!vs) return answer({ authorized: false, message, verana: v })
   const co = vs.corporationId
   const ctlCo = s.services.find((x) => x.id === e.vsId)?.corporationId
   const ctl = co === ctlCo
   v.vs_id = vs.id
   v.corporation_id = co
   v.controller = ctl
+  if (!supported) {
+    const ecoBar = s.ecosystemBars.some((b) => b.ecosystemId === e.id && b.corporationId === co)
+    const acc = s.acceptances.find((a) => a.ecosystemId === e.id && a.corporationId === co)
+    v.corporation_barred = barredDeposit(s.corporations.find((c) => c.id === co)?.deposit)
+    v.barred_in_ecosystem = ecoBar
+    v.gf_accepted = ctl || Boolean(acc && acc.outcome !== 'not_accepted')
+    return answer({ authorized: false, verana: v })
+  }
   const pRole = role ?? 'ECOSYSTEM'
   const entries: AccreditationSpec[] = s.accreditations
     .filter((a) => a.vsId === vs.id && a.schemaId === cs.id && a.role === pRole)
@@ -193,12 +203,13 @@ export function recognize(
     ecosystem_archived: null,
     schema_archived: null,
   }
-  if (!(req.action in ROLE)) return { recognized: false, message: MESSAGES.unsupported_action, verana: v }
+  const answer = (x: Expected): Expected =>
+    req.action in ROLE ? x : { ...x, recognized: false, message: MESSAGES.unsupported_action }
   const res = resourceOf(s, vprId, req.resource)
-  if (res.message || !res.schemaId) return { recognized: false, message: res.message ?? undefined, verana: v }
+  if (res.message || !res.schemaId) return answer({ recognized: false, message: res.message ?? undefined, verana: v })
   const cs = s.schemas.find((x) => x.id === res.schemaId)
   const e = cs && s.ecosystems.find((x) => x.id === cs.ecosystemId)
-  if (!cs || !e) return { recognized: false, message: MESSAGES.resource_not_found, verana: v }
+  if (!cs || !e) return answer({ recognized: false, message: MESSAGES.resource_not_found, verana: v })
   const ctlCo = s.services.find((x) => x.id === e.vsId)?.corporationId ?? null
   const open = e.vsHistory.find((r) => r.fromHeight <= height && (r.untilHeight === null || r.untilHeight > height))
   Object.assign(v, {
@@ -215,7 +226,7 @@ export function recognize(
   const x = entryOf(s, req.authority_id, height)
   if (x) v.authority_vs_id = x.id
   const dEntry = entryOf(s, req.entity_id, height)
-  if (dEntry?.id !== e.vsId) return { recognized: false, message: MESSAGES.out_of_scope_recognition, verana: v }
-  if (!x) return { recognized: false, message: MESSAGES.authority_not_service, verana: v }
-  return { recognized: x.corporationId === ctlCo, verana: v }
+  if (dEntry?.id !== e.vsId) return answer({ recognized: false, message: MESSAGES.out_of_scope_recognition, verana: v })
+  if (!x) return answer({ recognized: false, message: MESSAGES.authority_not_service, verana: v })
+  return answer({ recognized: x.corporationId === ctlCo, verana: v })
 }

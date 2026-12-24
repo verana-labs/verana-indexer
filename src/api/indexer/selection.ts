@@ -250,6 +250,43 @@ export async function resolveFilter(
   }
 }
 
+// The resolutions of several filters at once: the names of all of them are read together, in the statements one filter
+// would use, and split per filter; each result is the one `resolveFilter` gives that filter alone
+export async function resolveFilters(
+  db: Db,
+  filters: Filter[],
+  resolvers: RoutingResolver[] = listRoutingResolvers()
+): Promise<Resolution[]> {
+  if (resolvers.length === 0) return filters.map(() => NO_RESOLUTION)
+  const union = (pick: (f: Filter) => string[] | undefined): string[] => unique(filters.flatMap((f) => pick(f) ?? []))
+  const vsOwners = await ownersOf(db, { entries: union((f) => f.vsIds) }, resolvers)
+  const rows = await vidRowsOf(db, { vids: union((f) => f.vids) }, resolvers)
+  const held = await accountRowsOf(
+    db,
+    union((f) => f.vsAccounts),
+    resolvers
+  )
+  const entries = unique([...rows.map((r) => r.entry), ...held.map((r) => r.entry)])
+  const owners = new Map((await ownersOf(db, { entries }, resolvers)).map((o) => [o.entry, o]))
+  const ownerOf = (entry: string) => {
+    const o = owners.get(entry)
+    return o ? { corporation: o.corporation, from: o.from } : null
+  }
+  const owned = await ownersOf(db, { corporations: union(corporationSet) }, resolvers)
+  return filters.map((filter) => {
+    const entryIds = new Set(filter.vsIds)
+    const vids = new Set(filter.vids)
+    const accounts = new Set(filter.vsAccounts)
+    const corporations = new Set(corporationSet(filter))
+    return {
+      vsOwners: vsOwners.filter((o) => entryIds.has(o.entry)),
+      vidRows: rows.filter((r) => vids.has(r.vid)).map((r) => ({ ...r, owner: ownerOf(r.entry) })),
+      accountRows: held.filter((r) => accounts.has(r.account)).map((r) => ({ ...r, owner: ownerOf(r.entry) })),
+      corporationEntries: unique(owned.filter((o) => corporations.has(o.corporation)).map((o) => o.entry)),
+    }
+  })
+}
+
 // The routing columns of an activity item
 export interface RoutedItem {
   id: string

@@ -53,7 +53,8 @@ const vidRows: RoutingResolver['vidRows'] = async (db, query) => {
     entry: String(row.vsId),
     vid: row.vid,
     from: row.acquiredHeight,
-    to: ends.get(row.id) ?? null,
+    to:
+      row.replacedHeight !== null && row.transitionUntil === null ? row.replacedHeight - 1 : (ends.get(row.id) ?? null),
   }))
 }
 

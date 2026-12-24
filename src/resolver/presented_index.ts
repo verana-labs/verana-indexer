@@ -1,4 +1,5 @@
 import type { Db } from '../core/types'
+import { insertRows } from './insert_rows'
 import type { DidEvaluation } from './material/evaluate'
 
 // The fragment of a Linked VP service that carries the credentials a DID presents itself
@@ -28,9 +29,9 @@ export async function writePresentedIndex(db: Db, height: number, evaluation: Di
   const where = { did: evaluation.did, eval_from: String(height) }
   await db('resolver_presented_vtjsc').where(where).delete()
   const urls = presentedUrls(evaluation)
-  if (urls.length > 0) {
-    await db('resolver_presented_vtjsc').insert(
-      urls.map((u) => ({ url: u.url, schema_id: u.schemaId === null ? null : String(u.schemaId), ...where }))
-    )
-  }
+  await insertRows(
+    db,
+    'resolver_presented_vtjsc',
+    urls.map((u) => ({ url: u.url, schema_id: u.schemaId === null ? null : String(u.schemaId), ...where }))
+  )
 }

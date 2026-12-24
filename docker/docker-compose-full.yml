@@ -4,6 +4,7 @@ services:
   indexer:
     image: verana-indexer:dev
     container_name: indexer_erascope
+    restart: unless-stopped
     environment:
       SERVICEDIR: dist/src/services
       SERVICES: '**/*.service.js'

@@ -28,6 +28,7 @@ import {
   backoffMs,
   beat,
   fullMessage,
+  isStorageFailure,
   isTransient,
   markNodeDown,
   markRunning,
@@ -241,15 +242,37 @@ export class Applier {
         if (isTransient(error)) {
           const wait = backoffMs(this.attempt++)
           this.log.warn('node read failed, retrying', { wait_ms: wait, error: fullMessage(error) })
-          await markNodeDown(this.db, error)
+          await this.write(markNodeDown(this.db, error))
+          await this.sleep(wait)
+          continue
+        }
+        if (isStorageFailure(error)) {
+          const wait = backoffMs(this.attempt++)
+          this.log.warn('storage failed, retrying', { wait_ms: wait, error: fullMessage(error) })
+          await this.write(markStopped(this.db, 'waiting for the database', error))
           await this.sleep(wait)
           continue
         }
         const reason = error instanceof ContinuityError ? 'genesis does not continue the indexed chain' : 'fail-stop'
         this.log.error('fail-stop', { error: fullMessage(error) })
-        await markStopped(this.db, reason, error)
+        // a stop that is not recorded is tried again, it replays into the same stop
+        if (!(await this.write(markStopped(this.db, reason, error)))) {
+          await this.sleep(backoffMs(this.attempt++))
+          continue
+        }
         return await result('stopped', toPublicError(error))
       }
+    }
+  }
+
+  // The database that a status write needs may be the one that failed: the loop goes on without it
+  private async write(pending: Promise<void>): Promise<boolean> {
+    try {
+      await pending
+      return true
+    } catch (error) {
+      this.log.warn('status write failed', { error: fullMessage(error) })
+      return false
     }
   }
 
@@ -331,7 +354,7 @@ export class Applier {
   private async finishPhase2(height: number, timeNs: bigint): Promise<void> {
     const phase2 = this.opts.phase2
     const prepared = phase2 ? await phase2.prepare(height) : undefined
-    const trx = await this.db.transaction()
+    const trx = await this.begin()
     try {
       await phase2?.commit(trx, height, prepared)
       await trx('indexer_state')
@@ -342,6 +365,7 @@ export class Applier {
           processed_at_ns: processedAt(this.now()),
         })
       await trx.commit()
+      await trx.executionPromise
     } catch (error) {
       await trx.rollback().catch(() => undefined)
       throw error
@@ -455,8 +479,15 @@ export class Applier {
     }
   }
 
-  private async open(): Promise<Run> {
+  // knex hands back a finished transaction when BEGIN fails, and reports a failed COMMIT on executionPromise only
+  private async begin(): Promise<Trx> {
     const trx = await this.db.transaction()
+    if (trx.isCompleted()) await trx.executionPromise
+    return trx
+  }
+
+  private async open(): Promise<Run> {
+    const trx = await this.begin()
     return {
       trx,
       startedAt: this.now(),
@@ -506,6 +537,7 @@ export class Applier {
         })
       if (run.streams.length > 0) await this.opts.phase2?.recordStream?.(run.trx, run.streams)
       await run.trx.commit()
+      await run.trx.executionPromise
     } catch (error) {
       await this.rollback(run)
       throw error

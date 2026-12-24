@@ -15,12 +15,17 @@ describe('applier settings', () => {
       partitionStep: 1_000_000,
       commitBlocks: 500,
       commitMs: 2000,
-      blockIntervalMs: 1000,
+      pollIntervalMs: 1000,
     })
     expect(applierSettings({ PARTITION_STEP: '1000', APPLY_COMMIT_BLOCKS: '100' })).toMatchObject({
       partitionStep: 1000,
       commitBlocks: 100,
     })
+  })
+
+  test('the poll of the node does not follow BLOCK_INTERVAL_MS', () => {
+    expect(applierSettings({ BLOCK_INTERVAL_MS: '6000' }).pollIntervalMs).toBe(1000)
+    expect(applierSettings({ NODE_POLL_INTERVAL_MS: '250' }).pollIntervalMs).toBe(250)
   })
 
   test('a value that is not a positive integer is refused', () => {

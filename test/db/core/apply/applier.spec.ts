@@ -412,7 +412,11 @@ describe('commits', () => {
     }
     const down = await beats(applier, 400)
     expect(distinct(down)).toBeGreaterThanOrEqual(5)
-    expect(await state(t.db)).toMatchObject({ is_crawling: false, stopped_reason: 'waiting for the node' })
+    expect(await state(t.db)).toMatchObject({
+      is_crawling: false,
+      node_latest_height: null,
+      stopped_reason: 'shutdown',
+    })
   })
 
   test('the latest height the node reported is stored with the heartbeat, and cleared when the node cannot be read', async () => {
@@ -424,13 +428,15 @@ describe('commits', () => {
     down.latestHeight = async () => {
       throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
     }
+    let waiting: Record<string, unknown> = {}
     const applier = makeApplier(t, down, {
       sleep: async () => {
+        waiting = await state(t.db)
         applier.stop()
       },
     })
     await applier.run()
-    expect(await state(t.db)).toMatchObject({ node_latest_height: null, stopped_reason: 'waiting for the node' })
+    expect(waiting).toMatchObject({ node_latest_height: null, stopped_reason: 'waiting for the node' })
   })
 
   test('the stored node height rises during a long sync pass, and the tip reads stay one per interval', async () => {

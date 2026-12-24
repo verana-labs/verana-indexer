@@ -2,6 +2,7 @@
 // body, the patterns of the pinned schemas
 
 import { createHash } from 'node:crypto'
+import { cleanText } from '../../core/encode/sanitize'
 import { CHANNELS, type Channel } from '../../resolver/stream'
 import { type ParamDef, ParseError, type Parser } from '../framework/params'
 
@@ -24,6 +25,7 @@ export const isDid = (v: string): boolean => v.length <= 512 && DID.test(v)
 export const isId = (v: string): boolean => ID.test(v) && BigInt(v) <= U64_MAX
 // a well-formed id above the stored range matches no row: it is passed on as the top of the range
 export const storedId = (v: string): string => (BigInt(v) > INT64_MAX ? INT64_MAX.toString() : v)
+export const isStoredId = (v: string): boolean => ID.test(v) && BigInt(v) <= INT64_MAX
 export const isAccount = (v: string): boolean => ACCOUNT.test(v)
 
 const element = (check: (v: string) => boolean, what: string): Parser<string> => {
@@ -62,7 +64,8 @@ export function strictList(
   return parse
 }
 
-export const didList = strictList(isDid, 'a DID', MAX_DIDS)
+// a U+0000 cannot be stored, so no identifier holds it: the DID that has one matches nothing
+export const didList = strictList(isDid, 'a DID', MAX_DIDS, cleanText)
 export const accountList = strictList(isAccount, 'a bech32 account', MAX_ACCOUNTS)
 export const schemaIdList = strictList(isId, 'a decimal id of at most 2^64-1', MAX_SCHEMA_IDS, storedId)
 
@@ -95,6 +98,12 @@ export const limitParam = (min: number, max: number): Parser<number> => {
 export const textParam: Parser<string> = (raw) =>
   raw.length > 0 && raw.length <= 4096 ? raw : fail('must not be empty')
 textParam.fromJson = (v) => (typeof v === 'string' ? textParam(v) : fail('must be a string'))
+
+const SRI = /^[a-z0-9]+-[A-Za-z0-9+/]*={0,2}$/
+
+// A digest in SRI form: the algorithm and standard base64
+export const digestParam: Parser<string> = (raw) => (SRI.test(textParam(raw)) ? raw : fail('must be an SRI digest'))
+digestParam.fromJson = (v) => (typeof v === 'string' ? digestParam(v) : fail('must be a string'))
 
 // A cursor from `nextCursor`
 export const cursorParam: Parser<string> = (raw) =>

@@ -283,6 +283,23 @@ describe('the end blocker tally (A6)', () => {
   })
 })
 
+describe('modified_at', () => {
+  test('a prune that changes nothing leaves it, and still writes its item', async () => {
+    const p = await proposal(3)
+    expect(p.status).toBe('PROPOSAL_STATUS_WITHDRAWN')
+    expect(BigInt(p.modified_at)).toBe(at(12))
+    const pruned = (await items('GROUP_PROPOSAL', '3')).filter(
+      (i) => i.event_type === 'cosmos.group.v1.EventProposalPruned'
+    )
+    expect(pruned.map((i) => i.height)).toEqual(['13'])
+  })
+
+  test('a vote moves it', async () => {
+    const version = (await db()('group_proposal_v').where({ entry_id: '4', valid_from: '14' }).first()) as Row
+    expect(BigInt(version.modified_at)).toBe(at(14))
+  })
+})
+
 describe('order of accounts (node order)', () => {
   test('20-byte accounts come before 32-byte ones, then by bytes', () => {
     const list = [addr32(1), addr(9), addr(2), addr32(0)].sort(byAccountBytes)

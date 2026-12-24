@@ -2,11 +2,19 @@ import { describe, expect, test } from '@jest/globals'
 import { apiConfig } from '../../../src/api/config'
 
 describe('api config', () => {
-  test('B15 A9 the block interval comes from BLOCK_INTERVAL_MS, default 1000', () => {
-    expect(apiConfig({}).blockIntervalMs).toBe(1000)
-    expect(apiConfig({ BLOCK_INTERVAL_MS: '6000' }).blockIntervalMs).toBe(6000)
-    expect(apiConfig({ BLOCK_INTERVAL_MS: 'x' }).blockIntervalMs).toBe(1000)
-    expect(apiConfig({ BLOCK_INTERVAL_MS: '0' }).blockIntervalMs).toBe(1000)
+  test('B15 A9 the announced block interval comes from BLOCK_INTERVAL_MS, default 6000', () => {
+    expect(apiConfig({}).blockIntervalMs).toBe(6000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: '2500' }).blockIntervalMs).toBe(2500)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: 'x' }).blockIntervalMs).toBe(6000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: '0' }).blockIntervalMs).toBe(6000)
+  })
+
+  test('the poll of the node and the retry waits come from NODE_POLL_INTERVAL_MS, apart from the announced interval', () => {
+    expect(apiConfig({}).pollIntervalMs).toBe(1000)
+    expect(apiConfig({ NODE_POLL_INTERVAL_MS: '250' }).pollIntervalMs).toBe(250)
+    expect(apiConfig({ NODE_POLL_INTERVAL_MS: 'x' }).pollIntervalMs).toBe(1000)
+    expect(apiConfig({ BLOCK_INTERVAL_MS: '2500' }).pollIntervalMs).toBe(1000)
+    expect(apiConfig({ NODE_POLL_INTERVAL_MS: '250' }).blockIntervalMs).toBe(6000)
   })
 
   test('spec point 12 the request deadline defaults to 10 s; the read pool, body and query limits have defaults', () => {

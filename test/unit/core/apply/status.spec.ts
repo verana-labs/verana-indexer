@@ -1,5 +1,11 @@
 import { describe, expect, test } from '@jest/globals'
-import { backoffMs, isTransient, publicMessage, toPublicError } from '../../../../src/core/apply/status'
+import {
+  backoffMs,
+  isStorageFailure,
+  isTransient,
+  publicMessage,
+  toPublicError,
+} from '../../../../src/core/apply/status'
 import { HeightNotFound, RpcError } from '../../../../src/core/fetch/errors'
 
 describe('public error', () => {
@@ -39,6 +45,26 @@ describe('recovery classification', () => {
     expect(isTransient(new Error('unknown event vs/x'))).toBe(false)
     expect(isTransient(new RpcError('HTTP 400', 400, false))).toBe(false)
     expect(isTransient(new HeightNotFound(5, 'pruned'))).toBe(false)
+  })
+
+  test('a lost or refused database connection is a storage failure, not a node failure', () => {
+    const sqlState = (code: string) =>
+      Object.assign(new Error('terminating connection due to administrator command'), { code })
+    expect(isStorageFailure(sqlState('57P01'))).toBe(true)
+    expect(isStorageFailure(sqlState('08006'))).toBe(true)
+    expect(isStorageFailure(new Error('Connection terminated unexpectedly'))).toBe(true)
+    expect(isStorageFailure(new Error('Knex: Timeout acquiring a connection. The pool is probably full.'))).toBe(true)
+    expect(isStorageFailure(new Error('COMMIT; - Connection terminated unexpectedly'))).toBe(true)
+    expect(isStorageFailure(Object.assign(new Error('block 7: x'), { cause: sqlState('57P01') }))).toBe(true)
+    expect(isTransient(sqlState('57P01'))).toBe(false)
+  })
+
+  test('a cancelled statement and an error of the handlers are not storage failures', () => {
+    expect(
+      isStorageFailure(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }))
+    ).toBe(false)
+    expect(isStorageFailure(new Error('unknown event vs/x'))).toBe(false)
+    expect(isStorageFailure(new Error('bad block data'))).toBe(false)
   })
 
   test('backoff 10 s, x1.5, at most 300 s', () => {

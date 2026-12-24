@@ -52,7 +52,7 @@ const VPR_CLOSES: Record<string, Closing> = {
   '/verana.ac.v1.MsgUpdateParams': c('ac/update_accreditation_module_parameters'),
 
   '/verana.co.v1.MsgCreateCorporation': c('co/create_corporation'),
-  '/verana.co.v1.MsgUpdateCorporation': c('co/update_corporation'),
+  '/verana.co.v1.MsgUpdateCorporation': c('co/update_corporation', k('vs_id', 'vs_id')),
   '/verana.co.v1.MsgSetSponsor': c('co/set_sponsor'),
 
   '/verana.cs.v1.MsgCreateCredentialSchema': c('cs/create_credential_schema'),

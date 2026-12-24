@@ -11,7 +11,7 @@ export const ACCREDITATION_TYPE = 'ACCREDITATION'
 const adjusted: FieldDef = {
   name: 'adjusted',
   kind: 'item',
-  sql: 'int8',
+  sql: 'time',
   nullable: true,
   encode: encoders.time('sub'),
   source: 'block time of the latest set_accreditation_effective_until, null when none',
@@ -41,12 +41,12 @@ export const ACCREDITATION: EntityDef = {
     stored('schema_id', 'int8', encoders.int64, { source: 'event schema_id' }),
     stored('role', 'text', encoders.text, { source: 'event role (AccreditationRole name); ECOSYSTEM for a root' }),
     stored('vs_id', 'int8', encoders.int64, { source: 'event vs_id' }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now, whole seconds' }),
-    stored('effective_from', 'int8', encoders.time('seconds'), {
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now, whole seconds' }),
+    stored('effective_from', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'event effective_from, else the decoded message; null until the first validation',
     }),
-    stored('effective_until', 'int8', encoders.time('seconds'), {
+    stored('effective_until', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'event effective_until, else the decoded message truncated to seconds; null = no end',
     }),
@@ -60,11 +60,11 @@ export const ACCREDITATION: EntityDef = {
     stored('onboarding_state', 'text', encoders.text, {
       source: 'PENDING or VALIDATED, stored as the name',
     }),
-    stored('onboarding_exp', 'int8', encoders.time('seconds'), {
+    stored('onboarding_exp', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'event onboarding_exp of validate_onboarding; null when absent',
     }),
-    stored('onboarding_last_state_change', 'int8', encoders.time('seconds'), { source: 'event now' }),
+    stored('onboarding_last_state_change', 'time', encoders.time('seconds'), { source: 'event now' }),
     stored('onboarding_fees', 'numeric', encoders.int64, { source: 'amount of the event coin; 0 after a validation' }),
     stored('onboarding_deposit', 'numeric', encoders.int64, {
       source: 'amount of the event coin; 0 after a validation',

@@ -2,6 +2,7 @@
 // The objects come from the renderers of the other methods; the section carries their fields in camelCase.
 import { encodeInt64 } from '../../core/encode'
 import { timeText } from '../../modules/_values'
+import { ecosystemsOfEntries } from '../../resolver/state/ecosystem_match'
 import { renderAccreditations, versionOfRow } from '../accreditation/view'
 import { countersAt } from '../exchange/counters'
 import { atHeight, type Body, type RouteCtx, responseTimeNs } from '../framework'
@@ -192,14 +193,22 @@ export interface EcosystemMatch {
   transitionUntil: string | null
 }
 
-// `ecosystems`: the ecosystems the DID identifies. `matchOf` says how the DID matches an ecosystem (null: it does not).
+// `ecosystems`: the ecosystems the DID identifies. `matchOf` says how the DID matches an ecosystem (null: it does not);
+// only the ecosystems of the entries that hold or held the DID, `entries`, can match.
 export async function ecosystemsSection(
   ctx: RouteCtx,
   options: NonNullable<Extract<ResolveBody['ecosystems'], object>>,
   statistics: boolean,
-  matchOf: (ecosystemId: string, vsId: string) => Promise<EcosystemMatch | null>
+  matchOf: (ecosystemId: string, vsId: string) => Promise<EcosystemMatch | null>,
+  entries: readonly string[]
 ): Promise<Json[]> {
-  const rows = (await atHeight(ctx.db('ecosystem_v as v'), ctx.view, { alias: 'v', current: true })
+  if (entries.length === 0) return []
+  const rows = (await ecosystemsOfEntries(
+    atHeight(ctx.db('ecosystem_v as v'), ctx.view, { alias: 'v', current: true }),
+    'v',
+    entries,
+    ctx.height
+  )
     .modify((q) => {
       if (!options.includeArchived) q.where('v.archived', false)
     })

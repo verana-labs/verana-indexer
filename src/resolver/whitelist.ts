@@ -48,14 +48,21 @@ interface VersionRow {
 
 const entriesOf = (row: VersionRow): EcsEntry[] => row.entries ?? row.ecosystem_ids.map((id) => ({ id, listed: null }))
 
-// A configuration whose entries differ from the latest version opens a new one at `fromHeight`, the next block to process
+// A configuration whose entries differ from the version in force opens a new one at `fromHeight`, the next block to process
 export async function syncEcsWhitelist(db: Db, configured: readonly EcsEntry[], fromHeight: number): Promise<boolean> {
   const entries = [...new Map(configured.map((e) => [e.id, { id: e.id, listed: e.listed }])).values()].sort(byId)
-  const latest = (await db('ecs_whitelist_version').orderBy('from_height', 'desc').first()) as VersionRow | undefined
-  if (latest && same(entriesOf(latest), entries)) return false
-  if (latest && toRowNumber(latest.from_height) >= fromHeight) {
-    // the previous start never processed a block with it
-    await db('ecs_whitelist_version').where('from_height', String(latest.from_height)).delete()
+  const [latest, before] = (await db('ecs_whitelist_version').orderBy('from_height', 'desc').limit(2)) as VersionRow[]
+  // the previous start never processed a block with the latest version: it is not in force
+  const unprocessed = latest !== undefined && toRowNumber(latest.from_height) >= fromHeight
+  const inForce = unprocessed ? before : latest
+  const dropUnprocessed = () => db('ecs_whitelist_version').where('from_height', String(latest.from_height)).delete()
+  if (inForce && same(entriesOf(inForce), entries)) {
+    if (unprocessed) await dropUnprocessed()
+    return false
+  }
+  if (unprocessed) {
+    if (same(entriesOf(latest), entries)) return false
+    await dropUnprocessed()
   }
   await db('ecs_whitelist_version').insert({
     from_height: String(fromHeight),

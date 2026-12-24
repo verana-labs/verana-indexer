@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of fixtures
 import { Buffer } from 'node:buffer'
+import { createHash, sign as nodeSign } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
@@ -13,7 +14,7 @@ import {
   verifyDocument,
 } from '../../../../src/resolver/material/proof'
 import { readVtjsc, verifyVtjsc } from '../../../../src/resolver/material/vtjsc'
-import { createKey, signDocument, sriOracle, vtc } from '../../../helper/resolver/signer'
+import { createKey, jcsOracle, mbEncode, signDocument, sriOracle, vtc } from '../../../helper/resolver/signer'
 import { verifyDataIntegrity } from '../../../helper/resolver/verify'
 
 type Json = Record<string, any>
@@ -348,6 +349,41 @@ describe('independent signers', () => {
     expect(
       verifyDataIntegrity(enc(doc), listing({ ...vm, publicKeyMultibase: createKey(type).multibase }), CREDENTIAL).code
     ).toBe('SIGNATURE_INVALID')
+  })
+
+  test('the proof options are taken from the proof alone, whatever the document context is', () => {
+    const key = createKey('ed25519')
+    const vm = {
+      id: 'did:web:t.example#k',
+      type: 'Multikey',
+      controller: 'did:web:t.example',
+      publicKeyMultibase: key.multibase,
+    }
+    const unsecured: Json = {
+      '@context': ['https://www.w3.org/ns/credentials/v2'],
+      id: 'urn:uuid:9',
+      type: ['VerifiableCredential', 'VerifiableTrustCredential'],
+      issuer: 'did:web:t.example',
+      credentialSubject: { id: 'did:web:t.example', name: 'x' },
+    }
+    const options = {
+      type: 'DataIntegrityProof',
+      cryptosuite: 'eddsa-jcs-2022',
+      verificationMethod: vm.id,
+      created: '2026-01-01T00:00:00Z',
+      proofPurpose: 'assertionMethod',
+    }
+    const sha256 = (t: string) => createHash('sha256').update(t, 'utf8').digest()
+    const secure = (hashed: Json, published: Json): Json => {
+      const data = Buffer.concat([sha256(jcsOracle(hashed)), sha256(jcsOracle(unsecured))])
+      const proofValue = mbEncode(nodeSign(null, data, key.privateKey))
+      return { ...unsecured, proof: { ...published, proofValue } }
+    }
+    const lookup = listing(vm)
+    expect(verifyDocument(secure(options, options), lookup, CREDENTIAL).code).toBe('OK')
+    const withContext = { ...options, '@context': unsecured['@context'] }
+    expect(verifyDocument(secure(withContext, withContext), lookup, CREDENTIAL).code).toBe('OK')
+    expect(verifyDocument(secure(withContext, options), lookup, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
   })
 
   test('a signature with a high S verifies as well', () => {

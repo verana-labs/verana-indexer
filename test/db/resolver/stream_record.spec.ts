@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { listChanges } from '../../../src/api/verifiable-trust/changes'
+import { sqlPorts } from '../../../src/api/verifiable-trust/sql_ports'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
 import { readBlockPairs, readRecord, recordEnvelopes, renderEnvelope } from '../../../src/resolver/stream'
 import { openTestDb } from '../core/harness'
@@ -569,5 +571,151 @@ describe('recordEnvelopes', () => {
     const former = out.pairs.find((p) => p.did === 'did:web:a.test')
     expect(former?.vsId).toBe('2')
     expect(Object.keys(former?.bits ?? {})).toContain('identifiers')
+  })
+
+  describe('the pair of a DID that matches no entry, kept by the entry that held it last', () => {
+    // entry 3 rotated b.test out at block 6 and the window closed with it
+    async function rotatedOut() {
+      await t.db('verifiable_service_v').where({ entry_id: '3' }).update({ vid: 'did:web:b2.test' })
+      await t
+        .db('vid_history')
+        .where({ vs_id: '3' })
+        .update({ replaced_at: timeOf(6), replaced_height: '6', transition_until: timeOf(6) })
+      await t
+        .db('vid_history')
+        .insert({ vs_id: '3', vid: 'did:web:b2.test', acquired_at: timeOf(6), acquired_height: '6' })
+    }
+
+    const pairOf = <P extends { did: string; vsId: string }>(list: P[], did: string, vsId: string) =>
+      list.find((p) => p.did === did && p.vsId === vsId)
+
+    const accreditation = (over: Record<string, unknown> = {}) => ({
+      entry_id: '5',
+      id: '5',
+      schema_id: '1',
+      role: 'ISSUER',
+      vs_id: '3',
+      created: '10',
+      effective_from: timeOf(10),
+      validation_fees: '0',
+      issuance_fees: '0',
+      verification_fees: '0',
+      onboarding_state: 'VALIDATED',
+      onboarding_last_state_change: '10',
+      onboarding_fees: '0',
+      onboarding_deposit: '0',
+      onboarding_funding_account: '',
+      onboarding_summary_digest: '',
+      issuance_fee_discount: '0',
+      verification_fee_discount: '0',
+      modified: '10',
+      ...over,
+    })
+
+    async function accreditationOfEntry3() {
+      await t.db('credential_schema_v').insert(version(schema(1, 4), 1, null))
+      await t.db('accreditation_v').insert(version(accreditation(), 10, null))
+      await event(10, 'ac', 'validate_onboarding', { accreditation_id: '5' })
+    }
+
+    test('an Accreditation entry of the entry created: accreditations on its pair', async () => {
+      await world()
+      await rotatedOut()
+      await accreditationOfEntry3()
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:b.test', '3')?.bits.accreditations).toBe(true)
+      expect(pairOf(out.pairs, 'did:web:b2.test', '3')?.bits.accreditations).toBe(true)
+    })
+
+    test('the same Accreditation entry when another entry holds the DID: no envelope for the entry that lost it', async () => {
+      await world()
+      await rotatedOut()
+      await t.db('verifiable_service_v').insert(version(service(4, 2, 'did:web:b.test'), 8, null))
+      await t
+        .db('vid_history')
+        .insert({ vs_id: '4', vid: 'did:web:b.test', acquired_at: timeOf(8), acquired_height: '8' })
+      await accreditationOfEntry3()
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:b.test', '3')).toBeUndefined()
+      expect(pairOf(out.pairs, 'did:web:b2.test', '3')?.bits.accreditations).toBe(true)
+    })
+
+    test('the owner corporation changes: corporation on its pair, as List Changes and Subscribe Changes read it', async () => {
+      await world()
+      await rotatedOut()
+      await event(10, 'co', 'update_corporation', { corporation_id: '2' }, { corporationIds: [2] })
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:b.test', '3')?.bits.corporation).toBe(true)
+      await t.db.raw('UPDATE indexer_state SET processed_height = 10 WHERE id = 1')
+      const pairs = await readBlockPairs(t.db, 10)
+      expect(renderEnvelope(pairOf(pairs, 'did:web:b.test', '3') as never, { corporation: true })).toMatchObject({
+        corporation: true,
+      })
+      const page = (await listChanges(
+        sqlPorts(t.db),
+        { fromBlock: 10, dids: ['did:web:b.test'], channels: ['corporation'] as never, limit: 100 },
+        10
+      )) as { blocks: { changes: { did: string; vsId: string; corporation: boolean }[] }[] }
+      expect(page.blocks.flatMap((b) => b.changes)).toMatchObject([
+        { did: 'did:web:b.test', vsId: '3', corporation: true },
+      ])
+    })
+
+    // ecosystem 4 moved from entry 3 to entry 1 at block 5, its window open until block 60, and is archived at block 10
+    async function archivedAfterMove(former: number) {
+      await t
+        .db('ecosystem_v')
+        .insert([
+          version(ecosystem({ entry_id: '4', id: '4', vs_id: String(former) }), 1, 5),
+          version(ecosystem({ entry_id: '4', id: '4', vs_id: '1' }), 5, 10),
+          version(ecosystem({ entry_id: '4', id: '4', vs_id: '1', archived: true }), 10, null),
+        ])
+      await t.db('ecosystem_vs_history').insert([
+        {
+          ecosystem_id: '4',
+          vs_id: String(former),
+          from_at: timeOf(1),
+          from_height: '1',
+          until_at: timeOf(5),
+          until_height: '5',
+          transition_until: timeOf(60),
+        },
+        { ecosystem_id: '4', vs_id: '1', from_at: timeOf(5), from_height: '5' },
+      ])
+      await event(10, 'ec', 'archive_ecosystem', { ecosystem_id: '4' })
+    }
+
+    test('an ecosystem it identifies as the former entry of a move is archived: ecosystems on its pair', async () => {
+      await world()
+      await rotatedOut()
+      await archivedAfterMove(3)
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:b.test', '3')?.bits.ecosystems).toBe(true)
+      expect(pairOf(out.pairs, 'did:web:eco.test', '1')?.bits.ecosystems).toBe(true)
+      expect(pairOf(out.pairs, 'did:web:b2.test', '3')).toBeUndefined()
+    })
+
+    test('the same when the DID is still the current identifier of its entry', async () => {
+      await world()
+      await archivedAfterMove(2)
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:a.test', '2')?.bits.ecosystems).toBe(true)
+    })
+
+    test('an ecosystem of the entry it last held, which it never identified, sets nothing on its pair', async () => {
+      await world()
+      await rotatedOut()
+      await t
+        .db('ecosystem_v')
+        .insert([
+          version(ecosystem({ vs_id: '3' }), 1, 10),
+          version(ecosystem({ vs_id: '3', archived: true }), 10, null),
+        ])
+      await t.db('ecosystem_vs_history').insert({ ecosystem_id: '4', vs_id: '3', from_at: timeOf(1), from_height: '1' })
+      await event(10, 'ec', 'archive_ecosystem', { ecosystem_id: '4' })
+      const out = await record()
+      expect(pairOf(out.pairs, 'did:web:b2.test', '3')?.bits.ecosystems).toBe(true)
+      expect(pairOf(out.pairs, 'did:web:b.test', '3')).toBeUndefined()
+    })
   })
 })

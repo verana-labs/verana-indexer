@@ -33,6 +33,8 @@ export interface MaterialSettings {
   now?: () => number
   // DIDs fetched per round
   chunk?: number
+  // bytes of bodies held before they are written ahead of the commit
+  flushBytes?: number
 }
 
 export const materialSettings = (s: {
@@ -122,7 +124,7 @@ async function ecosystemVtjscs(db: Db, dids: readonly string[], vprId: string): 
        AND EXISTS (
          SELECT 1 FROM resolver_vtjsc_did d
          JOIN did_evaluation_v ev ON ev.did = d.did AND ev.valid_from = d.eval_from AND ev.valid_to IS NULL
-         WHERE d.url = r.url)
+         WHERE d.url_digest = r.url_digest AND d.url = r.url)
      ORDER BY r.url`,
     [`vpr:verana:${vprId}:cs:`, [...dids]]
   )
@@ -234,17 +236,19 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
   const liveWave = async (db: Db, height: number, work: readonly StoredWork[]): Promise<MaterialWave> => {
     const dids = await didsToFetch(db, work)
     if (dids.length === 0) return { fetchedDids: 0, records: [], dids: [], attempted: [], vtjscUrls: [] }
-    const fetcher = blockFetcher(new DbMaterialStore(db), height, settings)
     const results: DidFetch[] = []
     const vtjscUrls = new Set<string>()
+    // written ahead of the commit: the block is not processed until the commit, and a rerun overwrites them
+    const writeAhead = async (done: FetchRecord[]): Promise<void> => {
+      for (const r of done) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
+      await db.transaction((trx) => new DbMaterialStore(trx).saveFetches(done, true))
+    }
+    const fetcher = blockFetcher(new DbMaterialStore(db), height, { ...settings, flush: writeAhead })
     const chunk = settings.chunk ?? WAVE_CHUNK
     for (let at = 0; at < dids.length; at += chunk) {
       results.push(...(await pool(dids.slice(at, at + chunk), settings.concurrency, (d) => fetcher.fetchDid(d))))
       if (at + chunk >= dids.length) break
-      // written ahead of the commit: the block is not processed until the commit, and a rerun overwrites them
-      const done = fetcher.drain()
-      for (const r of done) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
-      await db.transaction((trx) => new DbMaterialStore(trx).saveFetches(done, true))
+      await writeAhead(fetcher.drain())
     }
     await fetcher.fetchVtjscs(await ecosystemVtjscs(db, dids, await vprIdOf(db)))
     const records = fetcher.records()

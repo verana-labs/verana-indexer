@@ -8,6 +8,7 @@ import { ACCREDITATION } from '../../src/modules/ac/entities'
 import { seedAccreditations } from '../../src/modules/ac/seed'
 import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb, type TestDb } from '../db/core/harness'
+import { differences, expectedCounters, loggedCounters } from '../helper/m5b_counters'
 import { M5A1_DIR, M5A1_SYNTHETIC_DIR, RECORDING_SETS } from '../helper/recordings'
 
 // biome-ignore lint/suspicious/noExplicitAny: untyped JSON of exports and rows
@@ -241,6 +242,15 @@ describe('the synthetic continuations of the M5a1 chain', () => {
           const row = await current(t).where('entry_id', Number(item.entity_key)).first()
           expect(row).toMatchObject({ deleted: true, swept_height: null })
         }
+        const last = (await t.db('blocks').max('height as h').first()) as { h: string }
+        const height = Number(last.h)
+        expect({
+          height,
+          diff: differences(await expectedCounters(t.db, height), await loggedCounters(t.db, height)),
+        }).toEqual({
+          height,
+          diff: [],
+        })
       } finally {
         await t.close()
       }

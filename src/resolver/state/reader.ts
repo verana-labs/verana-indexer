@@ -1,5 +1,5 @@
 import { cleanText } from '../../core/encode'
-import { pgArray } from '../../core/pg_array'
+import { chunked, pgArray } from '../../core/pg_array'
 import { VersionStore } from '../../core/store/store'
 import { type Db, toNs, toRowNumber } from '../../core/types'
 import { StateReads } from '../../modules/ac/derived'
@@ -34,6 +34,7 @@ import type {
 import type { UnlistedOutcome } from '../material/evaluate'
 import { ns, text } from '../values'
 import { didKeysOf } from './did_keys'
+import { ecosystemMatchOf, ecosystemsOfEntries } from './ecosystem_match'
 import { inForce, inForceSql, Loader, type StatePoint } from './loader'
 
 type Row = Record<string, unknown>
@@ -278,7 +279,9 @@ export class SqlStateReader implements StateReader {
   private readonly vtjscs = new Loader<VtjscRow | null>(
     async (urls) => {
       const rows = (await inForce(
-        this.db('vtjsc_record_v').whereRaw('url = ANY(?::text[])', [pgArray(urls)]),
+        this.db('vtjsc_record_v')
+          .whereRaw('url_digest = ANY(ARRAY(SELECT resolver_digest(u) FROM unnest(?::text[]) AS u))', [pgArray(urls)])
+          .whereRaw('url = ANY(?::text[])', [pgArray(urls)]),
         this.point
       ).select('*')) as Row[]
       return new Map(
@@ -304,14 +307,37 @@ export class SqlStateReader implements StateReader {
     return this.vtjscs.get(url)
   }
 
-  // The records listed for the Ecosystem DID of the entry: those whose copy in force names a schema of an ecosystem the
-  // entry identifies (archived ones included), from the block stored for that ecosystem
-  async vtjscsOf(vsId: string): Promise<VtjscListing[]> {
-    const ecosystems = (await inForce(this.db('ecosystem_v').where('vs_id', vsId), this.point).select(
-      'entry_id'
-    )) as Row[]
-    if (ecosystems.length === 0) return []
-    const ecosystemIds = ecosystems.map((e) => idText(e.entry_id))
+  // The ecosystems the DID identifies at the block, archived ones included, as the `ecosystems` section selects them:
+  // only those of the entries that hold or held it can match
+  async ecosystemsOf(did: string): Promise<string[]> {
+    const rows = await this.identifierRows(did)
+    if (rows.length === 0) return []
+    const candidates = (await ecosystemsOfEntries(
+      inForce(this.db('ecosystem_v as v'), this.point, 'v'),
+      'v',
+      [...new Set(rows.map((r) => r.vsId))],
+      this.point.height
+    )
+      .orderBy('v.entry_id')
+      .select('v.entry_id', 'v.vs_id')) as Row[]
+    const out: string[] = []
+    for (const part of chunked(candidates)) {
+      const matched = await Promise.all(
+        part.map(async (c) => {
+          const moves = (await this.ecosystem(idText(c.entry_id)))?.moves ?? []
+          return ecosystemMatchOf(rows, this.point.timeNs, idText(c.vs_id), moves) ? idText(c.entry_id) : null
+        })
+      )
+      for (const id of matched) if (id !== null) out.push(id)
+    }
+    return out
+  }
+
+  // The records listed for the Ecosystem DID: those whose copy in force names a schema of an ecosystem the DID identifies
+  // (archived ones included), from the block stored for that ecosystem
+  async vtjscsOf(did: string): Promise<VtjscListing[]> {
+    const ecosystemIds = await this.ecosystemsOf(did)
+    if (ecosystemIds.length === 0) return []
     const schemaRows = (await inForce(
       this.db('credential_schema_v').whereRaw('ecosystem_id = ANY(?::int8[])', [pgArray(ecosystemIds)]),
       this.point

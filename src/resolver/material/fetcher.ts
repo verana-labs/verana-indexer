@@ -6,6 +6,7 @@ import { readPresentation } from './presentation'
 import { Scheduler } from './scheduler'
 import {
   applyFetch,
+  type FetchedCopy,
   type FetchRecord,
   type InForce,
   inForce,
@@ -25,12 +26,15 @@ export const transportFetch =
 
 export const DID_BUDGET_MS = 30_000
 
+// Fetched bytes held in memory before they are written to the store
+export const FLUSH_BYTES = 32 * 1024 * 1024
+
 export interface FetcherOptions {
   // the block whose fetches these are
   height: number
   fetch: FetchFn
-  // the state of a URL before this block's fetches, or with them once they were drained
-  state: (url: string, drained: boolean) => Promise<ResourceState>
+  // the state of a URL as a resource of one kind before this block's fetches, or with them once they were drained
+  state: (url: string, kind: ResourceKind, drained: boolean) => Promise<ResourceState>
   // fetches in flight at once, and per host
   concurrency: number
   perHost: number
@@ -39,6 +43,9 @@ export interface FetcherOptions {
   now?: () => number
   // the time of a block, for a reader of evaluations
   timeOfHeight?: (height: number) => Promise<bigint | null>
+  // writes fetches to the store once the bytes held pass `flushBytes`; they are then read back from `state`
+  flush?: (records: FetchRecord[]) => Promise<void>
+  flushBytes?: number
 }
 
 interface Timed {
@@ -79,37 +86,56 @@ export interface DidFetch {
   budgetExceeded: boolean
 }
 
-// Fetches the material of DIDs at one block. Each URL is fetched once per block, whoever needs it.
+// A URL is a different resource for each kind that names it
+const keyOf = (url: string, kind: ResourceKind): string => `${url}\0${kind}`
+
+interface Entry {
+  state: ResourceState
+  record?: FetchRecord
+}
+
+// the bytes an entry keeps: its fetch and the earlier copy a failed fetch leaves in force
+const bytesOf = (e: Entry): number =>
+  (e.record?.ok ? e.record.bytes.length : 0) +
+  (e.state.copy && e.state.copy !== e.record ? e.state.copy.bytes.length : 0)
+
+// Fetches the material of DIDs at one block. Each URL is fetched once per block and kind, whoever needs it.
 export class MaterialFetcher implements ResourceReader {
   private readonly scheduler: Scheduler
-  private readonly book = new Map<string, { state: ResourceState; record?: FetchRecord }>()
-  private readonly entries = new Map<string, Promise<{ state: ResourceState; record?: FetchRecord }>>()
+  private readonly book = new Map<string, Entry>()
+  private readonly entries = new Map<string, Promise<Entry>>()
   private readonly fetches = new Map<string, Promise<Timed>>()
   private readonly drained = new Set<string>()
   private readonly now: () => number
   private readonly budgetMs: number
+  private readonly flushBytes: number
+  private held = 0
+  private flushing: Promise<number> | null = null
 
   constructor(private readonly opts: FetcherOptions) {
     this.scheduler = new Scheduler(opts.concurrency, opts.perHost)
     this.now = opts.now ?? Date.now
     this.budgetMs = opts.didBudgetMs ?? DID_BUDGET_MS
+    this.flushBytes = opts.flushBytes ?? FLUSH_BYTES
   }
 
-  private entry(url: string): Promise<{ state: ResourceState; record?: FetchRecord }> {
-    let p = this.entries.get(url)
+  private entry(url: string, kind: ResourceKind): Promise<Entry> {
+    const key = keyOf(url, kind)
+    let p = this.entries.get(key)
     if (!p) {
-      p = this.opts.state(url, this.drained.has(url)).then((state) => {
-        const e = { state }
-        this.book.set(url, e)
+      p = this.opts.state(url, kind, this.drained.has(key)).then((state) => {
+        const e: Entry = { state }
+        this.book.set(key, e)
+        this.held += bytesOf(e)
         return e
       })
-      this.entries.set(url, p)
+      this.entries.set(key, p)
     }
     return p
   }
 
-  async inForce(url: string): Promise<InForce> {
-    return inForce((await this.entry(url)).state)
+  async inForce(url: string, kind: ResourceKind): Promise<InForce> {
+    return inForce((await this.entry(url, kind)).state)
   }
 
   async timeOfHeight(height: number): Promise<bigint | null> {
@@ -127,10 +153,50 @@ export class MaterialFetcher implements ResourceReader {
   // The fetches so far, to be stored now: the fetcher forgets them and reads them back from the store if asked again
   drain(): FetchRecord[] {
     const out = this.records()
-    for (const r of out) {
-      this.drained.add(r.url)
-      this.book.delete(r.url)
-      this.entries.delete(r.url)
+    this.release(out)
+    return out
+  }
+
+  private release(records: readonly FetchRecord[]): void {
+    for (const r of records) {
+      const key = keyOf(r.url, r.kind)
+      const e = this.book.get(key)
+      if (e) this.held -= bytesOf(e)
+      this.drained.add(key)
+      this.book.delete(key)
+      this.entries.delete(key)
+    }
+  }
+
+  // Writes the fetches so far to the store when the bytes held pass the threshold; one flush at a time
+  private async relieve(): Promise<void> {
+    const flush = this.opts.flush
+    if (!flush) return
+    while (this.held > this.flushBytes) {
+      if (!this.flushing) {
+        this.flushing = (async () => {
+          const out = this.records()
+          if (out.length === 0) return 0
+          await flush(out)
+          this.release(out)
+          return out.length
+        })().finally(() => {
+          this.flushing = null
+        })
+      }
+      if ((await this.flushing) === 0) return
+    }
+  }
+
+  // The copy of a URL in force, without keeping what had to be read from the store for it
+  private async copyOf<T>(url: string, kind: ResourceKind, use: (copy: FetchedCopy | null) => T): Promise<T> {
+    const key = keyOf(url, kind)
+    const e = await this.entry(url, kind)
+    const out = use(inForce(e.state).copy)
+    if (e.record === undefined && this.book.get(key) === e) {
+      this.held -= bytesOf(e)
+      this.book.delete(key)
+      this.entries.delete(key)
     }
     return out
   }
@@ -142,19 +208,22 @@ export class MaterialFetcher implements ResourceReader {
     valid: (bytes: Uint8Array, url: string) => boolean,
     skip: boolean
   ): Promise<Timed> {
-    const known = this.fetches.get(url)
+    const key = keyOf(url, kind)
+    const known = this.fetches.get(key)
     if (known) return known
     const run = async (): Promise<Timed> => {
-      const e = await this.entry(url)
       const height = this.opts.height
       let record: FetchRecord
       let ms = 0
-      if (skip) record = { ok: false, url, kind, height, error: 'TIMEOUT' }
+      // the earlier copy is read once the fetch has its slot, so that only the fetches in flight hold one
+      const { e, result, startedAt } = await this.scheduler.run(hostOf(url), async () => {
+        const e = await this.entry(url, kind)
+        if (skip) return { e, result: null, startedAt: 0 }
+        const at = this.now()
+        return { e, result: await this.opts.fetch(url), startedAt: at }
+      })
+      if (result === null) record = { ok: false, url, kind, height, error: 'TIMEOUT' }
       else {
-        const { result, startedAt } = await this.scheduler.run(hostOf(url), async () => {
-          const at = this.now()
-          return { result: await this.opts.fetch(url), startedAt: at }
-        })
         ms = this.now() - startedAt
         if (!result.ok) record = { ok: false, url, kind, height, error: result.code }
         else if (!valid(result.bytes, url)) record = { ok: false, url, kind, height, error: 'UNREACHABLE' }
@@ -171,12 +240,15 @@ export class MaterialFetcher implements ResourceReader {
           }
         }
       }
+      const before = bytesOf(e)
       e.record = record
       e.state = applyFetch(e.state, record)
+      if (this.book.get(key) === e) this.held += bytesOf(e) - before
+      await this.relieve()
       return { ms }
     }
     const p = run()
-    this.fetches.set(url, p)
+    this.fetches.set(key, p)
     return p
   }
 
@@ -222,8 +294,7 @@ export class MaterialFetcher implements ResourceReader {
       exceeded = (await this.level(out.presentationUrls, 'LINKED_VP', isJsonObject, used)) || exceeded
       const vtjsc = new Set<string>()
       for (const url of out.presentationUrls) {
-        const copy = (await this.inForce(url)).copy
-        const read = copy ? readPresentation(copy.bytes, doc) : null
+        const read = await this.copyOf(url, 'LINKED_VP', (copy) => (copy ? readPresentation(copy.bytes, doc) : null))
         for (const c of read?.credentials ?? []) if (c.vtjscUrl !== null) vtjsc.add(c.vtjscUrl)
       }
       out.vtjscUrls = [...vtjsc].sort()
@@ -239,7 +310,7 @@ export class MaterialFetcher implements ResourceReader {
   }
 
   private async documentIn(url: string, did: string): Promise<ParsedDidDocument | null> {
-    const copy = (await this.inForce(url)).copy
+    const copy = (await this.inForce(url, 'DID_DOCUMENT')).copy
     return copy ? parseDidDocument(copy.bytes, did) : null
   }
 }

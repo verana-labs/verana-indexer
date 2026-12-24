@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals'
 import { parseDidDocument } from '../../../../src/resolver/material/did_document'
 import { sriOracle } from '../../../helper/resolver/signer'
+import { validator } from '../../../spec/m8/_schemas'
 
 // The verification methods a DID Document lists under assertionMethod (IDX-VT-EVAL-12, L5963)
 const DID = 'did:web:a.test'
@@ -74,5 +75,60 @@ describe('assertionMethod', () => {
   test('no assertionMethod lists nothing; bytes of another DID are no document', () => {
     expect(listed({ id: DID, verificationMethod: [mk(`${DID}#k1`)] })).toEqual([])
     expect(listed({ id: 'did:web:other.test', assertionMethod: [mk('#k1')] })).toBeNull()
+  })
+})
+
+describe('services', () => {
+  const entries = (service: unknown[]) => parseDidDocument(JSON.stringify({ id: DID, service }), DID)?.services ?? []
+
+  test('the members of an entry other than id, type and serviceEndpoint are kept as published', () => {
+    const published = {
+      id: `${DID}#v1`,
+      type: 'did-communication',
+      priority: 0,
+      recipientKeys: ['#key-1'],
+      accept: ['didcomm/aip2;env=rfc19'],
+      description: null,
+      serviceEndpoint: 'https://a.test/didcomm',
+    }
+    expect(entries([published])).toEqual([published])
+  })
+
+  test('id and type are read as before: a list keeps its text items, a missing type is empty', () => {
+    expect(entries([{ id: `${DID}#a`, type: ['MCP', 7], serviceEndpoint: 'u', note: 1 }])).toEqual([
+      { id: `${DID}#a`, type: ['MCP'], serviceEndpoint: 'u', note: 1 },
+    ])
+    expect(
+      entries([
+        { id: `${DID}#b`, type: 5, serviceEndpoint: 'u' },
+        { id: `${DID}#c`, serviceEndpoint: 'u' },
+      ])
+    ).toEqual([
+      { id: `${DID}#b`, type: '', serviceEndpoint: 'u' },
+      { id: `${DID}#c`, type: '', serviceEndpoint: 'u' },
+    ])
+  })
+
+  test('whatever members a controller publishes, the entry still has the shape of the response', () => {
+    const valid = validator('response', 'ServiceEndpoint')
+    const odd = [
+      { id: `${DID}#1`, type: 'X', serviceEndpoint: 'u', '': 1, 'a b': [1, { c: null }], é: 'é' },
+      JSON.parse(`{"id":"${DID}#2","type":["X"],"serviceEndpoint":{"uri":"u"},"__proto__":{"type":5},"constructor":7}`),
+      {
+        id: `${DID}#3`,
+        type: 'X',
+        serviceEndpoint: ['u'],
+        properties: 1,
+        required: 'no',
+        $ref: '#',
+        additionalProperties: false,
+      },
+      { id: `${DID}#4`, type: ['X', 3, null], serviceEndpoint: 'u', priority: 'high', routingKeys: [[], {}] },
+    ]
+    const kept = entries(odd)
+    expect(kept).toHaveLength(odd.length)
+    for (const service of kept) expect(valid(JSON.parse(JSON.stringify(service)))).toBe(true)
+    expect(Object.keys(kept[0]).sort()).toEqual(['', 'a b', 'id', 'serviceEndpoint', 'type', 'é'])
+    expect(Object.getPrototypeOf(kept[1])).toBe(Object.prototype)
   })
 })

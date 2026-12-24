@@ -4,7 +4,7 @@ import { isoOrNull } from '../../resolver/eval/util'
 import { stable } from '../../resolver/stream'
 import { badRequest } from '../framework/errors'
 import type { RouteCtx } from '../framework/route'
-import { accountList, cursorParam, didList, enumParam, idParam, limitParam, p, textDigest } from './params'
+import { accountList, cursorParam, didList, enumParam, idParam, isStoredId, limitParam, p, textDigest } from './params'
 import type { DidRow, DidsAfter, Selector, VtPorts } from './types'
 
 export interface ListDidsParams extends Selector {
@@ -28,10 +28,12 @@ function decodeCursor(text: string, fingerprint: string): DidsAfter {
     v.length !== 5 ||
     v[0] !== fingerprint ||
     typeof v[1] !== 'string' ||
-    !/^[0-9]+$/.test(v[1]) ||
+    !isStoredId(v[1]) ||
     (v[2] !== 'CURRENT' && v[2] !== 'FORMER') ||
-    typeof v[3] !== 'number' ||
-    typeof v[4] !== 'string'
+    !Number.isSafeInteger(v[3]) ||
+    v[3] < 0 ||
+    typeof v[4] !== 'string' ||
+    v[4].includes('\u0000')
   ) {
     throw badRequest('cursor is not valid')
   }

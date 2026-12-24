@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { persistedFields } from '../../../../src/core/store/entity_table'
 import type { Batch, ChainEvent, DecodedMsg, EntityDef, Fields, HandlerCtx } from '../../../../src/core/types'
 import { accreditationUnit } from '../../../../src/modules/ac/accreditation'
+import { readMetrics } from '../../../../src/modules/ac/derived/u2_counters'
 import { endAccreditation } from '../../../../src/modules/ac/end'
 import { ACCREDITATION } from '../../../../src/modules/ac/entities'
 import { CREDENTIAL_SCHEMA } from '../../../../src/modules/cs/entities'
@@ -407,6 +408,39 @@ describe('ends (R7-R9 R11-R13 R15 R17)', () => {
     expect(skipped.changes).toMatchObject({ deleted: true, swept_height: null })
     await run('expire_accreditation', 105, { accreditation_id: '1', ...now(105) }, { proposal: true })
     expect(await acAt(1, 105)).toMatchObject({ swept_height: null, deleted_height: 101n })
+  })
+
+  test('expire_accreditation_skipped takes the entry off the children of its validator once', async () => {
+    const children = async (): Promise<bigint | undefined> =>
+      (await readMetrics(t.db, { kind: 'ACCREDITATION', ids: [1], metrics: ['children'] }, 1000, true))
+        .get(1)
+        ?.get('children')
+    const flush = (height: number) => t.db.transaction((trx) => t.metrics.flush(trx, height))
+    await create(10, 1)
+    await run(
+      'self_create_accreditation',
+      12,
+      {
+        accreditation_id: '2',
+        schema_id: '3',
+        vs_id: '7',
+        role: 'ISSUER',
+        ...now(12),
+        validator_accreditation_id: '1',
+        effective_from: iso(timeAt(12)),
+      },
+      { value: { validation_fees: '4', verification_fees: '6', effective_until: iso(timeAt(50)) } }
+    )
+    await flush(12)
+    expect(await children()).toBe(1n)
+
+    await run('expire_accreditation_skipped', 101, { accreditation_id: '2', ...now(101) }, { proposal: true })
+    await flush(101)
+    expect(await children()).toBe(0n)
+
+    await run('expire_accreditation_skipped', 102, { accreditation_id: '2', ...now(102) }, { proposal: true })
+    await flush(102)
+    expect(await children()).toBe(0n)
   })
 })
 

@@ -431,6 +431,24 @@ describe('block times', () => {
     expect(await lastBlocksBefore(t.db, [])).toEqual([])
   })
 
+  test('lastBlocksBefore answers more windows than one statement takes parameters for', async () => {
+    await t.db.transaction((trx) => ensureBlockPartitions(trx, 10, 1000))
+    const heights = [1, 2, 3, 5, 6]
+    await t.db('blocks').insert(
+      heights.map((h) => ({
+        height: String(h),
+        time_ns: timeAt(h * 10).toString(),
+        hash: 'AA',
+        tx_count: 0,
+        segment: 1,
+      }))
+    )
+    const times = [15, 25, 35, 55, 61]
+    const queries = Array.from({ length: 45_000 }, (_, i) => ({ timeNs: timeAt(times[i % times.length]), from: 1 }))
+    const expected = [1, 2, 3, 5, null]
+    expect(await lastBlocksBefore(t.db, queries)).toEqual(queries.map((_, i) => expected[i % expected.length]))
+  })
+
   test('the resolver reads the ends of many closed rows in a fixed number of queries', async () => {
     await t.db.transaction((trx) => ensureBlockPartitions(trx, 10, 1000))
     await t.db('blocks').insert(

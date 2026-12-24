@@ -38,6 +38,28 @@ describe('trust_data envelope', () => {
     expect(data?.evidence).toBeDefined()
   })
 
+  test('the controller credential is the one of the issuer even when the DID presents it too', async () => {
+    const state = baseline()
+    const b = ev(state, DID.b)
+    b.credentials.push(structuredClone(cr(state, 'oc-a')))
+    b.presentations.push({
+      serviceId: `${DID.b}#vpr-schemas-2-vtc-vp`,
+      endpoint: 'https://b.test/vp/2.json',
+      fetched: true,
+      signatureValid: true,
+      error: null,
+      credentialKeys: ['oc-a'],
+    })
+    const p = point(state)
+    const data = await trustDataOf(createResolver(readerOf(p), contextOf(p)), '3', {
+      full: true,
+      sections: new Set(['identity']),
+      serviceTypes: null,
+    })
+    const identity = data?.identity as Record<string, { id: string; presentedBy?: string; trusted: boolean } | null>
+    expect(identity.controller).toMatchObject({ id: 'https://creds.test/oc-a.json', presentedBy: DID.a, trusted: true })
+  })
+
   test('services are narrowed by type, presentations are not', async () => {
     const none = await trustDataOf(resolver(), '2', {
       full: false,

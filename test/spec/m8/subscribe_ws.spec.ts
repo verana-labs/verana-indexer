@@ -248,6 +248,70 @@ describe('protocol', () => {
   })
 })
 
+describe('an id or a DID that no entry holds', () => {
+  let api: Api
+  let chain: Chain
+  const sockets: WsClient[] = []
+  beforeAll(async () => {
+    api = await startWorldApi(timelineUpTo(0), 'sub_nothing')
+    chain = chainAfter(api, 0)
+  })
+  afterAll(async () => {
+    for (const s of sockets) s.close()
+    await api?.close()
+  })
+  const connect = async (): Promise<WsClient> => {
+    const ws = await open(api)
+    sockets.push(ws)
+    await ws.next()
+    return ws
+  }
+  const change = (n: number): Promise<number> =>
+    chain.step(
+      (s) => {
+        const { proof } = ev(s, DID.a).credentials[0]
+        proof.ok = !proof.ok
+      },
+      { events: [EVT('ac', 'trigger_resolver', { vs_id: '2', vid: DID.a }, n)], fetches: [DID.a] }
+    )
+
+  it.each([
+    ['a corporationId of 2^63', { corporationId: '9223372036854775808' }],
+    ['a corporationId of 100 digits', { corporationId: '9'.repeat(100) }],
+    ['a schema id of 2^64', { schemaIds: ['18446744073709551616'] }],
+    ['a DID with U+0000 that includes issuers', { dids: ['did:x:\u0000'], includeIssuers: true }],
+  ])('%s is accepted, selects nothing and the other connections still receive the block', async (_n, selector) => {
+    const victim = await connect()
+    await sub(victim, { channels: { trust: true } })
+    const attacker = await connect()
+    expect((await sub(attacker, { ...selector, channels: { trust: true } })).type).toBe('subscribed')
+    const h = await change(51)
+    const [seen] = await victim.blocks(1, 5000)
+    const [none] = await attacker.blocks(1, 5000)
+    expect({ victim: [seen.block, seen.changes.length > 0], attacker: [none.block, none.changes] }).toEqual({
+      victim: [String(h), true],
+      attacker: [String(h), []],
+    })
+    attacker.close()
+    victim.close()
+  })
+
+  it('the largest stored id is an ordinary id', async () => {
+    const victim = await connect()
+    await sub(victim, { channels: { trust: true } })
+    const other = await connect()
+    expect((await sub(other, { corporationId: '9223372036854775807', channels: { trust: true } })).type).toBe(
+      'subscribed'
+    )
+    const h = await change(52)
+    const [seen] = await victim.blocks(1, 5000)
+    const [none] = await other.blocks(1, 5000)
+    expect([seen.block, none.block, none.changes]).toEqual([String(h), String(h), []])
+    other.close()
+    victim.close()
+  })
+})
+
 describe('List Changes returns what the stream delivered', () => {
   let api: Api
   let chain: Chain

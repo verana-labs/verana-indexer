@@ -9,7 +9,7 @@ import type { Options, ValidateFunction } from 'ajv'
 import Ajv2020 from 'ajv/dist/2020'
 import equal from 'ajv/dist/runtime/equal'
 import { LinearRegExp } from './linear_regexp'
-import { brokenRule } from './schema_structure'
+import { brokenRule, documentOf } from './schema_structure'
 import { rfc3986Resolver } from './uri_reference'
 
 // the library types it as a namespace
@@ -109,10 +109,21 @@ function validator(): Ajv2020 {
   return ajv
 }
 
+// Members the library gives a meaning although 2020-12 defines none
+const OUTSIDE_2020 = ['nullable', 'id', '$async']
+
+// A copy without those members in the subschemas 2020-12 defines; property names and the values of `const`, `enum`,
+// `default` and `examples` are not subschemas
+function withoutOutsideKeywords(schema: Record<string, unknown>): Record<string, unknown> {
+  const copy = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>
+  for (const node of documentOf(copy)?.at.values() ?? []) for (const keyword of OUTSIDE_2020) delete node[keyword]
+  return copy
+}
+
 function compile(schema: Record<string, unknown>): ValidateFunction | null {
   try {
     if (brokenRule(schema) !== null) return null
-    return validator().compile(schema)
+    return validator().compile(withoutOutsideKeywords(schema))
   } catch {
     return null
   }

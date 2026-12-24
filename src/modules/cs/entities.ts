@@ -24,7 +24,7 @@ export const CREDENTIAL_SCHEMA: EntityDef = {
   fields: [
     stored('id', 'int8', encoders.int64, { source: 'event schema_id' }),
     stored('ecosystem_id', 'int8', encoders.int64, { source: 'decoded ecosystem_id' }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now' }),
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     stored('archived', 'bool', encoders.bool, { source: 'false; decoded archive on archive_credential_schema' }),
     stored('issuer_grantor_accreditation_validity_period', 'int4', encoders.int32, {
       source: 'decoded value of the OptionalUInt32, 0 when absent; event on update',
@@ -70,7 +70,7 @@ export const CREDENTIAL_SCHEMA: EntityDef = {
       source: 'sha384 SRI of json_schema without $id, computed once',
     }),
     stored('ecs_kind', 'text', encoders.text, { nullable: true, source: 'ECS kind of the digest, null for any other' }),
-    stored('archived_at', 'int8', encoders.time('sub'), {
+    stored('archived_at', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'block time of the archive that set archived; null otherwise and for a genesis schema',
     }),

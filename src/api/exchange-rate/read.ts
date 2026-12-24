@@ -4,8 +4,6 @@ import type { EntityDef, Json } from '../../core/types'
 import { EXCHANGE_RATE, EXCHANGE_RATE_AUTHORIZATION } from '../../modules/xr/entities'
 import { atHeight, type RouteCtx } from '../framework'
 
-const INT64_MAX = BigInt('9223372036854775807')
-
 const encodeOf = (def: EntityDef, name: string, value: unknown): Json => {
   const field = itemFields(def).get(name)
   if (!field) throw new Error(`${def.type}: no field ${name}`)
@@ -76,10 +74,7 @@ export const ratesAt = (ctx: RouteCtx): Knex.QueryBuilder =>
 export const authorizationsAt = (ctx: RouteCtx): Knex.QueryBuilder =>
   atHeight(ctx.db('exchange_rate_authorization_v as v'), ctx.view, { alias: 'v', current: true })
 
-// `expires` strictly later than the time; nothing is later than the largest time the column holds, and a time below
-// the smallest keeps every row
+// `expires` strictly later than the time
 export function whereExpiresAfter(query: Knex.QueryBuilder, after: bigint): Knex.QueryBuilder {
-  if (after >= INT64_MAX) return query.whereRaw('false')
-  if (after < -INT64_MAX - 1n) return query
   return query.where('v.expires', '>', after.toString())
 }

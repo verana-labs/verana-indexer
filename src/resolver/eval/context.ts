@@ -73,8 +73,8 @@ export class EvalCx {
     return this.once(`vtjsc:${url}`, () => this.reader.vtjsc(url))
   }
 
-  vtjscsOf(vsId: string): Promise<VtjscListing[]> {
-    return this.once(`vtjscs:${vsId}`, () => this.reader.vtjscsOf(vsId))
+  vtjscsOf(did: string): Promise<VtjscListing[]> {
+    return this.once(`vtjscs:${did}`, () => this.reader.vtjscsOf(did))
   }
 
   material(did: string): Promise<DidMaterial | null> {

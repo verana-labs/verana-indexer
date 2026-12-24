@@ -19,6 +19,7 @@ type Row = Record<string, unknown>
 
 const SQL_CAST: Record<string, string> = {
   int8: 'int8',
+  time: 'numeric',
   int4: 'int4',
   numeric: 'numeric',
   bool: 'bool',

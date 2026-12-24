@@ -17,8 +17,10 @@ import type {
   VtjscListing,
   VtjscRow,
 } from '../../src/resolver/eval/types'
+import { compareIds } from '../../src/resolver/eval/util'
 import { type ListingWorld, qualifiesForListing } from '../../src/resolver/eval/vtjscs'
 import { schemaIdOfRef } from '../../src/resolver/material/vtjsc'
+import { ecosystemMatchOf } from '../../src/resolver/state/ecosystem_match'
 import type {
   BlockInput,
   CredentialsOfResult,
@@ -210,8 +212,18 @@ export function readerOf(p: EvalPoint): StateReader {
       const r = s.vtjsc.find((v) => v.url === url)
       return r ? vtjscRow(r) : null
     },
-    async vtjscsOf(vsId) {
-      const ecosystems = s.ecosystems.filter((e) => e.vsId === vsId)
+    async ecosystemsOf(did) {
+      const rows = await this.identifierRows(did)
+      const out: string[] = []
+      for (const e of [...s.ecosystems].sort((a, b) => compareIds(a.id, b.id))) {
+        const moves = (await this.ecosystem(e.id))?.moves ?? []
+        if (ecosystemMatchOf(rows, instantNs(p.time), e.vsId, moves)) out.push(e.id)
+      }
+      return out
+    },
+    async vtjscsOf(did) {
+      const identified = await this.ecosystemsOf(did)
+      const ecosystems = s.ecosystems.filter((e) => identified.includes(e.id))
       const out: VtjscListing[] = []
       for (const r of s.vtjsc) {
         const row = vtjscRow(r)

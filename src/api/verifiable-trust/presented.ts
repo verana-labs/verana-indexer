@@ -15,12 +15,13 @@ import {
   boolParam,
   cursorParam,
   didList,
+  digestParam,
+  isStoredId,
   limitParam,
   p,
   schemaIdList,
   strictList,
   textDigest,
-  textParam,
 } from './params'
 import type { VtPorts, VtView } from './types'
 
@@ -81,13 +82,7 @@ function decodeCursor(text: string, fingerprint: string): string {
   } catch {
     throw badRequest('cursor is not valid')
   }
-  if (
-    !Array.isArray(v) ||
-    v.length !== 2 ||
-    v[0] !== fingerprint ||
-    typeof v[1] !== 'string' ||
-    !/^[0-9]+$/.test(v[1])
-  ) {
+  if (!Array.isArray(v) || v.length !== 2 || v[0] !== fingerprint || typeof v[1] !== 'string' || !isStoredId(v[1])) {
     throw badRequest('cursor is not valid')
   }
   return v[1]
@@ -235,7 +230,7 @@ async function itemOf(view: VtView, l: Listed, params: PresentedParams, request:
 }
 
 export const presentedParams = () => [
-  p('jsonSchemaDigestSri', textParam),
+  p('jsonSchemaDigestSri', digestParam),
   p('schemaIds', schemaIdList),
   p(
     'ecosystemIds',

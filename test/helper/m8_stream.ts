@@ -106,8 +106,9 @@ function readsOf(p: EvalPoint): StreamReads {
       }
       return ids(s.accreditations.filter((a) => below.has(a.id)).map((a) => a.vsId))
     },
-    ecosystems: async (vs) =>
-      ecosystemsOf(vs)
+    ecosystems: async (ids) =>
+      s.ecosystems
+        .filter((e) => ids.includes(e.id))
         .sort((a, b) => compareIds(a.id, b.id))
         .map((e) => ({
           id: e.id,

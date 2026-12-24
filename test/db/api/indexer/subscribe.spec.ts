@@ -6,7 +6,9 @@ import WebSocket from 'ws'
 import { apiConfig } from '../../../../src/api/config'
 import eventsRoute from '../../../../src/api/indexer/events.route'
 import type { IndexerEvent } from '../../../../src/api/indexer/indexer_event'
+import { registerRoutingResolver, unregisterRoutingResolver } from '../../../../src/api/indexer/routing'
 import { type PeerSocket, SUBSCRIBE_PATH } from '../../../../src/api/indexer/subscribe'
+import { vsRoutingResolver } from '../../../../src/api/verifiable-service/routing'
 import { Applier } from '../../../../src/core/apply/applier'
 import { encodeTimeNs } from '../../../../src/core/encode'
 import { RecordingSource } from '../../../../src/core/fetch/recording_source'
@@ -90,7 +92,11 @@ async function open(
   const f = await openApiFixture({
     replay: false,
     routes: [eventsRoute],
-    config: { blockIntervalMs: options.blockIntervalMs ?? 200, ws: wsConfig(options.ws) },
+    config: {
+      blockIntervalMs: options.blockIntervalMs ?? 200,
+      pollIntervalMs: options.blockIntervalMs ?? 200,
+      ws: wsConfig(options.ws),
+    },
   })
   if (options.replayTo !== undefined) await advance(f, SEG1, options.replayTo, { commitBlocks: 100 })
   return f
@@ -1073,4 +1079,93 @@ describe('load', () => {
     one.close()
     for (const p of others) p.close()
   }, 120_000)
+
+  describe('resolving the names of the filters', () => {
+    beforeAll(() => registerRoutingResolver('vs', vsRoutingResolver))
+    afterAll(() => unregisterRoutingResolver('vs'))
+
+    // statements that read the tables the names are resolved from
+    const countResolution = (f: ApiFixture): { count: () => number; stop: () => void } => {
+      let n = 0
+      const on = (q: { sql: string }): void => {
+        if (/verifiable_service_v|vid_history/.test(q.sql)) n++
+      }
+      f.t.db.on('query', on)
+      return { count: () => n, stop: () => void f.t.db.removeListener('query', on) }
+    }
+
+    const named = (n: number): Record<string, unknown> => ({
+      vs_ids: [String(1 + n)],
+      vids: [`did:web:v${n}`],
+      vs_accounts: [toBech32('verana', new Uint8Array(20).fill(1 + (n % 200)))],
+      corporation_id: String(1 + (n % 7)),
+    })
+
+    const subscribeStub = async (f: ApiFixture, filter: Record<string, unknown>): Promise<Stub> => {
+      const stub = stubSocket()
+      f.api.subscriptions.accept(stub)
+      await until(() => stub.sent.length >= 1)
+      stub.emit('message', Buffer.from(JSON.stringify({ action: 'subscribe', ...filter })))
+      await until(() => stub.sent.length >= 2)
+      return stub
+    }
+
+    test('a block with no item resolves no name and every subscriber gets the same heartbeat', async () => {
+      f = await open({ replayTo: 340, blockIntervalMs: 60_000 })
+      const peers: Peer[] = []
+      for (let i = 0; i < 4; i++) {
+        const p = await Peer.connect(f)
+        await p.ready()
+        await p.subscribe(i === 0 ? {} : named(i))
+        peers.push(p)
+      }
+      const stats = f.api.subscriptions.stats
+      const before = stats.resolutions
+      const seen = countResolution(f)
+      try {
+        await extend(f, [{ height: 341 }, { height: 342 }])
+        await Promise.all(peers.map((p) => p.untilBlock(342)))
+      } finally {
+        seen.stop()
+      }
+      expect(seen.count()).toBe(0)
+      expect(stats.resolutions - before).toBe(0)
+      for (const p of peers) {
+        expect(p.blocksSeen().map((m) => m.block)).toEqual(['341', '342'])
+        for (const m of p.blocksSeen()) {
+          expect(m).toEqual({
+            type: 'block',
+            block: m.block,
+            block_time: await timeOfBlock(f, Number(m.block)),
+            events: [],
+          })
+        }
+        p.close()
+      }
+    }, 60_000)
+
+    test('a block with items costs the same number of statements for one filter and for 1,000 distinct filters', async () => {
+      f = await open({ replayTo: 340, blockIntervalMs: 60_000 })
+      const stats = f.api.subscriptions.stats
+      const first = await subscribeStub(f, named(0))
+      const measure = async (height: number, stubs: Stub[]): Promise<{ statements: number; resolutions: number }> => {
+        const before = stats.resolutions
+        const seen = countResolution(f)
+        try {
+          await extend(f, [{ height, items: 2 }])
+          await until(() => stubs.every((s) => s.sent.length >= 3), 30_000)
+        } finally {
+          seen.stop()
+        }
+        return { statements: seen.count(), resolutions: stats.resolutions - before }
+      }
+      const one = await measure(341, [first])
+      const stubs = [first]
+      for (let i = 1; i < 1000; i++) stubs.push(await subscribeStub(f, named(i)))
+      const many = await measure(342, stubs)
+      expect(one.resolutions).toBe(1)
+      expect(one.statements).toBeGreaterThan(0)
+      expect(many).toEqual(one)
+    }, 120_000)
+  })
 })

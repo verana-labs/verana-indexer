@@ -1,8 +1,11 @@
 import { buildCorsSettings, type CorsSettings } from '../services/api/cors_settings'
 
 export interface ApiConfig {
-  // expected block interval; the status route reports it and the fallback poll uses it
+  // expected block interval: announced to clients, who take twice it as the liveness timeout, and the base of the
+  // heartbeat age limit
   blockIntervalMs: number
+  // how often the API looks for a new block when no event tells it, and the wait of the subscription retries
+  pollIntervalMs: number
   // per-request deadline: past it the answer is 503, never a partial page
   requestTimeoutMs: number
   retryAfterSeconds: number
@@ -45,7 +48,8 @@ const int = (value: string | undefined, fallback: number): number => {
 
 export function apiConfig(env: NodeJS.ProcessEnv = process.env, over: Partial<ApiConfig> = {}): ApiConfig {
   return {
-    blockIntervalMs: int(env.BLOCK_INTERVAL_MS, 1000),
+    blockIntervalMs: int(env.BLOCK_INTERVAL_MS, 6000),
+    pollIntervalMs: int(env.NODE_POLL_INTERVAL_MS, 1000),
     requestTimeoutMs: int(env.API_REQUEST_TIMEOUT_MS, 10_000),
     retryAfterSeconds: int(env.API_RETRY_AFTER_SECONDS, 5),
     maxQueryBytes: 16 * 1024,

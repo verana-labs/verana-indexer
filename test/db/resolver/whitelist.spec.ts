@@ -56,6 +56,53 @@ describe('ECS whitelist versions', () => {
     ])
   })
 
+  const versions = () => t.db('ecs_whitelist_version').orderBy('from_height').select('from_height', 'ecosystem_ids')
+
+  test('a list that comes back after one that no block was processed with opens no version', async () => {
+    await syncEcsWhitelist(t.db, listed('1'), 1)
+    await syncEcsWhitelist(t.db, listed('2'), 4)
+    expect(await syncEcsWhitelist(t.db, listed('1'), 4)).toBe(false)
+    expect(await versions()).toEqual([{ from_height: '1', ecosystem_ids: ['1'] }])
+    expect((await ecsWhitelistAt(t.db, 9))?.fromHeight).toBe(1)
+  })
+
+  test('a list that comes back after one a block was processed with is a version of its own', async () => {
+    await syncEcsWhitelist(t.db, listed('1'), 1)
+    await syncEcsWhitelist(t.db, listed('2'), 4)
+    expect(await syncEcsWhitelist(t.db, listed('1'), 7)).toBe(true)
+    expect(await versions()).toEqual([
+      { from_height: '1', ecosystem_ids: ['1'] },
+      { from_height: '4', ecosystem_ids: ['2'] },
+      { from_height: '7', ecosystem_ids: ['1'] },
+    ])
+  })
+
+  test('the same list at a later start writes nothing', async () => {
+    await syncEcsWhitelist(t.db, listed('1'), 1)
+    const writes: string[] = []
+    const record = (q: { sql: string }) => writes.push(q.sql)
+    t.db.on('query', record)
+    expect(await syncEcsWhitelist(t.db, listed('1'), 5)).toBe(false)
+    t.db.removeListener('query', record)
+    expect(writes.filter((sql) => /^(insert|update|delete)/i.test(sql))).toEqual([])
+    expect(await versions()).toEqual([{ from_height: '1', ecosystem_ids: ['1'] }])
+  })
+
+  test('a start repeated at the same block writes nothing the second time', async () => {
+    await syncEcsWhitelist(t.db, listed('1'), 1)
+    await syncEcsWhitelist(t.db, listed('2'), 4)
+    for (const configured of [listed('2'), listed('1')]) {
+      const writes: string[] = []
+      const record = (q: { sql: string }) => writes.push(q.sql)
+      await syncEcsWhitelist(t.db, configured, 4)
+      t.db.on('query', record)
+      await syncEcsWhitelist(t.db, configured, 4)
+      t.db.removeListener('query', record)
+      expect(writes.filter((sql) => /^(insert|update|delete)/i.test(sql))).toEqual([])
+    }
+    expect(await versions()).toEqual([{ from_height: '1', ecosystem_ids: ['1'] }])
+  })
+
   test('the empty list is a version too', async () => {
     await syncEcsWhitelist(t.db, listed('1'), 1)
     await syncEcsWhitelist(t.db, [], 4)

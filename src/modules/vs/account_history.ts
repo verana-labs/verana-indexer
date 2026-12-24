@@ -25,7 +25,8 @@ export const matchesAt = (w: Pick<AccountWindow, 'from' | 'until'>, height: numb
 export async function accountWindows(db: Db, accounts: string[]): Promise<AccountWindow[]> {
   if (accounts.length === 0) return []
   const rows = (await db('verifiable_service_v')
-    .whereRaw('vs_account = any(?)', [accounts])
+    // the condition of the partial index, so that the planner can use it
+    .whereRaw("vs_account <> '' and vs_account = any(?)", [accounts])
     .orderBy(['entry_id', 'valid_from'])
     .select('entry_id', 'vs_account', 'valid_from', 'valid_to')) as Record<string, unknown>[]
   return rows.map(windowOf)

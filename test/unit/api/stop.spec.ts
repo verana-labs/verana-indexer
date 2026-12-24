@@ -28,7 +28,7 @@ describe('stopping the API', () => {
       db: {} as Db,
       routes: [],
       proxyFor: (state) => createChainProxy(state, { NODE_REST_URL: url }),
-      config: { ...apiConfig({}), blockIntervalMs: 60_000 },
+      config: { ...apiConfig({}), pollIntervalMs: 60_000 },
     })
     await api.listen(0, '127.0.0.1')
     const proxy = api.proxy as ChainProxy
@@ -59,7 +59,7 @@ describe('stopping the API', () => {
     const api = createApiServer({
       db,
       routes: [],
-      config: { ...apiConfig({}), blockIntervalMs: 60_000 },
+      config: { ...apiConfig({}), pollIntervalMs: 60_000 },
     })
     await api.listen(0, '127.0.0.1')
     api.notifyProcessed(5)

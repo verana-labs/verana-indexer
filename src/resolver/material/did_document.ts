@@ -119,6 +119,7 @@ export function parseDidDocument(bytes: Uint8Array | string, did: string): Parse
       if (CREDENTIAL_VP.test(fragment)) continue
     }
     services.push({
+      ...entry,
       id: entry.id,
       type: Array.isArray(entry.type) ? types : (types[0] ?? ''),
       serviceEndpoint: entry.serviceEndpoint,

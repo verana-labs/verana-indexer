@@ -126,8 +126,8 @@ export interface StreamReads {
   accreditations(vsId: string, deposit: boolean): Promise<unknown>
   // entries of the accreditation entries below those of the entries and of the corporations
   descendants(vsIds: readonly string[], corporationIds: readonly string[]): Promise<string[]>
-  // content of the ecosystems the entry is `vs_id` of, with their schemas
-  ecosystems(vsId: string): Promise<unknown[]>
+  // content of the ecosystems, with their schemas
+  ecosystems(ids: readonly string[]): Promise<unknown[]>
   // entries that are `vs_id` of an ecosystem
   ecosystemEntries(): Promise<string[]>
   statistics(vsId: string): Promise<StatMembers | null>

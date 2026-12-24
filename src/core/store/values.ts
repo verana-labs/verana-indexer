@@ -17,6 +17,7 @@ export function toDb(sql: SqlType, value: unknown): unknown {
   if (value === null || value === undefined) return null
   switch (sql) {
     case 'int8':
+    case 'time':
       return toInt8(value)
     case 'int4':
       return Number(value)
@@ -35,11 +36,12 @@ export function toDb(sql: SqlType, value: unknown): unknown {
   }
 }
 
-// Row value to storage value: int8 as bigint, int4 as number, numeric as exact string
+// Row value to storage value: int8 and time as bigint, int4 as number, numeric as exact string
 export function fromDb(sql: SqlType, value: unknown): unknown {
   if (value === null || value === undefined) return null
   switch (sql) {
     case 'int8':
+    case 'time':
       return BigInt(value as string | number)
     case 'int4':
       return Number(value)

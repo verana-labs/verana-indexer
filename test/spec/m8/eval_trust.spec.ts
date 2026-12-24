@@ -726,6 +726,28 @@ describe('IDX-VT-EVAL-3: the credentials of A under VS-REQ-4, and the code a fai
     expect(resultOf(r, 'sc-b').presentedBy).toBeUndefined()
   })
 
+  it("a credential that B presents as well as A is listed twice: B's copy as it stands, A's presented by A", async () => {
+    const s = baseline()
+    const b = ev(s, DID.b)
+    b.credentials.push(structuredClone(cr(s, 'oc-a')))
+    b.presentations.push({
+      serviceId: `${DID.b}#vpr-schemas-2-vtc-vp`,
+      endpoint: 'https://b.test/vp/2.json',
+      fetched: true,
+      signatureValid: true,
+      error: null,
+      credentialKeys: ['oc-a'],
+    })
+    const r = await resolved(point(s), { did: DID.b })
+    expect(r).toMatchObject({ trusted: true, failure: null })
+    const copies = r.credentials.filter((c: any) => c.id === 'https://creds.test/oc-a.json')
+    expect(copies).toHaveLength(2)
+    expect(copies.filter((c: any) => c.presentedBy === undefined)).toMatchObject([
+      { trusted: false, failure: { code: 'SUBJECT_MISMATCH' } },
+    ])
+    expect(copies.filter((c: any) => c.presentedBy === DID.a)).toMatchObject([{ trusted: true, failure: null }])
+  })
+
   it('every identity credential counted for A is listed however many there are, with IDENTITY_CREDENTIAL_NOT_UNIQUE', async () => {
     const s = baseline()
     addCred(s, DID.a, mkCred({ key: 'pc-a', issuer: DID.a, subject: DID.a, schema: '3' }), '2', '3', 32)

@@ -80,7 +80,7 @@ export const DELEGATE_AUTHORIZATION: EntityDef = {
     stored('delegate', 'text', encoders.text, { source: 'event delegate, lower-case bech32' }),
     stored('msg_types', 'text[]', encoders.json, { source: 'decoded msg_types, MsgType names in message order' }),
     stored('spend_limit', 'jsonb', encoders.coins, { source: 'decoded authz_spend_limit, Coin[]' }),
-    stored('expiration', 'int8', encoders.time('sub'), {
+    stored('expiration', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'decoded expiration, sub-second kept; proxied when period is set',
     }),
@@ -91,7 +91,7 @@ export const DELEGATE_AUTHORIZATION: EntityDef = {
     stored('accepted_cgf_version', 'int4', acceptedVersion, {
       source: 'accept_corporation_governance_framework version; kept by a regrant; 0 until accepted',
     }),
-    stored('granted_at', 'int8', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
+    stored('granted_at', 'time', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
     stored('granted_height', 'int8', encoders.int64, { source: 'block of the grant; initial height' }),
     derived('id', 'entry id of the row'),
     proxied('remaining_spend', 'GET /de/v1/authz/get?corporation_id&delegate at the response block'),
@@ -122,12 +122,12 @@ export const FEE_GRANT: EntityDef = {
       source: 'td max_gas_per_msg_type urls at the grant block, SPONSORSHIP only',
     }),
     stored('spend_limit', 'jsonb', encoders.coins, { source: 'terms of the kind, Coin[]' }),
-    stored('expiration', 'int8', encoders.time('sub'), {
+    stored('expiration', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'terms of the kind, sub-second kept',
     }),
     stored('period', 'int8', encoders.duration, { nullable: true, source: 'terms of the kind, seconds' }),
-    stored('granted_at', 'int8', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
+    stored('granted_at', 'time', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
     stored('granted_height', 'int8', encoders.int64, { source: 'block of the grant; initial height' }),
     derived('id', 'entry id of the row'),
     derived('granter', 'policy_address of the grantor corporation'),
@@ -153,7 +153,7 @@ export const SPONSORSHIP: EntityDef = {
     stored('sponsored_corporation_id', 'int8', encoders.int64, { source: 'event sponsored_corporation_id' }),
     stored('msg_types', 'text[]', encoders.json, { source: 'decoded msg_types' }),
     stored('spend_limit', 'jsonb', encoders.coins, { source: 'decoded spend_limit, Coin[]' }),
-    stored('expiration', 'int8', encoders.time('sub'), {
+    stored('expiration', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'decoded expiration; proxied when period is set',
     }),
@@ -162,8 +162,8 @@ export const SPONSORSHIP: EntityDef = {
     stored('fee_spend_limit', 'jsonb', encoders.coins, {
       source: 'decoded fee_spend_limit when covers_fees, else []',
     }),
-    stored('created', 'int8', encoders.time('sub'), { source: 'block time of the first grant; kept by a raise' }),
-    stored('last_raised_at', 'int8', encoders.time('sub'), { nullable: true, source: 'block time of the last raise' }),
+    stored('created', 'time', encoders.time('sub'), { source: 'block time of the first grant; kept by a raise' }),
+    stored('last_raised_at', 'time', encoders.time('sub'), { nullable: true, source: 'block time of the last raise' }),
     stored('last_raised_height', 'int8', encoders.int64, { nullable: true, source: 'block of the last raise' }),
     derived('id', 'entry id of the row'),
     proxied('remaining_spend', 'GET /de/v1/sponsorship/get?sponsor_corporation_id&sponsored_corporation_id'),
@@ -190,7 +190,7 @@ export const SPONSOR_FAILURE: EntityDef = {
     stored('totals', 'jsonb', encoders.coins, { source: 'event totals, [] when absent' }),
     stored('origin', 'text', encoders.text, { source: 'TX or PROPOSAL' }),
     stored('height', 'int8', encoders.int64, { source: 'block of the event' }),
-    stored('time', 'int8', encoders.time('sub'), { column: 'time_ns', source: 'block time of the event' }),
+    stored('time', 'time', encoders.time('sub'), { column: 'time_ns', source: 'block time of the event' }),
     stored('tx_hash', 'text', encoders.text, { nullable: true, source: 'transaction of the event' }),
     stored('msg_index', 'int4', encoders.int32, { nullable: true, source: 'message index of the event' }),
     stored('proposal_id', 'text', encoders.text, { nullable: true, source: 'proposal that ran the message' }),

@@ -157,6 +157,9 @@ export async function formerRowsOf(db: Db, vsIds: number[], height: number, time
 
 // For each query, the last block, from block `from` on, whose time is before `timeNs`: `from - 1` when none is, null
 // when no block is at or past that time yet (the window still runs). One statement for all of them.
+// three bind parameters per lookup, under the 65,535 a statement takes
+const LOOKUPS_PER_STATEMENT = 20_000
+
 export async function lastBlocksBefore(
   db: Db,
   queries: { timeNs: bigint; from: number }[]
@@ -171,26 +174,29 @@ export async function lastBlocksBefore(
   const open = queries.flatMap((q, i) => (timeOfLatest < q.timeNs ? [] : [{ i, ...q }]))
   if (open.length === 0) return out
   // a binary search per query over the heights, every step a lookup of the first block at or after the middle
-  const result = await db.raw(
-    `WITH RECURSIVE s(i, t, f, lo, hi, found, n) AS (
-       SELECT v.i, v.t, v.f, v.f, ?::int8, NULL::int8, 0
-       FROM (VALUES ${open.map(() => '(?::int4, ?::int8, ?::int8)').join(', ')}) AS v(i, t, f)
-       UNION ALL
-       SELECT s.i, s.t, s.f,
-         CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN b.height + 1 ELSE s.lo END,
-         CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN s.hi ELSE (s.lo + s.hi) / 2 - 1 END,
-         CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN b.height ELSE s.found END,
-         s.n + 1
-       FROM s
-       LEFT JOIN LATERAL (
-         SELECT height, time_ns FROM blocks WHERE height >= (s.lo + s.hi) / 2 ORDER BY height LIMIT 1
-       ) b ON true
-       WHERE s.lo <= s.hi
-     )
-     SELECT DISTINCT ON (i) i, COALESCE(found, f - 1) AS last FROM s ORDER BY i, n DESC`,
-    [String(latest), ...open.flatMap((q) => [q.i, q.timeNs.toString(), String(q.from)])]
-  )
-  for (const r of result.rows as { i: number; last: string }[]) out[r.i] = toRowNumber(r.last)
+  for (let at = 0; at < open.length; at += LOOKUPS_PER_STATEMENT) {
+    const part = open.slice(at, at + LOOKUPS_PER_STATEMENT)
+    const result = await db.raw(
+      `WITH RECURSIVE s(i, t, f, lo, hi, found, n) AS (
+         SELECT v.i, v.t, v.f, v.f, ?::int8, NULL::int8, 0
+         FROM (VALUES ${part.map(() => '(?::int4, ?::int8, ?::int8)').join(', ')}) AS v(i, t, f)
+         UNION ALL
+         SELECT s.i, s.t, s.f,
+           CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN b.height + 1 ELSE s.lo END,
+           CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN s.hi ELSE (s.lo + s.hi) / 2 - 1 END,
+           CASE WHEN b.height <= s.hi AND b.time_ns < s.t THEN b.height ELSE s.found END,
+           s.n + 1
+         FROM s
+         LEFT JOIN LATERAL (
+           SELECT height, time_ns FROM blocks WHERE height >= (s.lo + s.hi) / 2 ORDER BY height LIMIT 1
+         ) b ON true
+         WHERE s.lo <= s.hi
+       )
+       SELECT DISTINCT ON (i) i, COALESCE(found, f - 1) AS last FROM s ORDER BY i, n DESC`,
+      [String(latest), ...part.flatMap((q) => [q.i, q.timeNs.toString(), String(q.from)])]
+    )
+    for (const r of result.rows as { i: number; last: string }[]) out[r.i] = toRowNumber(r.last)
+  }
   return out
 }
 

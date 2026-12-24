@@ -50,15 +50,15 @@ export const ECOSYSTEM: EntityDef = {
   fields: [
     stored('id', 'int8', encoders.int64, { source: 'event ecosystem_id' }),
     stored('vs_id', 'int8', encoders.int64, { source: 'decoded vs_id; event vs_id on update' }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now' }),
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     stored('archived', 'bool', encoders.bool, { source: 'false; decoded archive on archive_ecosystem' }),
     stored('language', 'text', encoders.text, { source: 'decoded language' }),
     stored('active_version', 'int4', encoders.int32, { source: '1 at creation; gf increase event' }),
-    stored('acceptance_deadline', 'int8', encoders.time('seconds'), {
+    stored('acceptance_deadline', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'null at creation; gf increase event',
     }),
-    stored('archived_at', 'int8', encoders.time('sub'), {
+    stored('archived_at', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'block time of the archive that set archived; null otherwise and for a genesis ecosystem',
     }),

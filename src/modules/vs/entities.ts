@@ -49,7 +49,7 @@ export const VERIFIABLE_SERVICE: EntityDef = {
       source: 'decoded vs_account_spend_limit, Coin[]; genesis vs_account_budgets row',
     }),
     stored('fee_spend_limit', 'jsonb', encoders.json, { source: 'decoded vs_account_fee_spend_limit, Coin[]' }),
-    stored('created', 'int8', encoders.time('seconds'), { source: 'event now' }),
+    stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     modifiedField(),
     derived('deposit', 'deposit attribute of the creating item, null for a genesis entry'),
     derived('corporation_identifier', 'the entry is vs_id of its owner at the response block'),

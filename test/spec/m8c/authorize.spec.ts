@@ -97,8 +97,6 @@ describe('out-of-profile requests are 200 false with the message and only evalua
     expect(v.evaluated_block).toBe(String(HEAD))
   }
   it.each([
-    ['an action outside the five', body({ action: 'sell' }), MESSAGES.unsupported_action],
-    ['an upper-case action', body({ action: 'ISSUE' }), MESSAGES.unsupported_action],
     ['a resource outside the grammar', body({ resource: 'cs:10' }), MESSAGES.unsupported_resource],
     [
       'a resource with an upper-case network',
@@ -123,6 +121,14 @@ describe('out-of-profile requests are 200 false with the message and only evalua
     only(res.json.verana)
   })
 
+  it('an unsupported action with a bad resource is false with the unsupported-action message and only evaluated_block set', async () => {
+    for (const bad of ['cs:10', resource(10, 'other-net'), resource(99999)]) {
+      const res = await authorization(api, body({ action: 'sell', resource: bad }))
+      expect(res.json).toMatchObject({ authorized: false, message: MESSAGES.unsupported_action })
+      only(res.json.verana)
+    }
+  })
+
   it('an unsupported action is reported before a bad resource (action, then grammar, then network, then existence)', async () => {
     expect((await authorization(api, body({ action: 'sell', resource: 'bad' }))).json.message).toBe(
       MESSAGES.unsupported_action
@@ -130,6 +136,46 @@ describe('out-of-profile requests are 200 false with the message and only evalua
     expect((await authorization(api, body({ resource: `vpr:verana:other:cs:99999` }))).json.message).toBe(
       MESSAGES.resource_other_network
     )
+  })
+})
+
+describe('an action outside the five', () => {
+  it.each([
+    'sell',
+    'ISSUE',
+  ])('%s: false with the unsupported-action message and what the identifiers determine', async (action) => {
+    const entity = m.variants[0]
+    const res = await check({
+      authority_id: DID.ecs,
+      entity_id: entity.did,
+      action,
+      resource: resource(m.schemaIds[0]),
+    })
+    expect(res).toMatchObject({ authorized: false, message: MESSAGES.unsupported_action })
+    expect(res.verana).toMatchObject({ schema_id: m.schemaIds[0], vs_id: entity.entryId })
+    for (const field of [
+      'ecosystem_id',
+      'corporation_id',
+      'controller',
+      'corporation_barred',
+      'barred_in_ecosystem',
+      'gf_accepted',
+    ])
+      expect(res.verana[field]).not.toBeNull()
+    for (const field of ['onboarding_mode', 'accreditation_id', 'participation_barred', 'tu', 'fiat_value'])
+      expect(res.verana[field]).toBeNull()
+  })
+
+  it('with an entity that matches no entry only the schema and the ecosystem are set', async () => {
+    const res = await check({
+      authority_id: DID.ecs,
+      entity_id: 'did:web:nobody.test',
+      action: 'sell',
+      resource: resource(m.schemaIds[0]),
+    })
+    expect(res.message).toBe(MESSAGES.unsupported_action)
+    expect(res.verana.vs_id).toBeNull()
+    expect(res.verana.schema_id).toBe(m.schemaIds[0])
   })
 })
 

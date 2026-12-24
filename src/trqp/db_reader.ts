@@ -47,6 +47,7 @@ function blocksOf(db: Db, state: ApiState): TrqpBlocks {
     },
     // per segment, the last block at or before tNs; a time in a gap gives the last block before it
     async atOrBefore(tNs) {
+      if (state.processedTimeNs !== null && tNs >= state.processedTimeNs) return state.processedHeight
       let found: number | null = null
       for (const segment of state.segments) {
         if (segment.initialHeight > state.processedHeight) break

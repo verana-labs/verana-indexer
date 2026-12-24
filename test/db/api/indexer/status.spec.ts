@@ -99,7 +99,7 @@ describe('Get Indexer Status without a node (L5070-5105)', () => {
       last_processed_height: String(LAST),
       node_latest_height: String(LAST),
       catching_up: false,
-      block_interval_ms: 1000,
+      block_interval_ms: 6000,
       earliest_proxy_height: null,
       history_complete: true,
       stopped_at: null,

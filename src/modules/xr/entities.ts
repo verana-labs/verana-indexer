@@ -26,16 +26,16 @@ export const EXCHANGE_RATE: EntityDef = {
     stored('rate', 'numeric', encoders.text, { source: 'decoded rate of the create or the last update, uint64' }),
     stored('rate_scale', 'int4', encoders.int32, { source: 'decoded rate_scale' }),
     stored('validity_duration', 'int8', encoders.duration, { source: 'decoded validity_duration, seconds' }),
-    stored('expires', 'int8', encoders.time('seconds'), { source: 'event expires of the create or the last update' }),
+    stored('expires', 'time', encoders.time('seconds'), { source: 'event expires of the create or the last update' }),
     stored('state', 'bool', encoders.bool, { source: 'false at creation; decoded state of set_exchange_rate_state' }),
-    stored('updated', 'int8', encoders.time('seconds'), { source: 'event updated of the create or the last update' }),
+    stored('updated', 'time', encoders.time('seconds'), { source: 'event updated of the create or the last update' }),
     stored('last_feeder', 'text', encoders.text, {
       nullable: true,
       source: 'signer of the last update_exchange_rate; null before one and for a genesis rate',
     }),
-    stored('created_at', 'int8', encoders.time('sub'), { source: 'block time of the creation; genesis time' }),
+    stored('created_at', 'time', encoders.time('sub'), { source: 'block time of the creation; genesis time' }),
     stored('created_height', 'int8', encoders.int64, { source: 'block of the creation; initial height' }),
-    stored('expired_marked_for', 'int8', encoders.time('seconds'), {
+    stored('expired_marked_for', 'time', encoders.time('seconds'), {
       nullable: true,
       source: 'expires value whose expiry is done; not served',
     }),
@@ -58,12 +58,12 @@ export const EXCHANGE_RATE_AUTHORIZATION: EntityDef = {
   fields: [
     stored('xr_id', 'int8', encoders.int64, { source: 'event xr_id' }),
     stored('feeder', 'text', encoders.text, { source: 'event feeder' }),
-    stored('expiration', 'int8', encoders.time('seconds'), { source: 'decoded expiration, whole seconds' }),
+    stored('expiration', 'time', encoders.time('seconds'), { source: 'decoded expiration, whole seconds' }),
     stored('min_interval', 'int8', encoders.duration, { source: 'decoded min_interval seconds, absent is 0' }),
     stored('max_deviation_bps', 'int4', encoders.int32, { source: 'decoded max_deviation_bps, 0 = no bound' }),
-    stored('granted_at', 'int8', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
+    stored('granted_at', 'time', encoders.time('sub'), { source: 'block time of the grant; genesis time' }),
     stored('granted_height', 'int8', encoders.int64, { source: 'block of the grant; initial height' }),
-    stored('last_update_at', 'int8', encoders.time('sub'), {
+    stored('last_update_at', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'block time of the last update_exchange_rate of the feeder under this row',
     }),

@@ -230,6 +230,8 @@ spec:
               - name: NODE_REST_URLS
                 value: {{ . | quote }}
 {{- end }}
+              - name: BLOCK_INTERVAL_MS
+                value: {{ .Values.chain.blockIntervalMs | quote }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 14 }}
 {{- end }}

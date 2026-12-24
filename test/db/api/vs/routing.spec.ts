@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals'
+import { inWindow } from '../../../../src/api/indexer/routing'
 import {
   type Filter,
   matches,
@@ -9,6 +10,7 @@ import {
   whereSql,
 } from '../../../../src/api/indexer/selection'
 import { vsRoutingResolver } from '../../../../src/api/verifiable-service/routing'
+import { closeVidRow, openVidRow } from '../../../../src/modules/vs/vid_history'
 import {
   corporationSelects,
   holdersAt,
@@ -182,5 +184,43 @@ describe('resolver answers', () => {
     const byRef = (await vsRoutingResolver.vidRows?.(fx.t.db, { refs: [out[0].ref] })) ?? []
     expect(byRef.map((r) => r.ref)).toEqual([out[0].ref])
     expect(await vsRoutingResolver.vidRows?.(fx.t.db, {})).toEqual([])
+  })
+})
+
+describe('a row closed with no window', () => {
+  const RESTARTED = 9001
+  const ROTATED = 9002
+  const timeOf = async (height: number): Promise<bigint> =>
+    BigInt((await fx.t.db('blocks').where('height', String(height)).first()).time_ns)
+
+  beforeAll(async () => {
+    await fx.t.db.transaction(async (trx) => {
+      for (const vsId of [RESTARTED, ROTATED]) {
+        await openVidRow(trx, { vsId, vid: `did:example:old-${vsId}`, at: await timeOf(5), height: 5 })
+      }
+      await closeVidRow(trx, { vsId: RESTARTED, at: await timeOf(50), height: 50, transitionUntil: null })
+      await closeVidRow(trx, { vsId: ROTATED, at: await timeOf(50), height: 50, transitionUntil: await timeOf(80) })
+    })
+  })
+  afterAll(async () => {
+    await fx.t
+      .db('vid_history')
+      .whereIn('vs_id', [String(RESTARTED), String(ROTATED)])
+      .delete()
+  })
+
+  test('its window ends at the block before the one that closed it', async () => {
+    const [row] = (await vsRoutingResolver.vidRows?.(fx.t.db, { entries: [String(RESTARTED)] })) ?? []
+    expect(row).toMatchObject({ from: 5, to: 49 })
+    expect(inWindow(row, 49)).toBe(true)
+    expect(inWindow(row, 50)).toBe(false)
+    expect(inWindow(row, oracle.tip)).toBe(false)
+  })
+
+  test('a row closed with a window keeps matching until the window ends', async () => {
+    const [row] = (await vsRoutingResolver.vidRows?.(fx.t.db, { entries: [String(ROTATED)] })) ?? []
+    expect(row).toMatchObject({ from: 5, to: 79 })
+    expect(inWindow(row, 79)).toBe(true)
+    expect(inWindow(row, 80)).toBe(false)
   })
 })

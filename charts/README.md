@@ -53,8 +53,9 @@ The indexer reads one chain through a node. Without `chain.rpc` the image falls 
 | `chain.vprId`        | `vpr_id` when the genesis carries none (`VPR_ID`)                           | `""`    |
 | `chain.restUrl`      | REST of the node, for the chain-proxied fields (`NODE_REST_URL`)            | `""`    |
 | `chain.restUrls`     | JSON object of earlier chain ids to their REST URLs (`NODE_REST_URLS`)      | `""`    |
+| `chain.blockIntervalMs` | Expected block interval in milliseconds, announced to clients (`BLOCK_INTERVAL_MS`) | `6000` |
 
-The node must hold every block and its results from the genesis height: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`, and not a state-sync start. The chain-proxied fields of past blocks also need the state of those blocks (`pruning = "nothing"`, an archive node). Any other indexer setting (`API_*`, `WS_*`, `APPLY_*`, ...) goes through `extraEnv`; the root README lists them.
+The node must hold every block and its results from the genesis height: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`, and not a state-sync start. The chain-proxied fields of past blocks also need the state of those blocks (`pruning = "nothing"`, an archive node). Any other indexer setting (`API_*`, `WS_*`, `APPLY_*`, `NODE_POLL_INTERVAL_MS`, ...) goes through `extraEnv`; the root README lists them.
 
 ### Database Configuration (Optional)
 

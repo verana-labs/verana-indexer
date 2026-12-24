@@ -1,9 +1,11 @@
 import { Buffer } from 'node:buffer'
+import type { Knex } from 'knex'
 import { cleanText } from '../../core/encode'
 import { blockTimeNs } from '../../core/store/block_time'
 import type { Db } from '../../core/types'
 import { toRowNumber } from '../../core/types'
 import type { FetchErrorCode } from '../fetch/transport'
+import { insertRows } from '../insert_rows'
 import { writePresentedIndex } from '../presented_index'
 import { text } from '../values'
 import { documentUrl } from './did_web'
@@ -24,12 +26,20 @@ type Row = Record<string, unknown>
 const INT8_MAX = 9223372036854775807n
 const INT8_MIN = -9223372036854775808n
 const CHUNK = 500
+// Bytes of bodies one statement carries
+export const STATEMENT_BYTES = 16 * 1024 * 1024
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : toRowNumber(v as string | number))
 const json = (v: unknown): unknown => (typeof v === 'string' ? JSON.parse(v) : v)
 // Nanosecond dates beyond int8 are kept clamped in the column; `detail` holds the exact value
 const ns = (v: bigint | null): string | null =>
   v === null ? null : (v > INT8_MAX ? INT8_MAX : v < INT8_MIN ? INT8_MIN : v).toString()
+
+// Rows of a URL: the digest column is what the index holds, the URL is compared as well
+const forUrl = (q: Knex.QueryBuilder, url: string, alias?: string): Knex.QueryBuilder => {
+  const column = alias ? `${alias}.url` : 'url'
+  return q.whereRaw(`${column}_digest = resolver_digest(?)`, [url]).where(column, url)
+}
 
 const methodOf = (did: string): DidEvaluation['method'] => {
   const status = documentUrl(did).status
@@ -55,18 +65,21 @@ export class DbMaterialStore implements MaterialStore {
     return blockTimeNs(this.db, height)
   }
 
-  async resourceStateAt(url: string, height: number): Promise<ResourceState> {
-    const copyRow = (await this.db('resolver_artifact as a')
-      .join('resolver_blob as b', 'b.sha256', 'a.blob_sha256')
-      .where('a.url', url)
+  async resourceStateAt(url: string, kind: ResourceKind, height: number): Promise<ResourceState> {
+    const copyRow = (await forUrl(
+      this.db('resolver_artifact as a').join('resolver_blob as b', 'b.sha256', 'a.blob_sha256'),
+      url,
+      'a'
+    )
+      .where('a.kind', kind)
       .where('a.fetched_height', '<=', String(height))
       .orderBy('a.fetched_height', 'desc')
       .first('a.kind', 'a.fetched_height', 'a.final_url', 'a.content_type', 'a.blob_sha256', 'b.bytes')) as
       | Row
       | undefined
     const copyHeight = copyRow ? toRowNumber(copyRow.fetched_height as string) : -1
-    const failures = (await this.db('resolver_artifact')
-      .where('url', url)
+    const failures = (await forUrl(this.db('resolver_artifact'), url)
+      .where('kind', kind)
       .where('fetched_height', '>', String(copyHeight))
       .where('fetched_height', '<=', String(height))
       .whereNotNull('error')
@@ -77,7 +90,7 @@ export class DbMaterialStore implements MaterialStore {
       ? {
           ok: true,
           url,
-          kind: copyRow.kind as ResourceKind,
+          kind,
           height: copyHeight,
           finalUrl: (copyRow.final_url as string | null) ?? url,
           contentType: text(copyRow.content_type),
@@ -94,8 +107,18 @@ export class DbMaterialStore implements MaterialStore {
 
   // `replace`: a fetch of the same URL at the same block is overwritten, for a wave run again after a crash
   async saveFetches(records: readonly FetchRecord[], replace = false): Promise<void> {
-    for (let at = 0; at < records.length; at += CHUNK) {
-      const part = records.slice(at, at + CHUNK)
+    for (let at = 0; at < records.length; ) {
+      let end = at
+      let bytes = 0
+      while (end < records.length && end - at < CHUNK) {
+        const r = records[end]
+        const size = r.ok ? r.bytes.length : 0
+        if (end > at && bytes + size > STATEMENT_BYTES) break
+        bytes += size
+        end++
+      }
+      const part = records.slice(at, end)
+      at = end
       const blobs = new Map<string, { sha256: string; bytes: Buffer; size: number }>()
       for (const r of part) if (r.ok) blobs.set(r.sha256, { sha256: r.sha256, bytes: r.bytes, size: r.bytes.length })
       if (blobs.size > 0)
@@ -114,14 +137,17 @@ export class DbMaterialStore implements MaterialStore {
           error: r.ok ? null : r.error,
         }))
       )
-      await (replace ? insert.onConflict(['url', 'fetched_height']).merge() : insert)
+      await (replace ? insert.onConflict(['url_digest', 'kind', 'fetched_height']).merge() : insert)
     }
   }
 
-  private async artifactId(ref: { url: string; fetchedHeight: number | null } | null): Promise<string | null> {
+  private async artifactId(
+    ref: { url: string; fetchedHeight: number | null } | null,
+    kind: ResourceKind
+  ): Promise<string | null> {
     if (ref === null || ref.fetchedHeight === null) return null
-    const row = (await this.db('resolver_artifact')
-      .where({ url: ref.url, fetched_height: String(ref.fetchedHeight) })
+    const row = (await forUrl(this.db('resolver_artifact'), ref.url)
+      .where({ kind, fetched_height: String(ref.fetchedHeight) })
       .first('id')) as Row | undefined
     return row ? String(row.id) : null
   }
@@ -180,7 +206,7 @@ export class DbMaterialStore implements MaterialStore {
       valid_to: null,
       did_document_fetched_height: d.fetchedHeight === null ? null : String(d.fetchedHeight),
       did_document_artifact_id:
-        d.url === null ? null : await this.artifactId({ url: d.url, fetchedHeight: d.fetchedHeight }),
+        d.url === null ? null : await this.artifactId({ url: d.url, fetchedHeight: d.fetchedHeight }, 'DID_DOCUMENT'),
       did_document_error: d.error,
       services: JSON.stringify(evaluation.services),
     })
@@ -194,7 +220,8 @@ export class DbMaterialStore implements MaterialStore {
           service_id: p.serviceId,
           endpoint: p.endpoint,
           artifact_id: await this.artifactId(
-            p.artifact ? { url: p.artifact.url, fetchedHeight: p.artifact.fetchedHeight } : null
+            p.artifact ? { url: p.artifact.url, fetchedHeight: p.artifact.fetchedHeight } : null,
+            'LINKED_VP'
           ),
           fetched: p.fetched,
           signature_valid: p.signatureValid,
@@ -209,7 +236,7 @@ export class DbMaterialStore implements MaterialStore {
             notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFromNs: n.validFromNs.toString() })),
           }),
         })
-      await this.db('did_linked_vp').insert(rows)
+      await insertRows(this.db, 'did_linked_vp', rows)
     }
     const credentials = evaluation.credentials
     for (let at = 0; at < credentials.length; at += CHUNK) {
@@ -249,23 +276,30 @@ export class DbMaterialStore implements MaterialStore {
     }
     const rows = reverseIndexRows(evaluation)
     const digests = new Map(rows.digests.map((r) => [`${r.algorithm}/${r.digest}`, r]))
-    if (digests.size > 0)
-      await this.db('resolver_digest_did').insert(
-        [...digests.values()].map((r) => ({ digest: r.digest, algorithm: r.algorithm, did, eval_from: h }))
-      )
-    if (rows.vtjscUrls.length > 0)
-      await this.db('resolver_vtjsc_did').insert(rows.vtjscUrls.map((url) => ({ url, did, eval_from: h })))
-    if (rows.issuerDids.length > 0)
-      await this.db('resolver_issuer_did').insert(
-        rows.issuerDids.map((issuer_did) => ({ issuer_did: cleanText(issuer_did), did, eval_from: h }))
-      )
+    await insertRows(
+      this.db,
+      'resolver_digest_did',
+      [...digests.values()].map((r) => ({ digest: r.digest, algorithm: r.algorithm, did, eval_from: h }))
+    )
+    await insertRows(
+      this.db,
+      'resolver_vtjsc_did',
+      rows.vtjscUrls.map((url) => ({ url, did, eval_from: h }))
+    )
+    await insertRows(
+      this.db,
+      'resolver_issuer_did',
+      rows.issuerDids.map((issuer_did) => ({ issuer_did: cleanText(issuer_did), did, eval_from: h }))
+    )
     await writePresentedIndex(this.db, height, evaluation)
   }
 
   async vtjscRecordAt(url: string, height: number): Promise<VtjscRecord | null> {
-    const row = (await this.db('vtjsc_record_v as r')
-      .leftJoin('resolver_artifact as a', 'a.id', 'r.artifact_id')
-      .where('r.url', url)
+    const row = (await forUrl(
+      this.db('vtjsc_record_v as r').leftJoin('resolver_artifact as a', 'a.id', 'r.artifact_id'),
+      url,
+      'r'
+    )
       .where('r.valid_from', '<=', String(height))
       .where((q) => q.whereNull('r.valid_to').orWhere('r.valid_to', '>', String(height)))
       .orderBy('r.valid_from', 'desc')
@@ -288,9 +322,8 @@ export class DbMaterialStore implements MaterialStore {
 
   async saveVtjscRecord(height: number, record: VtjscRecord): Promise<void> {
     const h = String(height)
-    await this.db('vtjsc_record_v').where({ url: record.url, valid_from: h }).delete()
-    await this.db('vtjsc_record_v')
-      .where({ url: record.url })
+    await forUrl(this.db('vtjsc_record_v'), record.url).where({ valid_from: h }).delete()
+    await forUrl(this.db('vtjsc_record_v'), record.url)
       .whereNull('valid_to')
       .where('valid_from', '<', h)
       .update({ valid_to: h })
@@ -298,7 +331,7 @@ export class DbMaterialStore implements MaterialStore {
       url: record.url,
       valid_from: h,
       valid_to: null,
-      artifact_id: await this.artifactId({ url: record.url, fetchedHeight: record.fetchedHeight }),
+      artifact_id: await this.artifactId({ url: record.url, fetchedHeight: record.fetchedHeight }, 'VTJSC'),
       resolves: record.resolves,
       error: record.error,
       vpr_ref: record.vprRef,

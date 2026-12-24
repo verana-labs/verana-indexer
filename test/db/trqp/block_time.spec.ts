@@ -52,3 +52,60 @@ describe('TRQP evaluated block time', () => {
     expect((await selectPoint(blocks, null, undefined)).timeNs).toBe(toNs(String(T(22))))
   })
 })
+
+describe('TRQP last block at or before a time', () => {
+  // blocks 1..10 with no gap, the search needs them
+  let own: TestDb
+  const last = 10
+
+  beforeAll(async () => {
+    own = await openTestDb()
+    await own.db.transaction((trx) => ensureBlockPartitions(trx, 1, 1_000_000))
+    const heights = Array.from({ length: last }, (_, i) => i + 1)
+    await own
+      .db('blocks')
+      .insert(
+        heights.map((h) => ({ height: String(h), time_ns: String(T(h)), hash: `H${h}`, tx_count: 0, segment: 1 }))
+      )
+  })
+  afterAll(async () => {
+    await own?.close()
+  })
+
+  const countQueries = async <R>(run: () => Promise<R>): Promise<{ result: R; queries: number }> => {
+    let queries = 0
+    const count = (): void => {
+      queries++
+    }
+    own.db.on('query', count)
+    try {
+      return { result: await run(), queries }
+    } finally {
+      own.db.removeListener('query', count)
+    }
+  }
+
+  it.each([
+    ['after the last block', T(last) + 3_600_000_000_000n, last],
+    ['at the time of the last block', T(last), last],
+    ['one nanosecond before the last block', T(last) - 1n, last - 1],
+    ['between two blocks', T(4) + 1n, 4],
+    ['at the first block', T(1), 1],
+    ['before the first block', T(1) - 1n, null],
+  ])('%s', async (_name, time, height) => {
+    expect(await dbReader(own.db, state(last, T(last))).blocks.atOrBefore(time)).toBe(height)
+  })
+
+  it('a time at or after the last processed block sends no query', async () => {
+    const blocks = dbReader(own.db, state(last, T(last))).blocks
+    const { result, queries } = await countQueries(() => blocks.atOrBefore(T(last) + 1_000_000_000n))
+    expect(result).toBe(last)
+    expect(queries).toBe(0)
+  })
+
+  it('a time before the last processed block still searches', async () => {
+    const blocks = dbReader(own.db, state(last, T(last))).blocks
+    const { queries } = await countQueries(() => blocks.atOrBefore(T(last) - 1n))
+    expect(queries).toBeGreaterThan(0)
+  })
+})

@@ -4,13 +4,14 @@ import { Buffer } from 'node:buffer'
 import { type IncomingMessage, type Server, STATUS_CODES } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type RawData, WebSocketServer } from 'ws'
+import { cleanText } from '../../core/encode/sanitize'
 import { vtSchemas } from '../../resolver/schemas'
 import { type Subscribed, stable } from '../../resolver/stream'
 import type { ApiConfig } from '../config'
-import { ApiError, problemOf, shortText, toApiError } from '../framework/errors'
+import { ApiError, isStorageError, problemOf, shortText, toApiError } from '../framework/errors'
 import type { PeerSocket } from '../indexer/subscribe'
 import { BlockData, timeText } from './changes'
-import { textDigest } from './params'
+import { storedId, textDigest } from './params'
 import type { Selector, VtPorts } from './types'
 
 export const VT_SUBSCRIBE_PATH = '/v5/verifiable-trust/subscribe'
@@ -51,6 +52,8 @@ interface Client {
 }
 
 const OPEN = 1
+// Shares of one block read at the same time
+const READ_CONCURRENCY = 4
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref())
 
 const refuse = (socket: Duplex, status: number, detail: string, headers: Record<string, string> = {}): void => {
@@ -97,6 +100,10 @@ export function parseSubscribe(
   for (const k of ['dids', 'corporationId', 'vsAccounts', 'schemaIds', 'includeIssuers'] as const) {
     if (m[k] !== undefined) (selector as Record<string, unknown>)[k] = m[k]
   }
+  // text the database cannot hold and ids beyond its range name nothing
+  if (selector.dids) selector.dids = selector.dids.map(cleanText)
+  if (selector.corporationId !== undefined) selector.corporationId = storedId(selector.corporationId)
+  if (selector.schemaIds) selector.schemaIds = selector.schemaIds.map(storedId)
   return { action: 'subscribe', sub: { selector, channels, key: textDigest(stable({ selector, channels })) } }
 }
 
@@ -107,6 +114,8 @@ class Hub implements VtSubscribeHub {
   private readonly clients = new Set<Client>()
   // the last block delivered
   private cursor: number | null = null
+  // who has been sent the block being delivered, kept for a retry of it
+  private served: { height: number; subs: Map<Client, Subscription> } | null = null
   private running: Promise<void> | null = null
   private again = false
   private retry: ReturnType<typeof setTimeout> | null = null
@@ -282,7 +291,7 @@ class Hub implements VtSubscribeHub {
 
   // The stream starts at the block after the last one delivered, once the delivery has caught up with what was processed
   private async activate(client: Client, sub: Omit<Subscription, 'block'>): Promise<void> {
-    await Promise.race([this.kick(), sleep(this.opts.config.blockIntervalMs)])
+    await Promise.race([this.kick(), sleep(this.opts.config.pollIntervalMs)])
     if (client.closing) return
     const cursor = this.cursor
     if (cursor === null) {
@@ -291,8 +300,9 @@ class Hub implements VtSubscribeHub {
     }
     const timeNs = await this.opts.ports.timeOf(cursor)
     if (client.closing) return
-    // a block delivered while the time was read is not sent to this connection
-    const at = Math.max(cursor, this.cursor ?? cursor)
+    // a block delivered while the time was read, or already sent to this connection, is not sent again
+    const sent = this.served?.subs.has(client) ? this.served.height : 0
+    const at = Math.max(cursor, this.cursor ?? cursor, sent)
     client.sub = { ...sub, block: at + 1 }
     if (client.subscribeTimer) clearTimeout(client.subscribeTimer)
     client.subscribeTimer = null
@@ -390,7 +400,7 @@ class Hub implements VtSubscribeHub {
     this.retry = setTimeout(() => {
       this.retry = null
       void this.kick()
-    }, this.opts.config.blockIntervalMs)
+    }, this.opts.config.pollIntervalMs)
     this.retry.unref()
   }
 
@@ -400,6 +410,7 @@ class Hub implements VtSubscribeHub {
     if (head.height <= 0) return
     if (this.cursor === null || head.height < this.cursor) {
       this.cursor = head.height
+      this.served = null
       return
     }
     while (this.cursor < head.height && !this.closed) {
@@ -423,32 +434,65 @@ class Hub implements VtSubscribeHub {
     }
   }
 
-  // One block: each subscription takes its share; the cursor moves once the block is sent
+  // One block: each subscription gets its share as soon as it is read; the cursor moves once all are sent. A share
+  // that fails for one subscription closes that connection; a storage error leaves the block for the next try
   private async deliver({ height, timeNs }: { height: number; timeNs: bigint }): Promise<void> {
     const data = new BlockData(this.opts.ports, height)
-    const messages = new Map<string, string>()
+    const messages = new Map<string, Promise<string>>()
     const ecsFrom = await this.opts.ports.ecsFromHeight(height)
     const head = `{"type":"block","block":"${height}","blockTime":${JSON.stringify(timeText(timeNs))},"ecsWhitelistFromHeight":"${ecsFrom}","changes":`
-    const served = new Set<Client>()
+    if (this.served?.height !== height) this.served = { height, subs: new Map() }
+    const served = this.served.subs
+    const share = (sub: Subscription): Promise<string> => {
+      let message = messages.get(sub.key)
+      if (!message) {
+        message = data.changes(sub.selector, sub.channels).then((changes) => `${head}${JSON.stringify(changes)}}`)
+        messages.set(sub.key, message)
+      }
+      return message
+    }
     // a connection that subscribes while the block is read takes the next round
     for (;;) {
       const targets = [...this.clients].flatMap((client) =>
-        client.sub && client.sub.block <= height && !served.has(client) ? [{ client, sub: client.sub }] : []
+        client.sub && client.sub.block <= height && served.get(client) !== client.sub
+          ? [{ client, sub: client.sub }]
+          : []
       )
       if (targets.length === 0) break
-      // every share is read before the first is sent: a failure leaves the block for the next try
-      for (const { sub } of targets) {
-        if (!messages.has(sub.key)) {
-          messages.set(sub.key, `${head}${JSON.stringify(await data.changes(sub.selector, sub.channels))}}`)
+      // what every subscription needs fails them all: the block is left for the next try
+      await data.envelopes()
+      let next = 0
+      let failed = false
+      let failure: unknown
+      const worker = async (): Promise<void> => {
+        while (!failed) {
+          const target = targets[next++]
+          if (!target) return
+          const { client, sub } = target
+          let message: string
+          try {
+            message = await share(sub)
+          } catch (error) {
+            if (isStorageError(error)) {
+              if (!failed) failure = error
+              failed = true
+              return
+            }
+            this.opts.log?.warn('subscription read failed', {
+              error: error instanceof Error ? error.message : String(error),
+            })
+            this.drop(client, 1011, 'internal error')
+            continue
+          }
+          if (failed || client.sub !== sub) continue
+          served.set(client, sub)
+          this.send(client, message)
         }
       }
-      for (const { client, sub } of targets) {
-        served.add(client)
-        if (client.sub === sub) this.send(client, messages.get(sub.key) as string)
-        // a connection that subscribed again while the block was read takes the next round
-        else if (client.sub && client.sub.block <= height) served.delete(client)
-      }
+      await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, targets.length) }, worker))
+      if (failed) throw failure
     }
+    this.served = null
     this.cursor = height
   }
 

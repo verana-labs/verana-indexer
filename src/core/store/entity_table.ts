@@ -17,6 +17,7 @@ const SQL_TYPE: Record<SqlType, string> = {
   text: 'text',
   int4: 'int4',
   int8: 'int8',
+  time: 'numeric(21,0)',
   numeric: 'numeric',
   bool: 'bool',
   jsonb: 'jsonb',
@@ -35,7 +36,7 @@ const MARKER_DEFAULTS: Record<(typeof DELETED_MARKER_FIELDS)[number], FieldDef> 
   deleted_at: {
     name: 'deleted_at',
     kind: 'stored',
-    sql: 'int8',
+    sql: 'time',
     nullable: true,
     encode: nullable((v) => encodeTimeNs(BigInt(v), 'sub')),
   },

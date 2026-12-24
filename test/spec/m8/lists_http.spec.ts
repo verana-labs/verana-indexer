@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses
 // IDX-VT-QRY-2 (errors, shape), IDX-VT-QRY-3 List Indexed DIDs, IDX-VT-QRY-4 List Presented Credentials
+import { Buffer } from 'node:buffer'
 import type { Api } from '../m1b/_harness'
 import { startWorldApi } from './_contract'
 import { conforms } from './_expect'
@@ -200,6 +201,35 @@ describe('List Indexed DIDs: pages and errors', () => {
     expectProblem(await get(api, `${DIDS}?limit=2&match=CURRENT&cursor=${encodeURIComponent(first.nextCursor)}`), 400)
   })
 
+  const withField = (cursor: string, index: number, value: unknown): string => {
+    const fields = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
+    fields[index] = value
+    return encodeURIComponent(Buffer.from(JSON.stringify(fields)).toString('base64url'))
+  }
+
+  it.each([
+    ['a vsId of 2^63', 1, '9223372036854775808'],
+    ['a vsId of 2^64-1', 1, '18446744073709551615'],
+    ['an acquired height of 1.5', 3, 1.5],
+    ['an acquired height of 1e30', 3, 1e30],
+    ['an acquired height of 2^63', 3, 2 ** 63],
+    ['a negative acquired height', 3, -1],
+    ['a DID with U+0000', 4, 'did:x:\u0000'],
+  ])('a forged cursor with %s is 400', async (_n, index, value) => {
+    const first = await dids('limit=2')
+    const cursor = withField(first.nextCursor, index, value)
+    expectProblem(await get(api, `${DIDS}?limit=2&cursor=${cursor}`), 400)
+    expectProblem(await post(api, DIDS, { limit: 2, cursor: decodeURIComponent(cursor) }), 400)
+  })
+
+  it('a DID with U+0000 matches nothing, in the query and in the body', async () => {
+    const empty = { dids: [] }
+    expect((await get(api, `${DIDS}?dids=did:x:%00`)).json).toMatchObject(empty)
+    expect((await post(api, DIDS, { dids: ['did:x:\u0000'] })).json).toMatchObject(empty)
+    expect((await get(api, `${DIDS}?dids=did:x:%00`)).status).toBe(200)
+    expect((await post(api, DIDS, { dids: ['did:x:\u0000'] })).status).toBe(200)
+  })
+
   it('the query string is limited to 8,192 bytes', async () => {
     const long = Array.from({ length: 700 }, (_, i) => `did:web:host${i}.example.com`).join(',')
     expectProblem(await get(api, `${DIDS}?dids=${long}`), 400)
@@ -261,6 +291,12 @@ describe('List Changes: shape and errors (IDX-VT-QRY-2)', () => {
     ['fromBlock=1&unknown=1'],
   ])('GET %s: 400', async (q) => {
     expectProblem(await get(api, `${CHANGES}${q ? `?${q}` : ''}`), 400)
+  })
+
+  it.each([[false], [true]])('a DID with U+0000 matches nothing (includeIssuers %s)', async (includeIssuers) => {
+    const query = await get(api, `${CHANGES}?fromBlock=1&dids=did:x:%00&includeIssuers=${includeIssuers}`)
+    const body = await post(api, CHANGES, { fromBlock: '1', dids: ['did:x:\u0000'], includeIssuers })
+    expect([query.status, query.json.blocks, body.status, body.json.blocks]).toEqual([200, [], 200, []])
   })
 
   it('schemaIds over 100 and dids or vsAccounts over 10,000 are 400 on POST; the limits themselves are accepted', async () => {
@@ -410,6 +446,25 @@ describe('List Presented Credentials (IDX-VT-QRY-4)', () => {
     expect(a.presentations).toBeDefined()
     expect(a.evidence).toBeDefined()
     expect(a.credentials[0].evidence).toBeDefined()
+  })
+
+  it('a forged cursor with a vsId beyond the stored range is 400', async () => {
+    const first = await presented('schemaIds=1&credentialTrusted=false&limit=2')
+    const fields = JSON.parse(Buffer.from(first.nextCursor, 'base64url').toString('utf8')) as unknown[]
+    for (const vsId of ['9223372036854775808', '18446744073709551615']) {
+      const cursor = Buffer.from(JSON.stringify([fields[0], vsId])).toString('base64url')
+      expectProblem(await get(pres, `${PRESENTED}?schemaIds=1&credentialTrusted=false&limit=2&cursor=${cursor}`), 400)
+    }
+  })
+
+  it('a digest that is not an SRI digest is 400; a well-formed one that no schema has is an empty list', async () => {
+    expectProblem(await get(pres, `${PRESENTED}?jsonSchemaDigestSri=sha384-%00`), 400)
+    expectProblem(await get(pres, `${PRESENTED}?jsonSchemaDigestSri=sha384-%EF%BF%BD`), 400)
+    expect((await presented(`jsonSchemaDigestSri=${encodeURIComponent('sha384-nothing')}`)).items).toEqual([])
+  })
+
+  it('a DID with U+0000 as ecosystemDids matches nothing', async () => {
+    expect((await presented('schemaIds=1&credentialTrusted=false&ecosystemDids=did:x:%00')).items).toEqual([])
   })
 
   it('limit pages DIDs with a cursor on vsId', async () => {

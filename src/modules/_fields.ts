@@ -41,7 +41,7 @@ export const proxied = (name: string, source: string): FieldDef => ({
 export const modifiedField = (): FieldDef => ({
   name: 'modified',
   kind: 'item',
-  sql: 'int8',
+  sql: 'time',
   nullable: false,
   encode: encoders.time('sub'),
   source: 'time of the latest item of the entity',

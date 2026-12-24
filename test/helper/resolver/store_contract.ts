@@ -5,8 +5,8 @@ import { vtjscRecord } from '../../../src/resolver/material/evaluate'
 import { blockFetcher, type MaterialStore, reevaluate, storeReader } from '../../../src/resolver/material/store'
 import type { FetchRecord } from '../../../src/resolver/material/types'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
-import { party, publishParty, publishVtjsc, selfVtc } from './party'
-import { didDocument } from './signer'
+import { party, publishParty, publishVtjsc, selfVtc, sign } from './party'
+import { didDocument, vtc } from './signer'
 import { World } from './world'
 
 const SERVICE = 'vpr-schemas-service-vtc-vp'
@@ -70,14 +70,21 @@ export function storeContract(name: string, open: () => Promise<{ store: Materia
     test('the state of a URL: the latest copy, failures since it, nothing before the first fetch', async () => {
       const url = 'https://a.example/x.json'
       await store.saveFetches([ok(url, 2, '{"v":1}'), fail(url, 4), fail(url, 6), ok(url, 9, '{"v":2}')])
-      expect(await store.resourceStateAt(url, 1)).toEqual({ copy: null, failuresSince: 0, lastError: null })
-      expect((await store.resourceStateAt(url, 2)).copy?.bytes.toString()).toBe('{"v":1}')
-      expect(await store.resourceStateAt(url, 3)).toMatchObject({ failuresSince: 0 })
-      expect(await store.resourceStateAt(url, 4)).toMatchObject({ failuresSince: 1, lastError: 'UNREACHABLE' })
-      const two = await store.resourceStateAt(url, 8)
+      expect(await store.resourceStateAt(url, 'LINKED_VP', 1)).toEqual({
+        copy: null,
+        failuresSince: 0,
+        lastError: null,
+      })
+      expect((await store.resourceStateAt(url, 'LINKED_VP', 2)).copy?.bytes.toString()).toBe('{"v":1}')
+      expect(await store.resourceStateAt(url, 'LINKED_VP', 3)).toMatchObject({ failuresSince: 0 })
+      expect(await store.resourceStateAt(url, 'LINKED_VP', 4)).toMatchObject({
+        failuresSince: 1,
+        lastError: 'UNREACHABLE',
+      })
+      const two = await store.resourceStateAt(url, 'LINKED_VP', 8)
       expect(two).toMatchObject({ failuresSince: 2, lastError: 'UNREACHABLE' })
       expect(two.copy).toMatchObject({ height: 2, kind: 'LINKED_VP', contentType: 'application/json', finalUrl: url })
-      const last = await store.resourceStateAt(url, 99)
+      const last = await store.resourceStateAt(url, 'LINKED_VP', 99)
       expect(last).toMatchObject({ failuresSince: 0, lastError: null })
       expect(last.copy).toMatchObject({ height: 9, sha256: sha256Hex(Buffer.from('{"v":2}')) })
     })
@@ -85,8 +92,106 @@ export function storeContract(name: string, open: () => Promise<{ store: Materia
     test('the same bytes at two blocks are two fetches; a second fetch of a URL at a block is refused', async () => {
       const url = 'https://a.example/y.json'
       await store.saveFetches([ok(url, 1, 'same'), ok(url, 5, 'same')])
-      expect((await store.resourceStateAt(url, 5)).copy?.height).toBe(5)
+      expect((await store.resourceStateAt(url, 'LINKED_VP', 5)).copy?.height).toBe(5)
       await expect(store.saveFetches([fail(url, 5)])).rejects.toThrow()
+    })
+
+    // another party's resource named where the resolver expects one of another kind
+    describe('a URL that another party names as a resource of a different kind', () => {
+      const SCHEMA = 'https://d.example/jsc.json'
+      const victimDid = () => world.url('a.example', '/.well-known/did.json')
+
+      function publishHolder(victim: ReturnType<typeof party>) {
+        const holder = party(world, 'b.example')
+        const credential = vtc({
+          id: 'urn:uuid:held',
+          issuer: victim.did,
+          subject: holder.did,
+          schemaUrl: SCHEMA,
+          sign: sign(victim),
+        })
+        publishParty(world, holder, [{ fragment: SERVICE, path: '/vp.json', credentials: [credential] }])
+        return holder
+      }
+
+      function publishVictim() {
+        const victim = party(world, 'a.example')
+        publishParty(world, victim, [
+          { fragment: SERVICE, path: '/vp.json', credentials: [selfVtc(world, victim, { schemaUrl: SCHEMA })] },
+        ])
+        return victim
+      }
+
+      // a party whose credential names `schemaUrl` as its schema
+      function publishAttacker(schemaUrl: string) {
+        const attacker = party(world, 'c.example')
+        publishParty(world, attacker, [
+          { fragment: SERVICE, path: '/vp.json', credentials: [selfVtc(world, attacker, { schemaUrl })] },
+        ])
+        return attacker
+      }
+
+      async function holderVerifies(holder: string, height: number): Promise<boolean | undefined> {
+        const { evaluation } = await reevaluate(store, storeReader(store, height), holder, height)
+        return evaluation.credentials[0]?.proof?.valid
+      }
+
+      test('a failed fetch as a schema does not drop the DID Document of that URL', async () => {
+        const victim = publishVictim()
+        const holder = publishHolder(victim)
+        await block(10, [victim.did, holder.did])
+        const attacker = publishAttacker(victimDid())
+        await block(11, [attacker.did])
+        await block(13, [attacker.did])
+        const { evaluation } = await reevaluate(store, storeReader(store, 13), victim.did, 13)
+        expect(evaluation.didDocument).toMatchObject({ fetchedHeight: 10, error: null })
+        expect(await holderVerifies(holder.did, 14)).toBe(true)
+      })
+
+      test('a failed fetch as a schema does not drop the presentation of that URL', async () => {
+        const victim = publishVictim()
+        await block(10, [victim.did])
+        const attacker = publishAttacker(world.url('a.example', '/vp.json'))
+        await block(11, [attacker.did])
+        await block(13, [attacker.did])
+        const { evaluation } = await reevaluate(store, storeReader(store, 13), victim.did, 13)
+        expect(evaluation.presentations[0]).toMatchObject({ fetched: true, error: null, signatureValid: true })
+        expect(evaluation.presentations[0].artifact?.fetchedHeight).toBe(10)
+      })
+
+      test('a DID Document named as a presentation endpoint is no fetch of that DID Document', async () => {
+        const victim = publishVictim()
+        await block(10, [victim.did])
+        const attacker = party(world, 'c.example')
+        publishParty(world, attacker, [{ fragment: SERVICE, path: '/vp.json', credentials: [] }])
+        world.setDid(
+          'c.example',
+          didDocument({
+            did: attacker.did,
+            keys: [{ fragment: 'key-1', key: attacker.key }],
+            services: [{ fragment: SERVICE, endpoint: victimDid() }],
+          })
+        )
+        await block(11, [attacker.did])
+        const { evaluation } = await reevaluate(store, storeReader(store, 12), victim.did, 12)
+        expect(evaluation.didDocument.fetchedHeight).toBe(10)
+      })
+
+      test('the state of a URL is kept for each kind', async () => {
+        const url = 'https://a.example/z.json'
+        const ofKind = (kind: 'DID_DOCUMENT' | 'VTJSC', height: number): FetchRecord => ({
+          ok: false,
+          url,
+          kind,
+          height,
+          error: 'UNREACHABLE',
+        })
+        await store.saveFetches([ok(url, 1, '{}'), ofKind('VTJSC', 2), ofKind('VTJSC', 3), ofKind('DID_DOCUMENT', 3)])
+        expect(await store.resourceStateAt(url, 'LINKED_VP', 9)).toMatchObject({ failuresSince: 0 })
+        expect(await store.resourceStateAt(url, 'VTJSC', 9)).toMatchObject({ copy: null, failuresSince: 2 })
+        expect(await store.resourceStateAt(url, 'DID_DOCUMENT', 9)).toMatchObject({ copy: null, failuresSince: 1 })
+        await expect(store.saveFetches([ofKind('VTJSC', 3)])).rejects.toThrow()
+      })
     })
 
     test('an evaluation reads back as it was saved, at the blocks it is in force', async () => {

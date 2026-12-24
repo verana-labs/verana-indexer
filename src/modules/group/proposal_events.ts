@@ -28,14 +28,14 @@ import { emptyTally, optionName, parsePolicy, type TallyResult, type VoteOption 
 const INTERNAL = new Set(['executed_height', 'exec_tx_hash', 'council_proposal_id', 'modified_at'])
 
 // Items carry the on-chain fields; the indexer's own columns are only stored
-async function put(ctx: HandlerCtx, id: number, changes: Fields, extra: Fields = {}): Promise<void> {
+async function put(ctx: HandlerCtx, id: number, changes: Fields, extra: Fields = {}, touch = true): Promise<void> {
   const shown: Fields = {}
   for (const [name, value] of Object.entries(changes)) if (!INTERNAL.has(name)) shown[name] = value
   await ctx.items.emit(ctx, GROUP_PROPOSAL, id, String(id), shown)
   await ctx.store.write(ctx.trx, GROUP_PROPOSAL, id, ctx.block.height, {
     ...changes,
     ...extra,
-    modified_at: ctx.block.timeNs,
+    ...(touch ? { modified_at: ctx.block.timeNs } : {}),
   })
 }
 
@@ -215,7 +215,7 @@ export async function proposalPruned(ctx: HandlerCtx): Promise<void> {
   if (!closure && status && status !== row.fields.status) changes.status = status
   if (!closure && tally && !sameJson(row.fields.final_tally_result, tallyJson(tally)))
     changes.final_tally_result = tallyJson(tally)
-  await put(ctx, id, changes)
+  await put(ctx, id, changes, {}, Object.keys(changes).length > 0)
   if (closure) await fixVoteWeights(ctx.trx, closure.weights, env.height)
 }
 

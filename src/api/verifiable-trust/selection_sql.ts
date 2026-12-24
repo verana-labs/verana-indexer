@@ -77,7 +77,7 @@ const presentsFrom = (did: string, h: string): string => {
   return `FROM resolver_presented_vtjsc ${p}
     JOIN did_evaluation_v ${e} ON ${e}.did = ${p}.did AND ${e}.valid_from = ${p}.eval_from AND ${live(e, h)}
       AND ${e}.did_document_fetched_height IS NOT NULL
-    JOIN vtjsc_record_v ${r} ON ${r}.url = ${p}.url AND ${live(r, h)} AND ${r}.resolves
+    JOIN vtjsc_record_v ${r} ON ${r}.url_digest = ${p}.url_digest AND ${r}.url = ${p}.url AND ${live(r, h)} AND ${r}.resolves
       AND ${r}.vpr_schema_id = ${p}.schema_id AND ${r}.vpr_schema_id = ANY(CAST(:schemas AS int8[]))
     JOIN credential_schema_v ${s} ON ${s}.entry_id = ${r}.vpr_schema_id AND ${live(s, h)}
       AND ${s}.json_schema_digest_sri = ${r}.digest_sri

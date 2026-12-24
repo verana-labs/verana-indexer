@@ -707,8 +707,8 @@ describe('block notification', () => {
     return check()
   }
 
-  test('a lost event is caught by the poll every block_interval_ms', async () => {
-    const polled = await openApiFixture({ config: { blockIntervalMs: 40 }, replay: false })
+  test('a lost event is caught by the poll of the node', async () => {
+    const polled = await openApiFixture({ config: { pollIntervalMs: 40 }, replay: false })
     try {
       const seen: (number | null)[] = []
       polled.api.onProcessed((h) => seen.push(h))

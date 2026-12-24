@@ -171,6 +171,67 @@ describe('numbers and keywords of the limit', () => {
   })
 })
 
+describe('a keyword that 2020-12 does not define asserts nothing', () => {
+  const plain = (members: Record<string, unknown>): string => JSON.stringify({ $schema: D2020, ...members })
+
+  it('nullable does not admit null beside a type', () => {
+    expect(ok(plain({ properties: { a: { type: 'string', nullable: true } } }), { a: null })).toBe(false)
+    expect(ok(plain({ properties: { a: { type: 'string', nullable: true } } }), { a: 'x' })).toBe(true)
+  })
+
+  it('nullable without a type, or false beside a null type, changes no verdict', () => {
+    expect(ok(plain({ properties: { a: { nullable: true } } }), { a: 'x' })).toBe(true)
+    expect(ok(plain({ properties: { a: { nullable: 'yes' } } }), { a: 'x' })).toBe(true)
+    expect(ok(plain({ properties: { a: { type: ['string', 'null'], nullable: false } } }), { a: null })).toBe(true)
+  })
+
+  it('id, at the root or below it, is a member that asserts nothing', () => {
+    expect(ok(plain({ id: 'https://example.com/s' }), { a: 1 })).toBe(true)
+    expect(ok(plain({ properties: { a: { id: 'x', type: 'integer' } } }), { a: 1 })).toBe(true)
+    expect(ok(plain({ properties: { a: { id: 'x', type: 'integer' } } }), { a: 'x' })).toBe(false)
+    expect(ok(plain({ allOf: [{ id: 'x' }], $defs: { n: { id: 1 } } }), { a: 1 })).toBe(true)
+  })
+
+  it('$async does not make the validator asynchronous', () => {
+    expect(ok(plain({ $async: true }), { a: 1 })).toBe(true)
+    expect(ok(plain({ properties: { a: { $async: true, type: 'integer' } } }), { a: 1 })).toBe(true)
+    expect(ok(plain({ properties: { a: { $async: true, type: 'integer' } } }), { a: 'x' })).toBe(false)
+    expect(ok(plain({ $async: false }), { a: 1 })).toBe(true)
+  })
+
+  it('a property of that name is still a property, and data keeps its members', () => {
+    const named = plain({
+      properties: { nullable: { type: 'boolean' }, id: { type: 'integer' }, $async: { type: 'string' } },
+      required: ['nullable', 'id', '$async'],
+    })
+    expect(ok(named, { nullable: true, id: 1, $async: 'x' })).toBe(true)
+    expect(ok(named, { nullable: null, id: 1, $async: 'x' })).toBe(false)
+    expect(ok(named, { nullable: true, id: 'x', $async: 'x' })).toBe(false)
+    const data = { nullable: true, id: 'x', $async: true }
+    expect(ok(plain({ const: data }), data)).toBe(true)
+    expect(ok(plain({ const: data }), { id: 'x', $async: true })).toBe(false)
+    expect(ok(plain({ enum: [data] }), data)).toBe(true)
+    expect(ok(plain({ default: data, properties: { a: { default: data } } }), {})).toBe(true)
+    expect(
+      ok(plain({ examples: [data], properties: { a: { const: { nullable: true } } } }), { a: { nullable: true } })
+    ).toBe(true)
+    expect(ok(plain({ properties: { a: { const: { nullable: true } } } }), { a: { nullable: false } })).toBe(false)
+  })
+
+  it('a dependentSchemas or patternProperties name is not a keyword either', () => {
+    expect(ok(plain({ patternProperties: { '^id$': { type: 'integer' } } }), { id: 'x' })).toBe(false)
+    expect(ok(plain({ dependentSchemas: { nullable: { required: ['b'] } } }), { nullable: 1 })).toBe(false)
+    expect(ok(plain({ dependentSchemas: { nullable: { required: ['b'] } } }), { nullable: 1, b: 1 })).toBe(true)
+  })
+
+  it('the schema the caller passed is not changed', () => {
+    const given = { $schema: D2020, properties: { a: { type: 'string', nullable: true } } }
+    const before = JSON.stringify(given)
+    conforms(given, { a: 'x' })
+    expect(JSON.stringify(given)).toBe(before)
+  })
+})
+
 describe('a schema that does not compile accepts nothing', () => {
   it('not JSON, not an object, bad keyword values', () => {
     expect(ok('not json', {})).toBe(false)
