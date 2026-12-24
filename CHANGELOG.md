@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/verana-labs/verana-indexer/compare/v3.1.0...v3.2.0) (2026-12-17)
+
+
+### Features
+
+* support ML-DSA-65 signatures through verre 0.4.3 ([#495](https://github.com/verana-labs/verana-indexer/issues/495)) ([508a141](https://github.com/verana-labs/verana-indexer/commit/508a141d63146a7c9b65901b2227c30ab2bd5682))
+
 ## [3.1.0](https://github.com/verana-labs/verana-indexer/compare/v3.0.1...v3.1.0) (2026-12-09)
 
 
