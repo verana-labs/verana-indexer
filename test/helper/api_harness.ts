@@ -145,6 +145,7 @@ export async function setIndexerState(name: string, patch: StatePatch): Promise<
     }
     if (patch.heartbeat_now || patch.is_crawling)
       row.heartbeat_at_ns = (BigInt(Date.now()) * BigInt(1_000_000)).toString()
+    if (patch.node_latest_height !== undefined) row.node_latest_height = patch.node_latest_height
     if (patch.stopped_reason !== undefined) row.stopped_reason = patch.stopped_reason
     if (patch.last_error !== undefined) {
       row.last_error =

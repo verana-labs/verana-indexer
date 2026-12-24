@@ -15,6 +15,8 @@ export interface StatePatch {
   is_crawling?: boolean
   // sign of life now: a crawling state older than the heartbeat window reads as not crawling
   heartbeat_now?: boolean
+  // the node height of the applier's last read, null when that read failed
+  node_latest_height?: string | null
   stopped_reason?: string | null
   last_error?: { message: string; service: string } | null
 }

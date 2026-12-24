@@ -141,7 +141,18 @@ describe('B34 L5063-5096 Get Indexer Status', () => {
     })
   })
 
+  it('with no node URL: node_latest_height is the height the applier read, catching_up follows it', async () => {
+    await setIndexerState(DB2, { node_latest_height: '2000' })
+    await withApi(DB2, undefined, async (api) => {
+      const st = expectOk(await get(api, '/v5/indexer/status'))
+      expect(st.node_latest_height).toBe('2000')
+      expect(st.earliest_proxy_height).toBeNull()
+      expect(st.catching_up).toBe(true)
+    })
+  })
+
   it('with no node reachable: node_latest_height and earliest_proxy_height are null, catching_up false', async () => {
+    await setIndexerState(DB2, { node_latest_height: null })
     await withApi(DB2, undefined, async (api) => {
       const st = expectOk(await get(api, '/v5/indexer/status'))
       expect(st.node_latest_height).toBeNull()
@@ -183,6 +194,7 @@ describe('B34 catching_up against the fake node latest height (A19)', () => {
   it('node down: node_latest_height null, status still 200', async () => {
     const node = await new FakeNode().start()
     await node.stop()
+    await setIndexerState(DB2, { node_latest_height: null })
     await withApi(DB2, node, async (api) => {
       const t0 = Date.now()
       const st = expectOk(await get(api, '/v5/indexer/status'))
@@ -197,6 +209,7 @@ describe('B34 catching_up against the fake node latest height (A19)', () => {
     node.latestMode = 'hang'
     node.probe = { kind: 'hang' }
     try {
+      await setIndexerState(DB2, { node_latest_height: null })
       await withApi(DB2, node, async (api) => {
         const t0 = Date.now()
         const st = expectOk(await get(api, '/v5/indexer/status'))
