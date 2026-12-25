@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import {
   ECOSYSTEM_ACCEPTANCE,
   GOVERNANCE_FRAMEWORK_DOCUMENT,
@@ -27,7 +26,7 @@ export default defineModule({
     NETWORK_GOVERNANCE,
   ],
   handlers,
-  skips: pendingSkips('gf', handlers),
+  skips: [],
   seed: seedGf,
   seedEffects: seedDeadlines,
   seedAfter: ['co', 'ec'],

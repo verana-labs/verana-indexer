@@ -1162,8 +1162,7 @@ export class Model {
   // Derived values
 
   tallyOf(p: ProposalState, h: number): Tally {
-    const closed = p.status === 'PROPOSAL_STATUS_ACCEPTED' || p.status === 'PROPOSAL_STATUS_REJECTED'
-    return closed ? p.final_tally_result : this.tallyAt(p, h).tally
+    return p.status === 'PROPOSAL_STATUS_SUBMITTED' ? this.tallyAt(p, h).tally : p.final_tally_result
   }
 
   voteWeight(v: VoteRow, p: ProposalState, h: number): string | null {

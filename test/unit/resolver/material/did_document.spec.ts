@@ -65,11 +65,10 @@ describe('assertionMethod', () => {
     expect(listed(doc)?.length).toBe(2)
   })
 
-  test('a method the digest cannot be computed for is not listed', () => {
+  test('a document with a lone surrogate in a method is no document', () => {
     const text = JSON.stringify({ id: DID, assertionMethod: [mk(`${DID}#k1`), mk(`${DID}#k2`)] })
     const bad = text.replace('"id":"did:web:a.test#k2"', '"id":"did:web:a.test#k2","x":"\\ud800"')
-    const parsed = parseDidDocument(bad, DID)
-    expect(parsed?.assertionMethods.map((m) => m.ref.id)).toEqual([`${DID}#k1`])
+    expect(parseDidDocument(bad, DID)).toBeNull()
   })
 
   test('no assertionMethod lists nothing; bytes of another DID are no document', () => {

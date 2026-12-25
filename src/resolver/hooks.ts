@@ -17,6 +17,8 @@ import { WORK_KIND } from './work'
 export interface MaterialWave extends FetchWave {
   // every fetch of the block, written in the commit
   records: FetchRecord[]
+  // the DIDs that got the DID Document of another DID, written in the commit
+  mismatches: { did: string; url: string }[]
   // the DIDs whose material was fetched, ascending
   dids: string[]
   // the DIDs the wave tried, ascending
@@ -163,11 +165,13 @@ async function didsToFetch(db: Db, work: readonly StoredWork[]): Promise<string[
 // and the VTJSCs stored at it
 async function storedWave(db: Db, height: number, work: readonly StoredWork[]): Promise<MaterialWave> {
   const replayed = work.filter((w) => !w.payload.fetch)
-  const none: MaterialWave = { fetchedDids: 0, records: [], dids: [], attempted: [], vtjscUrls: [] }
+  const none: MaterialWave = { fetchedDids: 0, records: [], mismatches: [], dids: [], attempted: [], vtjscUrls: [] }
   if (!replayed.some((w) => FETCH_DID_KINDS.includes(w.kind) || FETCH_ECOSYSTEM_KINDS.includes(w.kind))) return none
   const rows = (await db('resolver_artifact').where('fetched_height', String(height)).select('url', 'kind')) as Row[]
-  if (rows.length === 0) return none
+  const mismatched = (await db('resolver_did_mismatch').where('height', String(height)).select('did', 'url')) as Row[]
+  if (rows.length === 0 && mismatched.length === 0) return none
   const documents = new Set(rows.filter((r) => r.kind === 'DID_DOCUMENT').map((r) => r.url as string))
+  const mismatchedDids = new Set(mismatched.map((r) => r.did as string))
   const candidates = new Set<string>()
   for (const w of replayed) {
     if (FETCH_DID_KINDS.includes(w.kind)) {
@@ -180,12 +184,13 @@ async function storedWave(db: Db, height: number, work: readonly StoredWork[]): 
   const dids = [...candidates]
     .filter((did) => {
       const mapped = documentUrl(did)
-      return mapped.status === 'URL' && documents.has(mapped.url)
+      return mapped.status === 'URL' && (documents.has(mapped.url) || mismatchedDids.has(did))
     })
     .sort()
   return {
     fetchedDids: dids.length,
     records: [],
+    mismatches: [],
     dids,
     attempted: dids,
     vtjscUrls: rows
@@ -235,7 +240,8 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
 
   const liveWave = async (db: Db, height: number, work: readonly StoredWork[]): Promise<MaterialWave> => {
     const dids = await didsToFetch(db, work)
-    if (dids.length === 0) return { fetchedDids: 0, records: [], dids: [], attempted: [], vtjscUrls: [] }
+    if (dids.length === 0)
+      return { fetchedDids: 0, records: [], mismatches: [], dids: [], attempted: [], vtjscUrls: [] }
     const results: DidFetch[] = []
     const vtjscUrls = new Set<string>()
     // written ahead of the commit: the block is not processed until the commit, and a rerun overwrites them
@@ -243,7 +249,7 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       for (const r of done) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
       await db.transaction((trx) => new DbMaterialStore(trx).saveFetches(done, true))
     }
-    const fetcher = blockFetcher(new DbMaterialStore(db), height, { ...settings, flush: writeAhead })
+    const fetcher = blockFetcher(new DbMaterialStore(db), height, { ...settings, flush: writeAhead, dids })
     const chunk = settings.chunk ?? WAVE_CHUNK
     for (let at = 0; at < dids.length; at += chunk) {
       results.push(...(await pool(dids.slice(at, at + chunk), settings.concurrency, (d) => fetcher.fetchDid(d))))
@@ -257,6 +263,7 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
     return {
       fetchedDids: fetched.length,
       records,
+      mismatches: fetcher.mismatches(),
       dids: fetched.map((r) => r.did).sort(),
       attempted: dids,
       vtjscUrls: [...vtjscUrls].sort(),
@@ -271,6 +278,7 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       return {
         fetchedDids: live.fetchedDids + stored.fetchedDids,
         records: live.records,
+        mismatches: live.mismatches,
         dids: union(live.dids, stored.dids),
         attempted: union(live.attempted, stored.attempted),
         vtjscUrls: union(live.vtjscUrls, stored.vtjscUrls),
@@ -281,6 +289,7 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       memo = { height: ctx.height, byDid: new Map() }
       const store = new DbMaterialStore(trx)
       await store.saveFetches(ctx.fetched.records, true)
+      await store.saveMismatches(ctx.height, ctx.fetched.mismatches)
       const urls = ctx.fetched.vtjscUrls
       if (urls.length === 0) return
       const vprId = await vprIdOf(trx)

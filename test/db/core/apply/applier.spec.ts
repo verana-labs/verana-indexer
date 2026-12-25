@@ -121,7 +121,7 @@ describe('dispatch', () => {
     expect(row).toMatchObject({ code: 5, height: '1', idx: 0 })
   })
 
-  test('A12 an unknown VPR event fails the block and nothing of its run is committed', async () => {
+  test('A12 an unknown VPR event fails the block and the blocks of its run before it are committed', async () => {
     const blocks = [
       blk(1, T0, { txs: [tx([vev('fx_create', { id: '1', name: 'a' })])] }),
       blk(2, T0 + SEC, { txs: [tx([vev('fx_nope')])] }),
@@ -130,11 +130,11 @@ describe('dispatch', () => {
     expect(result.status).toBe('stopped')
     expect(result.error?.message).toBe('block 2: unknown event vs/fx_nope')
     expect(result.error?.service).toBe('apply')
-    expect(await t.db('activity_items')).toHaveLength(0)
-    expect(await t.db('blocks')).toHaveLength(0)
-    expect(await t.db('segments')).toHaveLength(0)
+    expect(await t.db('activity_items')).toHaveLength(1)
+    expect(await t.db('blocks')).toHaveLength(1)
+    expect(await t.db('segments')).toHaveLength(1)
     expect(await state(t.db)).toMatchObject({
-      processed_height: '0',
+      processed_height: '1',
       is_crawling: false,
       is_running: true,
       stopped_reason: 'fail-stop',
@@ -277,7 +277,7 @@ describe('PreBlock and BeginBlock events', () => {
   test.each([
     ['PreBlock', { preBlock: [vev('fx_unknown', {}, null, { mode: null })] }],
     ['BeginBlock', { beginBlock: [vev('fx_unknown', {}, null, { mode: 'BeginBlock' })] }],
-  ])('A12 an unknown VPR event of the %s bucket fails the block and commits nothing of the run', async (_name, over) => {
+  ])('A12 an unknown VPR event of the %s bucket fails the block and commits the blocks of the run before it', async (_name, over) => {
     const blocks = [
       blk(1, T0, { txs: [tx([vev('fx_seen', { id: '1', name: 'ok' })])] }),
       blk(2, T0 + SEC, over as Partial<DecodedBlock>),
@@ -285,9 +285,9 @@ describe('PreBlock and BeginBlock events', () => {
     const result = await run(blocks)
     expect(result.status).toBe('stopped')
     expect(result.error?.message).toBe('block 2: unknown event vs/fx_unknown')
-    expect(await t.db('blocks')).toHaveLength(0)
-    expect(await items(t.db)).toEqual([])
-    expect(await state(t.db)).toMatchObject({ processed_height: '0', stopped_reason: 'fail-stop' })
+    expect(await t.db('blocks')).toHaveLength(1)
+    expect(await items(t.db)).toHaveLength(1)
+    expect(await state(t.db)).toMatchObject({ processed_height: '1', stopped_reason: 'fail-stop' })
   })
 })
 
@@ -518,9 +518,9 @@ describe('crash and resume', () => {
     control.failAt.add(7)
     const first = await makeApplier(t, new MemorySource(doc, script()), { commitBlocks: 5 }).run()
     expect(first.status).toBe('stopped')
-    expect(await state(t.db)).toMatchObject({ processed_height: '5' })
-    expect(await t.db('blocks')).toHaveLength(5)
-    expect(Math.max(...(await items(t.db)).map((i) => Number(i.height)))).toBeLessThanOrEqual(5)
+    expect(await state(t.db)).toMatchObject({ processed_height: '6' })
+    expect(await t.db('blocks')).toHaveLength(6)
+    expect(Math.max(...(await items(t.db)).map((i) => Number(i.height)))).toBeLessThanOrEqual(6)
 
     control.failAt.clear()
     const second = await makeApplier(t, new MemorySource(doc, script()), { commitBlocks: 5 }).run()

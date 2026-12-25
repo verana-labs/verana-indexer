@@ -1,3 +1,4 @@
+import { parseBody } from './body'
 import { asArray, isObject, str } from './canonical'
 import { lookupIn, type ParsedDidDocument } from './did_document'
 import { type ProofVerdict, verifyDocument } from './proof'
@@ -29,12 +30,7 @@ const isJsc = (doc: Record<string, unknown>): boolean =>
   typesOf(doc).includes('VerifiableCredential') && typesOf(doc).includes('JsonSchemaCredential')
 
 export function readVtjsc(bytes: Uint8Array, url: string): ReadVtjsc | null {
-  let json: unknown
-  try {
-    json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    return null
-  }
+  const json = parseBody(bytes)
   if (!isObject(json)) return null
   let credential: Record<string, unknown> | null = null
   if (isJsc(json)) credential = json

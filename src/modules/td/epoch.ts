@@ -47,8 +47,8 @@ const TD_FIELDS: FieldDef[] = [
     nullable: true,
     source: 'td close_epoch payout_error, null when absent',
   }),
-  derived('starts', 'epoch_origin + epoch x epoch_length, whole seconds'),
-  derived('ends', 'epoch_origin + (epoch + 1) x epoch_length, whole seconds'),
+  derived('starts', 'epoch_origin + epoch x epoch_length, as the node computes it'),
+  derived('ends', 'epoch_origin + (epoch + 1) x epoch_length, as the node computes it'),
 ]
 
 const READ_TIME = new Set(['derived', 'proxied'])

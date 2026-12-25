@@ -158,7 +158,8 @@ describe('keys name the parameters that change (L1180 R172 R184)', () => {
     expect(item.changes).toEqual({ [name]: SAMPLE[type].out })
     expect(item.previous).toEqual({ [name]: before[name] })
     const after = await current(mod)
-    expect(after).toEqual({ ...before, [name]: SAMPLE[type].out })
+    const exact = name === 'epoch_length' ? { epoch_length_ns: '777000000000' } : {}
+    expect(after).toEqual({ ...before, [name]: SAMPLE[type].out, ...exact })
   })
 
   test.each(Object.keys(PARAMS))('%s: without keys every parameter is set from params (L1182)', async (mod) => {
@@ -214,6 +215,42 @@ describe('keys name the parameters that change (L1180 R172 R184)', () => {
   test('a message that did not decode or is absent fails the block', async () => {
     await expect(update('xr', { value: null })).rejects.toThrow(/did not decode/)
     await expect(update('xr', { value: null, noMsg: true })).rejects.toThrow(/no decoded message/)
+  })
+})
+
+describe('a fractional second in a duration parameter', () => {
+  const cases: [string, string][] = [
+    ['ds', 'unbonding_period'],
+    ['gf', 'gf_acceptance_grace_min'],
+    ['td', 'epoch_length'],
+    ['vs', 'vs_account_fee_period'],
+    ['xr', 'twap_window'],
+  ]
+
+  test.each(cases)('%s %s is stored and served in whole seconds, cut toward zero', async (mod, name) => {
+    const params = { [camelName(name)]: '3600.999s' }
+    const [item] = await update(mod, { value: { signer: 'verana1council', params, keys: [name] } })
+
+    expect(item.changes).toEqual({ [name]: '3600s' })
+    expect((await current(mod))[name]).toBe('3600s')
+  })
+
+  test('td keeps the exact epoch length beside the served one, and the items do not carry it', async () => {
+    const [item] = await update('td', {
+      value: { signer: 'verana1council', params: { epochLength: '3600.500s' }, keys: ['epoch_length'] },
+    })
+
+    expect(item.changes).toEqual({ epoch_length: '3600s' })
+    expect((await current('td')).epoch_length_ns).toBe('3600500000000')
+  })
+
+  test('a td update that leaves the epoch length alone leaves the exact one alone', async () => {
+    const before = (await current('td')).epoch_length_ns
+    await update('td', {
+      value: { signer: 'verana1council', params: { networkGasPrice: '1' }, keys: ['network_gas_price'] },
+    })
+
+    expect((await current('td')).epoch_length_ns).toBe(before)
   })
 })
 

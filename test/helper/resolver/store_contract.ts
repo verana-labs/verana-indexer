@@ -49,6 +49,7 @@ export function storeContract(name: string, open: () => Promise<{ store: Materia
       await Promise.all(dids.map((d) => f.fetchDid(d)))
       if (urls.length > 0) await f.fetchVtjscs(urls)
       await store.saveFetches(f.records())
+      await store.saveMismatches(height, f.mismatches())
       const reader = storeReader(store, height)
       const out = []
       for (const did of dids) out.push(await reevaluate(store, reader, did, height))
@@ -74,6 +75,7 @@ export function storeContract(name: string, open: () => Promise<{ store: Materia
         copy: null,
         failuresSince: 0,
         lastError: null,
+        lastFailureHeight: null,
       })
       expect((await store.resourceStateAt(url, 'LINKED_VP', 2)).copy?.bytes.toString()).toBe('{"v":1}')
       expect(await store.resourceStateAt(url, 'LINKED_VP', 3)).toMatchObject({ failuresSince: 0 })
@@ -191,6 +193,191 @@ export function storeContract(name: string, open: () => Promise<{ store: Materia
         expect(await store.resourceStateAt(url, 'VTJSC', 9)).toMatchObject({ copy: null, failuresSince: 2 })
         expect(await store.resourceStateAt(url, 'DID_DOCUMENT', 9)).toMatchObject({ copy: null, failuresSince: 1 })
         await expect(store.saveFetches([ofKind('VTJSC', 3)])).rejects.toThrow()
+      })
+    })
+
+    // DID strings that map to one DID Document URL
+    describe('DIDs that map to one DID Document URL', () => {
+      const url = () => world.url('a.example', '/.well-known/did.json')
+      const variant = () => `did:web:%61.example%3A${world.port}`
+
+      function publish() {
+        const a = party(world, 'a.example')
+        world.setDid('a.example', didDocument({ did: a.did, keys: [{ fragment: 'key-1', key: a.key }] }))
+        return a
+      }
+
+      const evaluate = async (did: string, height: number) =>
+        (await reevaluate(store, storeReader(store, height), did, height)).evaluation
+
+      test('a DID Document of another DID does not drop the copy of the DID it belongs to', async () => {
+        const a = publish()
+        await block(10, [a.did])
+        await block(11, [variant()])
+        await block(12, [variant()])
+        expect((await evaluate(a.did, 13)).didDocument).toMatchObject({ fetchedHeight: 10, error: null })
+        expect((await evaluate(variant(), 13)).didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+        expect(await store.resourceStateAt(url(), 'DID_DOCUMENT', 13)).toMatchObject({ failuresSince: 0 })
+        expect(await store.mismatchesOf(variant(), url(), 13)).toEqual([11, 12])
+        expect(await store.mismatchesOf(a.did, url(), 13)).toEqual([])
+        for (const height of [11, 12]) {
+          const own = await storeReader(store, height).inForce(url(), 'DID_DOCUMENT', a.did)
+          expect(own.copy?.height).toBe(10)
+          expect(own.error).toBeNull()
+        }
+      })
+
+      test('a DID whose document is served with the id of another DID fails alone: the copy stays once, a second drops it', async () => {
+        const a = publish()
+        await block(10, [a.did])
+        const good = world.docs.get('a.example/.well-known/did.json')
+        world.setDid('a.example', { id: 'did:web:other.example' })
+        const [one] = await block(20, [a.did])
+        expect(one.evaluation.didDocument).toMatchObject({ fetchedHeight: 10, error: 'UNREACHABLE' })
+        const [two] = await block(30, [a.did])
+        expect(two.evaluation.didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+        if (good) world.set('a.example', '/.well-known/did.json', good)
+        const [back] = await block(40, [a.did])
+        expect(back.evaluation.didDocument).toMatchObject({ fetchedHeight: 40, error: null })
+      })
+
+      test('a failure of the URL and a document of another DID both count in the failures of a DID', async () => {
+        const a = publish()
+        await block(10, [a.did])
+        world.remove('a.example', '/.well-known/did.json')
+        await block(11, [a.did])
+        world.setDid('a.example', { id: 'did:web:other.example' })
+        const [two] = await block(12, [a.did])
+        expect(two.evaluation.didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+      })
+
+      test.each([
+        ['first', true],
+        ['last', false],
+      ])('in one block, the other DID fetched %s: one request, the DID of the document is fetched', async (_, first) => {
+        const a = publish()
+        const [x, y] = await block(10, first ? [variant(), a.did] : [a.did, variant()])
+        const own = first ? y : x
+        const other = first ? x : y
+        expect(own.evaluation.didDocument).toMatchObject({ fetchedHeight: 10, error: null })
+        expect(other.evaluation.didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+        expect(world.hitsOf('a.example', '/.well-known/did.json')).toBe(1)
+        expect(await store.mismatchesOf(variant(), url(), 10)).toEqual([10])
+        expect(await store.mismatchesOf(a.did, url(), 10)).toEqual([])
+        await block(11, [variant()])
+        expect((await evaluate(a.did, 12)).didDocument).toMatchObject({ fetchedHeight: 10, error: null })
+        expect(await store.mismatchesOf(variant(), url(), 12)).toEqual([10, 11])
+      })
+
+      test('a fetch that fails counts against the URL for every DID that maps to it', async () => {
+        const a = publish()
+        await block(10, [a.did])
+        world.remove('a.example', '/.well-known/did.json')
+        await block(11, [variant()])
+        expect((await evaluate(a.did, 11)).didDocument).toMatchObject({ fetchedHeight: 10, error: 'UNREACHABLE' })
+        await block(12, [variant()])
+        expect((await evaluate(a.did, 12)).didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+        expect((await evaluate(variant(), 12)).didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+      })
+
+      test('a DID Document of another DID is the failure of the DID fetched, when none is in force', async () => {
+        const a = publish()
+        const [first] = await block(10, [variant()])
+        expect(first.evaluation.didDocument).toMatchObject({ fetchedHeight: null, error: 'UNREACHABLE' })
+        const [own] = await block(11, [a.did])
+        expect(own.evaluation.didDocument).toMatchObject({ fetchedHeight: 11, error: null })
+      })
+    })
+
+    // a presentation that a newly fetched DID Document no longer references
+    describe('a presentation a DID Document stopped referencing', () => {
+      const vpUrl = () => world.url('a.example', '/vp.json')
+
+      function publish() {
+        const { a, jsc } = scenario()
+        const b = party(world, 'b.example')
+        const withVp = () =>
+          publishParty(world, a, [
+            {
+              fragment: SERVICE,
+              path: '/vp.json',
+              credentials: [selfVtc(world, a, { schemaUrl: jsc, claims: { name: 'A' } })],
+            },
+          ])
+        const without = () =>
+          world.setDid('a.example', didDocument({ did: a.did, keys: [{ fragment: 'key-1', key: a.key }] }))
+        return { a, b, withVp, without }
+      }
+
+      test('named again while its endpoint fails, it is a presentation never fetched', async () => {
+        const { a, withVp, without } = publish()
+        const [first] = await block(10, [a.did])
+        expect(first.evaluation.presentations[0]).toMatchObject({ fetched: true, fetchedAtBlock: 10 })
+        without()
+        const [dropped] = await block(20, [a.did])
+        expect(dropped.evaluation.presentations).toEqual([])
+        withVp()
+        world.remove('a.example', '/vp.json')
+        const hits = world.hitsOf('e.example', '/jsc.json')
+        const [again] = await block(30, [a.did])
+        expect(again.evaluation.presentations[0]).toMatchObject({
+          fetched: false,
+          error: 'UNREACHABLE',
+          signatureValid: null,
+        })
+        expect(again.evaluation.presentations[0].fetchedAtBlock).toBeNull()
+        expect(again.evaluation.credentials).toEqual([])
+        expect(world.hitsOf('e.example', '/jsc.json')).toBe(hits)
+        const [second] = await block(40, [a.did])
+        expect(second.evaluation.presentations[0]).toMatchObject({ fetched: false, error: 'UNREACHABLE' })
+        expect(second.evaluation.credentials).toEqual([])
+      })
+
+      test('named again while its endpoint answers, it is fetched anew', async () => {
+        const { a, withVp, without } = publish()
+        await block(10, [a.did])
+        without()
+        await block(20, [a.did])
+        withVp()
+        const [again] = await block(30, [a.did])
+        expect(again.evaluation.presentations[0]).toMatchObject({ fetched: true, error: null, fetchedAtBlock: 30 })
+        expect(again.evaluation.credentials).toHaveLength(1)
+      })
+
+      test('another DID that references it keeps its copy', async () => {
+        const { a, b, withVp, without } = publish()
+        world.setDid(
+          'b.example',
+          didDocument({
+            did: b.did,
+            keys: [{ fragment: 'key-1', key: b.key }],
+            services: [{ fragment: SERVICE, endpoint: vpUrl() }],
+          })
+        )
+        await block(10, [a.did, b.did])
+        without()
+        await block(20, [a.did])
+        withVp()
+        world.remove('a.example', '/vp.json')
+        const [own] = await block(30, [a.did])
+        const other = (await reevaluate(store, storeReader(store, 30), b.did, 30)).evaluation
+        expect(own.evaluation.presentations[0]).toMatchObject({ fetched: false, error: 'UNREACHABLE' })
+        expect(other.presentations[0]).toMatchObject({ fetched: true, error: 'UNREACHABLE', fetchedAtBlock: 10 })
+      })
+
+      test('the copy in force for the DID at a block is the one it had then', async () => {
+        const { a, withVp, without } = publish()
+        await block(10, [a.did])
+        without()
+        await block(20, [a.did])
+        withVp()
+        world.remove('a.example', '/vp.json')
+        await block(30, [a.did])
+        const at = async (height: number) => storeReader(store, height).inForce(vpUrl(), 'LINKED_VP', a.did)
+        expect((await at(15)).copy?.height).toBe(10)
+        expect((await at(25)).copy).toBeNull()
+        expect(await at(35)).toEqual({ copy: null, error: 'UNREACHABLE' })
+        expect((await storeReader(store, 35).inForce(vpUrl(), 'LINKED_VP')).copy?.height).toBe(10)
       })
     })
 

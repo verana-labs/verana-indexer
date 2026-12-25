@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { loadRoutes } from '../../../../src/api/framework/registry'
+import { encodeTimeNs } from '../../../../src/core/encode'
 import { loadRegistry } from '../../../../src/core/registry'
 import type { Fields } from '../../../../src/core/types'
 import { ECOSYSTEM_BAR } from '../../../../src/modules/td/bars'
@@ -12,6 +13,7 @@ import { TRUST_DEPOSIT } from '../../../../src/modules/td/trust_deposit'
 import { withoutM6 } from '../../../helper/m5a1_fields'
 import { M0_DIR } from '../../../helper/recordings'
 import { expectRegistryShape } from '../../../helper/registry_shape'
+import { chainEvent, handlerCtx, txBatch } from '../../core/harness'
 import { type ApiFixture, openApiFixture } from '../harness'
 
 // TD-QRY-1, -3, -7 to -13, ES-QRY-4 and the completions, on the m0 export with the td state written as the handlers do
@@ -857,5 +859,44 @@ describe('completions', () => {
     expect(ctl.is_controller).toBe(true)
     expect(ctl.may_act).toBe(true)
     expectRegistryShape('CheckAcceptance', barred, SHAPE)
+  })
+})
+
+describe('a fractional epoch length', () => {
+  test('the epoch ends are those of the node, with the exact length, while the served length is whole seconds', async () => {
+    const registry = await loadRegistry()
+    const handler = registry.handler('td/update_module_parameters')
+    if (!handler) throw new Error('no handler')
+    const batch = txBatch(
+      {
+        typeUrl: '/verana.td.v1.MsgUpdateParams',
+        value: { signer: 'verana1council', params: { epochLength: '60.500s' }, keys: ['epoch_length'] },
+        inner: null,
+      },
+      { origin: 'PROPOSAL', proposalId: '4', signer: 'verana1council' }
+    )
+    await fx.t.db.transaction(async (trx) => {
+      const ctx = handlerCtx(
+        fx.t,
+        trx,
+        700,
+        tm(700),
+        batch,
+        chainEvent('update_module_parameters', {}, { module: 'td' })
+      )
+      await handler(ctx)
+      await fx.t.items.flush(trx)
+    })
+    const origin = BigInt((await fx.t.db('segments').orderBy('seq').first()).genesis_time_ns) / NS
+    const length = 60_500_000_000n
+    const sub = (ns: bigint) => encodeTimeNs(ns, 'sub')
+    const start = (n: bigint) => origin * NS + n * length
+
+    const price = await ok('/v5/trust-deposit/gas-price', 930)
+    expect(price.epoch_ends).toBe(sub(start(5n)))
+    const epochs = await ok('/v5/trust-deposit/epochs')
+    expect(epochs.epoch_length).toBe('60s')
+    expect(epochs.epochs[0]).toMatchObject({ epoch: '3', starts: sub(start(3n)), ends: sub(start(4n)) })
+    expect((await ok('/v5/trust-deposit/tu-peg-value', 930)).next_epoch_ends).toBe(sub(start(5n)))
   })
 })

@@ -10,12 +10,12 @@ import { SELF_PRESENTATION } from '../../src/resolver/presented_index'
 import type { StatMembers, StreamReads, StreamView } from '../../src/resolver/stream'
 import { expandRecord, pairsOfCorporation, pairsOfEntry, recordBlock, renderEnvelope } from '../../src/resolver/stream'
 import type { BlockInput, EvalPoint, Selector, State, SubscriptionSpec } from '../spec/m8/_contract'
-import { contextOf, readerOf } from './m8_seams'
+import { contextOf, readerOf, storedVtjsc } from './m8_seams'
 
 const ids = (list: string[]): string[] => [...new Set(list)].sort(compareIds)
 const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
 
-function readsOf(p: EvalPoint): StreamReads {
+function readsOf(p: EvalPoint, before: EvalPoint | null): StreamReads {
   const s: State = p.state
   const H = p.height
   const ecosystemsOf = (vs: string) => s.ecosystems.filter((e) => e.vsId === vs)
@@ -159,13 +159,25 @@ function readsOf(p: EvalPoint): StreamReads {
           e.credentials.some((c) => c.digests && [c.digests.sha384, c.digests.sha512].some((d) => b64(d) === digest))
         )
         .map((e) => e.did),
+    vtjscChanges: async () =>
+      s.vtjsc.flatMap((r) => {
+        const old = before?.state.vtjsc.find((x) => x.url === r.url)
+        if (old && JSON.stringify(old) === JSON.stringify(r)) return []
+        return [
+          {
+            url: r.url,
+            before: before && old ? storedVtjsc(before.state, before.vprId, old).vprSchemaId : null,
+            after: storedVtjsc(s, p.vprId, r).vprSchemaId,
+          },
+        ]
+      }),
   }
 }
 
-export function viewOf(p: EvalPoint): StreamView {
+export function viewOf(p: EvalPoint, before: EvalPoint | null = null): StreamView {
   const reader = readerOf(p)
   const ctx = contextOf(p)
-  return { height: p.height, time: ctx.time, resolver: createResolver(reader, ctx), reader, reads: readsOf(p) }
+  return { height: p.height, time: ctx.time, resolver: createResolver(reader, ctx), reader, reads: readsOf(p, before) }
 }
 
 const account = (a: string): string => {
@@ -224,8 +236,8 @@ export function selectionReadsOf(s: State, view: StreamView): SelectionReads {
   }
 }
 
-export function vtViewOf(p: EvalPoint): VtView {
-  const view = viewOf(p)
+export function vtViewOf(p: EvalPoint, before: EvalPoint | null = null): VtView {
+  const view = viewOf(p, before)
   return { ...view, sel: selectionReadsOf(p.state, view) }
 }
 
@@ -251,7 +263,7 @@ export async function changesAtImpl(
   sub: SubscriptionSpec
 ): Promise<unknown[]> {
   const prev = vtViewOf(prevPoint)
-  const cur = vtViewOf(curPoint)
+  const cur = vtViewOf(curPoint, prevPoint)
   const record = await recordBlock(prev, cur, block)
   const pairs = await expandRecord(record, (c) => pairsOfCorporation(cur, c))
   const { channels, ...selector } = sub

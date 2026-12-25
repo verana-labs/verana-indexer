@@ -43,6 +43,26 @@ async function artifacts(knex: Knex): Promise<void> {
 }
 
 async function evaluations(knex: Knex): Promise<void> {
+  // a DID Document fetched for a DID that is the document of another DID: a failed fetch of that DID only
+  await knex.raw(`
+    CREATE TABLE resolver_did_mismatch (
+      url text NOT NULL,
+      url_digest bytea GENERATED ALWAYS AS (resolver_digest(url)) STORED,
+      did text NOT NULL,
+      height int8 NOT NULL,
+      PRIMARY KEY (url_digest, did, height)
+    )
+  `)
+  // the block from which the fetches of a presentation count for a DID whose DID Document stopped referencing it
+  await knex.raw(`
+    CREATE TABLE resolver_presentation_drop (
+      url text NOT NULL,
+      url_digest bytea GENERATED ALWAYS AS (resolver_digest(url)) STORED,
+      did text NOT NULL,
+      from_height int8 NOT NULL,
+      PRIMARY KEY (url_digest, did, from_height)
+    )
+  `)
   await knex.raw(`
     CREATE TABLE did_evaluation_v (
       did text NOT NULL,
@@ -128,6 +148,8 @@ async function evaluations(knex: Knex): Promise<void> {
   await knex.raw(
     'CREATE INDEX vtjsc_record_v_schema_idx ON vtjsc_record_v (vpr_schema_id, valid_from) WHERE vpr_schema_id IS NOT NULL'
   )
+  // the records that change at a block
+  await knex.raw('CREATE INDEX vtjsc_record_v_from_idx ON vtjsc_record_v (valid_from)')
 }
 
 async function reverseIndexes(knex: Knex): Promise<void> {
@@ -221,6 +243,8 @@ const TABLES = [
   'resolver_digest_did',
   'resolver_vtjsc_did',
   'resolver_presented_vtjsc',
+  'resolver_presentation_drop',
+  'resolver_did_mismatch',
   'resolver_issuer_did',
   'ecs_whitelist_version',
   'resolver_envelope',

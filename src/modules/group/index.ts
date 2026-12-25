@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { m2Todo } from '../_m2_todo'
 import { GROUP, GROUP_PROPOSAL } from './entities'
 import { seedGroups } from './genesis'
 import { createGroup, createPolicy, leaveGroup, updateGroup, updatePolicy } from './group_events'
@@ -24,7 +23,7 @@ export default defineModule({
   name: 'group',
   entities: [GROUP, GROUP_PROPOSAL],
   handlers,
-  skips: m2Todo('group'),
+  skips: [],
   seed: seedGroups,
   seedAfter: ['co'],
   ticks: [voteTally],

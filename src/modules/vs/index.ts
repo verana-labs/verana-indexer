@@ -1,6 +1,4 @@
 import { defineModule } from '../../core/types'
-import { m2Todo } from '../_m2_todo'
-import { pendingSkips } from '../_pending/skips'
 import { VERIFIABLE_SERVICE } from './entities'
 import { seedVs, seedVsRows } from './genesis'
 import { registerVerifiableService, rotateVerifiableIdentifier, updateVerifiableService } from './handlers'
@@ -17,7 +15,7 @@ export default defineModule({
   name: 'vs',
   entities: [VS_PARAMS_ENTITY, VERIFIABLE_SERVICE],
   handlers,
-  skips: [...pendingSkips('vs', handlers), ...m2Todo('vs')],
+  skips: [],
   seed: seedVs,
   seedEffects: seedVsRows,
   seedAfter: [],

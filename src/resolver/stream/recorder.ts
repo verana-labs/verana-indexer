@@ -461,11 +461,51 @@ class Recorder {
         for (const b of ['trust', 'credentials', 'presentations', 'services'] as Bit[]) this.src.pair(p, b, base + i)
       }
     }
-    // a fetch of anyone's material may change a VTJSC record an Ecosystem DID presents
-    for (const vs of await this.ecosystemEntryIds()) {
-      for (const p of await pairsOfEntry(this.cur, vs))
-        for (const i of fetches.keys()) this.src.pair(p, 'presentations', base + i)
+    // a fetch of anyone's material that changes a VTJSC record an Ecosystem DID presents
+    for (const [ecosystemId, idxs] of await this.recordFetches(fetches)) {
+      for (const p of await this.ecosystemPairs(ecosystemId))
+        for (const i of idxs) this.src.pair(p, 'presentations', base + i)
     }
+  }
+
+  // The pairs of the DIDs that identify the ecosystem at the block
+  private async ecosystemPairs(ecosystemId: string): Promise<PairRef[]> {
+    const out: PairRef[] = []
+    for (const vs of await this.ecosystemOwners([ecosystemId])) out.push(...(await pairsOfEntry(this.cur, vs)))
+    out.push(...(await this.movedPairs([ecosystemId])))
+    return out
+  }
+
+  // Per ecosystem whose schema a VTJSC record named before or after it changed at the block, the positions of the fetches
+  // that changed it: those whose material references the record, and that of the DID of the ecosystem, which reads its
+  // records again. Read from the stored records, so that a replayed block gives the same
+  private async recordFetches(fetches: readonly string[]): Promise<Map<string, Set<number>>> {
+    const { cur, prev } = this
+    const out = new Map<string, Set<number>>()
+    const changes = await cur.reads.vtjscChanges()
+    if (changes.length === 0) return out
+    const references = await Promise.all(
+      fetches.map(async (did) => new Set(((await cur.reader.material(did))?.credentials ?? []).map((c) => c.vtjscUrl)))
+    )
+    for (const change of changes) {
+      const named = new Set<string>()
+      for (const id of [change.before, change.after]) {
+        if (id === null) continue
+        const schema = (await cur.reader.schema(id)) ?? (prev ? await prev.reader.schema(id) : null)
+        if (schema) named.add(schema.ecosystemId)
+      }
+      for (const ecosystemId of named) {
+        const owner = (await cur.reader.ecosystem(ecosystemId))?.vsId
+        const identifier = owner ? (await cur.resolver.cx.entry(owner))?.currentVid : undefined
+        for (const [i, did] of fetches.entries()) {
+          if (!references[i].has(change.url) && did !== identifier) continue
+          const idxs = out.get(ecosystemId) ?? new Set<number>()
+          idxs.add(i)
+          out.set(ecosystemId, idxs)
+        }
+      }
+    }
+    return out
   }
 
   // contents compared ---------------------------------------------------------------------------------------------------------

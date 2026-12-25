@@ -1,6 +1,4 @@
 import { defineModule } from '../../core/types'
-import { m3aTodo } from '../_m3a_todo'
-import { pendingSkips } from '../_pending/skips'
 import { archiveEcosystem } from './archive'
 import { createEcosystem } from './create'
 import { ECOSYSTEM } from './entities'
@@ -18,7 +16,7 @@ export default defineModule({
   name: 'ec',
   entities: [ECOSYSTEM],
   handlers,
-  skips: [...pendingSkips('ec', handlers), ...m3aTodo('ec')],
+  skips: [],
   seed: seedEcosystems,
   seedEffects: seedVsRows,
   seedAfter: ['vs'],

@@ -1,7 +1,7 @@
 import { encoders } from '../../core/encode'
-import type { FieldDef, Handler } from '../../core/types'
+import type { EntityDef, FieldDef, Handler } from '../../core/types'
 import { messageChanges, paramsEntity, seedParams, writeParams } from '../_params/module_params'
-import { type ParamDef, pendingRate } from '../_params/param_values'
+import { durationNanos, type ParamDef, pendingRate, readField } from '../_params/param_values'
 
 export const TD_PARAMS: ParamDef[] = [
   { name: 'trust_deposit_rate', type: 'dec' },
@@ -27,11 +27,29 @@ const PENDING_FIELD: FieldDef = {
   source: 'genesis td.pending_tu_decay_rate, the update event attribute, close_epoch applied_tu_decay_rate',
 }
 
-export const TD_PARAMS_ENTITY = paramsEntity('td', TD_PARAMS, [PENDING_FIELD])
+// The epoch length to the nanosecond: the served one is whole seconds, the node's epoch ends use the full value
+export const EPOCH_LENGTH_NS = 'epoch_length_ns'
+
+const EXACT_FIELD: FieldDef = {
+  name: EPOCH_LENGTH_NS,
+  kind: 'stored',
+  sql: 'text',
+  nullable: true,
+  encode: encoders.text,
+  source: 'genesis td.params.epoch_length, the decoded MsgUpdateParams',
+}
+
+export const TD_PARAMS_ENTITY: EntityDef = {
+  ...paramsEntity('td', TD_PARAMS, [PENDING_FIELD, EXACT_FIELD]),
+  hidden: [EPOCH_LENGTH_NS],
+}
 
 export function seedTdParams(appState: unknown) {
-  const td = (appState as { td?: { pending_tu_decay_rate?: string | null } } | null | undefined)?.td
-  return seedParams(appState, 'td', TD_PARAMS, { [PENDING]: pendingRate(td?.pending_tu_decay_rate) })
+  const td = (appState as { td?: { params?: unknown; pending_tu_decay_rate?: string | null } } | null | undefined)?.td
+  return seedParams(appState, 'td', TD_PARAMS, {
+    [PENDING]: pendingRate(td?.pending_tu_decay_rate),
+    [EPOCH_LENGTH_NS]: durationNanos(readField(td?.params, 'epoch_length')).toString(),
+  })
 }
 
 // A named tu_decay_rate is the pending rate, not the rate in force; the pending rate is the event attribute
@@ -40,6 +58,10 @@ export const tdUpdateParams: Handler = async (ctx) => {
   if (keys === null || keys.includes(RATE)) {
     if (keys !== null) delete changes[RATE]
     changes[PENDING] = pendingRate(ctx.event.attrs[PENDING])
+  }
+  if ('epoch_length' in changes) {
+    const value = ctx.batch.msg?.value as { params?: unknown } | null
+    changes[EPOCH_LENGTH_NS] = durationNanos(readField(value?.params, 'epoch_length')).toString()
   }
   await writeParams(ctx, TD_PARAMS_ENTITY, 'td', changes)
 }

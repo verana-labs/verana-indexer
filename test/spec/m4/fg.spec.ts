@@ -59,6 +59,9 @@ describe.each(DATASETS)('DE-QRY-3 $name', (ds) => {
   const present = (r: FgRow, h: number) => w.allowancePresent(r, h)
   const expiredOf = (r: FgRow, h: number) => fgJson(w, fx.proxy, r, h, null).expired as boolean
 
+  // The block a grant reads its entries at: the response block, or the last block of an ended grant
+  const entriesHeight = (r: FgRow, h: number) => (r.del === null || w.liveAt(r.del, h) ? h : r.del.height - 1)
+
   // The listed rows against the model rows, in id order, each in full
   async function expectList(api: any[], rows: FgRow[], h: number, proxy = fx.proxy): Promise<void> {
     const gen = genesisKeys(h)
@@ -75,10 +78,17 @@ describe.each(DATASETS)('DE-QRY-3 $name', (ds) => {
       mkey
     )
     expect(a.map((r) => `${akey(r)}@${r.granted_height}`)).toEqual(m.map((r) => `${mkey(r)}@${r.granted_height}`))
-    const entries = m.some((r) => r.kind === 'VS_ACCOUNT') ? await vsEntries(fx, h) : []
+    const entries = new Map<number, any[]>()
+    for (const row of m) {
+      const from = entriesHeight(row, h)
+      if (row.kind === 'VS_ACCOUNT' && !entries.has(from)) entries.set(from, await vsEntries(fx, from))
+    }
     a.forEach((r, i) => {
       const row = m[i]
-      const vs = row.kind === 'VS_ACCOUNT' ? vsIdsOf(entries, row.grantor, row.grantee) : null
+      const vs =
+        row.kind === 'VS_ACCOUNT'
+          ? vsIdsOf(entries.get(entriesHeight(row, h)) as any[], row.grantor, row.grantee)
+          : null
       const want = fgJson(w, proxy, row, h, vs)
       if (want.allowed_msg_type_urls) want.allowed_msg_type_urls = sorted(want.allowed_msg_type_urls)
       if (want.vs_ids) want.vs_ids = [...want.vs_ids].sort((x: string, y: string) => Number(x) - Number(y))
@@ -226,6 +236,18 @@ describe.each(DATASETS)('DE-QRY-3 $name', (ds) => {
       for (const v of entries.slice(0, 40)) {
         const want = now.filter((r) => r.kind === 'VS_ACCOUNT' && vsIdsOf(entries, r.grantor, r.grantee).includes(v.id))
         await expectList(await listAt(`vs_id=${v.id}`), want, last)
+      }
+    })
+
+    it('vs_id with include_deleted=true also keeps the ended grants the entry contributed to at their last block', async () => {
+      const entries = await vsEntries(fx, last)
+      for (const v of entries.slice(0, 40)) {
+        const want: FgRow[] = []
+        for (const r of allRows(last).filter((x) => x.kind === 'VS_ACCOUNT')) {
+          const from = entriesHeight(r, last)
+          if (vsIdsOf(await vsEntries(fx, from), r.grantor, r.grantee).includes(v.id)) want.push(r)
+        }
+        await expectList(await listAt(`vs_id=${v.id}&include_deleted=true`), want, last)
       }
     })
 

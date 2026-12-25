@@ -50,11 +50,11 @@ function decimal(raw: unknown, form: ParamForm): string {
   return form === 'wire' && !text.includes('.') ? scaledToDec18(text) : encodeDec18(text)
 }
 
-// Whole seconds of "<n>s" or a Go duration ("1m", "1h30m")
-export function durationSeconds(raw: unknown): string {
-  if (raw === undefined || raw === null || raw === '') return '0'
+// Nanoseconds of "<n>s", with or without a fraction, or a Go duration ("1m", "1h30m")
+export function durationNanos(raw: unknown): bigint {
+  if (raw === undefined || raw === null || raw === '') return BigInt(0)
   const text = String(raw)
-  if (/^\d+$/.test(text)) return text
+  if (/^\d+$/.test(text)) return BigInt(text) * NS_PER_SECOND
   const re = /(\d+)(?:\.(\d+))?(ns|us|µs|ms|s|m|h)/y
   let total = BigInt(0)
   let at = 0
@@ -67,9 +67,11 @@ export function durationSeconds(raw: unknown): string {
     total += BigInt(m[1]) * unit + frac
     at = re.lastIndex
   }
-  if (text === '' || total % NS_PER_SECOND !== BigInt(0)) throw new RangeError(`duration is not whole seconds: ${text}`)
-  return (total / NS_PER_SECOND).toString()
+  return total
 }
+
+// Whole seconds of a duration; a fraction is cut off
+export const durationSeconds = (raw: unknown): string => (durationNanos(raw) / NS_PER_SECOND).toString()
 
 function maxGasList(raw: unknown): MaxGasEntry[] {
   if (raw === undefined || raw === null) return []

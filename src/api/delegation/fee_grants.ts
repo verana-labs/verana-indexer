@@ -39,16 +39,30 @@ export async function listFeeGrants(ctx: RouteCtx): Promise<Body> {
   if (p.grantor_corporation_id !== undefined) q.where('v.grantor_corporation_id', String(p.grantor_corporation_id))
   if (p.grantee !== undefined) q.where('v.grantee', p.grantee as string)
   if (p.vs_id !== undefined) {
-    q.where('v.kind', 'VS_ACCOUNT')
-      .where('v.deleted', false)
-      .whereExists(
-        atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
-          .select(ctx.db.raw('1'))
-          .where('s.entry_id', String(p.vs_id))
-          .whereRaw('s.corporation_id = v.grantor_corporation_id')
-          .whereRaw('s.vs_account = v.grantee')
-          .whereRaw('jsonb_array_length(s.fee_spend_limit) > 0')
+    const contributes = (s: Knex.QueryBuilder): Knex.QueryBuilder =>
+      s
+        .select(ctx.db.raw('1'))
+        .where('s.entry_id', String(p.vs_id))
+        .whereRaw('s.corporation_id = v.grantor_corporation_id')
+        .whereRaw('s.vs_account = v.grantee')
+        .whereRaw('jsonb_array_length(s.fee_spend_limit) > 0')
+    q.where('v.kind', 'VS_ACCOUNT').where((b) => {
+      b.where((live) =>
+        live
+          .where('v.deleted', false)
+          .whereExists(
+            contributes(atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true }))
+          )
       )
+      if (p.include_deleted === true)
+        b.orWhere((ended) =>
+          ended.where('v.deleted', true).whereExists(
+            contributes(ctx.db('verifiable_service_v as s'))
+              .whereRaw('s.valid_from <= COALESCE(v.deleted_height - 1, ?)', [String(ctx.height)])
+              .whereRaw('(s.valid_to IS NULL OR s.valid_to > COALESCE(v.deleted_height - 1, ?))', [String(ctx.height)])
+          )
+        )
+    })
   }
   if (p.msg_type !== undefined) {
     const urls = msgTypeUrls(p.msg_type as string)

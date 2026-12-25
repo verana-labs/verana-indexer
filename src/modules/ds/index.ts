@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import { mergeModuleUnits } from '../_unit'
 import { IGNORED_EVENTS } from './ignored'
 import { DS_PARAMS_ENTITY, dsUpdateParams, seedDsParams } from './params'
@@ -16,7 +15,7 @@ export default defineModule({
   entities: [DS_PARAMS_ENTITY],
   handlers,
   msgHooks: merged.msgHooks,
-  skips: [...pendingSkips('ds', handlers), ...IGNORED_EVENTS],
+  skips: [...IGNORED_EVENTS],
   seed: async (appState, ctx) => [...seedDsParams(appState), ...(await merged.seed(appState, ctx))],
   seedEffects: merged.seedEffects,
   seedAfter: [],

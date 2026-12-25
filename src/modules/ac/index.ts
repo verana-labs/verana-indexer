@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import { type ModuleUnit, mergeModuleUnits } from '../_unit'
 import { accreditationUnit } from './accreditation'
 import { derivedAc } from './derived'
@@ -24,7 +23,7 @@ export default defineModule({
   entities: [AC_PARAMS_ENTITY, ACCREDITATION],
   handlers,
   msgHooks: merged.msgHooks,
-  skips: [...pendingSkips('ac', handlers), ...IGNORED_EVENTS],
+  skips: [...IGNORED_EVENTS],
   seed: async (appState, ctx) => [...seedAcParams(appState), ...(await merged.seed(appState, ctx))],
   seedEffects: merged.seedEffects,
   seedAfter: ['vs'],

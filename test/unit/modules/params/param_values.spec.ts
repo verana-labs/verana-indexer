@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals'
 import { camel } from '../../../../src/core/encode'
 import {
+  durationNanos,
   durationSeconds,
   paramValue,
   pendingRate,
@@ -43,9 +44,21 @@ describe('durations (L58-100 Duration)', () => {
     expect(durationSeconds(raw)).toBe(expected)
   })
 
-  test('a fraction of a second or a negative value is refused', () => {
-    expect(() => durationSeconds('3600.500s')).toThrow(/whole seconds/)
-    expect(() => durationSeconds('1500ms')).toThrow(/whole seconds/)
+  test('a fraction of a second is cut to whole seconds', () => {
+    expect(durationSeconds('3600.500s')).toBe('3600')
+    expect(durationSeconds('1500ms')).toBe('1')
+    expect(durationSeconds('0.999999999s')).toBe('0')
+    expect(paramValue('duration', '3600.500s', 'wire')).toBe('3600s')
+    expect(paramValue('duration', '60.5s', 'json')).toBe('60s')
+  })
+
+  test('the exact value is kept in nanoseconds', () => {
+    expect(durationNanos('3600.500s')).toBe(3600500000000n)
+    expect(durationNanos('1m')).toBe(60000000000n)
+    expect(durationNanos(undefined)).toBe(0n)
+  })
+
+  test('a negative value or text that is no duration is refused', () => {
     expect(() => durationSeconds('-1s')).toThrow(/not a duration/)
     expect(() => durationSeconds('soon')).toThrow(/not a duration/)
   })

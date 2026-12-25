@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import { mergeModuleUnits } from '../_unit'
 import { digestUnit } from './digest'
 import { DIGEST } from './entities'
@@ -12,7 +11,7 @@ export default defineModule({
   entities: [DIGEST],
   handlers: merged.handlers,
   msgHooks: merged.msgHooks,
-  skips: pendingSkips('di', merged.handlers),
+  skips: [],
   seed: merged.seed,
   seedEffects: merged.seedEffects,
   seedAfter: ['vs'],

@@ -134,6 +134,8 @@ export interface StreamReads {
   service(vsId: string): Promise<ServiceTerms | null>
   // DIDs whose stored credentials carry the digest
   digestDids(digest: string): Promise<string[]>
+  // the VTJSC records whose copy in force started at the block, with the schema its reference named before and after
+  vtjscChanges(): Promise<{ url: string; before: string | null; after: string | null }[]>
 }
 
 // The state of one block as the recorder reads it

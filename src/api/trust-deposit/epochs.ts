@@ -6,7 +6,7 @@ import { durationSeconds } from '../../modules/_values'
 import { epochsWithStatus } from '../../modules/ds/payout_read'
 import { EPOCH, epochExtras } from '../../modules/td/epoch'
 import { type EpochState, epochStateAt, firstEpochState, nextEpochOf } from '../../modules/td/epoch_state'
-import { TD_PARAMS_ENTITY } from '../../modules/td/params'
+import { EPOCH_LENGTH_NS, TD_PARAMS_ENTITY } from '../../modules/td/params'
 import { declinePeg } from '../../modules/td/rounding'
 import { applyIdPage, atHeight, type Body, badRequest, notFound, type RouteCtx, responseTimeNs } from '../framework'
 import { blockAtOrBefore } from '../governance-framework/check'
@@ -25,6 +25,12 @@ async function stateOf(ctx: RouteCtx): Promise<EpochState> {
 // "<n>s", also with a fraction as the node writes it, to whole seconds
 export const secondsOf = (text: unknown): bigint => durationSeconds(text, { truncate: true })
 
+// The epoch length in nanoseconds, as the node uses it: the stored exact value, else the served whole seconds
+const lengthNs = (served: unknown, exact: unknown): bigint =>
+  typeof exact === 'string' && /^\d+$/.test(exact) ? BigInt(exact) : secondsOf(served) * NS
+
+const timeAt = (ns: bigint): string => encodeTimeNs(ns, 'sub')
+
 interface ParamsVersion {
   from: number
   to: number | null
@@ -42,12 +48,13 @@ async function paramVersions(db: Db, height: number): Promise<ParamsVersion[]> {
       'v.valid_from',
       'v.valid_to',
       `v.${column('epoch_length')} as len`,
+      `v.${column(EPOCH_LENGTH_NS)} as exact`,
       `v.${column('tu_decay_rate')} as rate`
     )) as Row[]
   return rows.map((r) => ({
     from: toRowNumber(r.valid_from as string),
     to: r.valid_to === null ? null : toRowNumber(r.valid_to as string),
-    length: secondsOf(r.len),
+    length: lengthNs(r.len, r.exact),
     rate: String(r.rate),
   }))
 }
@@ -58,14 +65,21 @@ const versionAt = (versions: ParamsVersion[], height: number): ParamsVersion | n
 // TD-QRY-9: the gas price of the epoch in progress
 export async function getGasPrice(ctx: RouteCtx): Promise<Body> {
   const state = await stateOf(ctx)
-  const params = await readParams(ctx, TD_PARAMS_ENTITY, ['network_gas_price', 'epoch_length', 'max_gas_per_msg_type'])
+  const params = await readParams(ctx, TD_PARAMS_ENTITY, [
+    'network_gas_price',
+    'epoch_length',
+    EPOCH_LENGTH_NS,
+    'max_gas_per_msg_type',
+  ])
   if (!params) throw notFound('no parameters at this block')
   const epoch = nextEpochOf(state)
   return {
     network_gas_price: params.network_gas_price,
     network_gas_price_native: dec(state.gas),
     epoch: id(epoch),
-    epoch_ends: seconds(state.epochOrigin + BigInt(epoch + 1) * secondsOf(params.epoch_length)),
+    epoch_ends: timeAt(
+      state.epochOrigin * NS + BigInt(epoch + 1) * lengthNs(params.epoch_length, params[EPOCH_LENGTH_NS])
+    ),
     max_gas_per_msg_type: params.max_gas_per_msg_type,
   }
 }
@@ -107,11 +121,11 @@ export async function listEpochs(ctx: RouteCtx): Promise<Body> {
   body.epochs = rows.map((r) => {
     const closed = toRowNumber(r.closed_height as string)
     const length = (versionAt(versions, closed) as ParamsVersion).length
-    const starts = (origins.get(String(r.closed_height)) as bigint) + BigInt(String(r.entry_id)) * length
+    const starts = (origins.get(String(r.closed_height)) as bigint) * NS + BigInt(String(r.entry_id)) * length
     return {
       epoch: id(r.entry_id),
-      starts: seconds(starts),
-      ends: seconds(starts + length),
+      starts: timeAt(starts),
+      ends: timeAt(starts + length),
       closed_height: id(r.closed_height),
       closed_at: timeOrNull(r.closed_at),
       tu_peg_value: dec(r.tu_peg_value),
@@ -152,6 +166,6 @@ export async function getTuPegValue(ctx: RouteCtx): Promise<Body> {
     updated_height: id(state.pegHeight),
     updated_at: encodeTimeNs(state.pegTimeNs, 'sub'),
     next_tu_peg_value: declinePeg(state.peg, version.rate),
-    next_epoch_ends: seconds(state.epochOrigin + BigInt(epoch + 1) * version.length),
+    next_epoch_ends: timeAt(state.epochOrigin * NS + BigInt(epoch + 1) * version.length),
   }
 }

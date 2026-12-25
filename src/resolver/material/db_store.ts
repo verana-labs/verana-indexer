@@ -65,26 +65,27 @@ export class DbMaterialStore implements MaterialStore {
     return blockTimeNs(this.db, height)
   }
 
-  async resourceStateAt(url: string, kind: ResourceKind, height: number): Promise<ResourceState> {
+  async resourceStateAt(url: string, kind: ResourceKind, height: number, from = 0): Promise<ResourceState> {
     const copyRow = (await forUrl(
       this.db('resolver_artifact as a').join('resolver_blob as b', 'b.sha256', 'a.blob_sha256'),
       url,
       'a'
     )
       .where('a.kind', kind)
+      .where('a.fetched_height', '>=', String(from))
       .where('a.fetched_height', '<=', String(height))
       .orderBy('a.fetched_height', 'desc')
       .first('a.kind', 'a.fetched_height', 'a.final_url', 'a.content_type', 'a.blob_sha256', 'b.bytes')) as
       | Row
       | undefined
-    const copyHeight = copyRow ? toRowNumber(copyRow.fetched_height as string) : -1
+    const copyHeight = copyRow ? toRowNumber(copyRow.fetched_height as string) : from - 1
     const failures = (await forUrl(this.db('resolver_artifact'), url)
       .where('kind', kind)
       .where('fetched_height', '>', String(copyHeight))
       .where('fetched_height', '<=', String(height))
       .whereNotNull('error')
       .orderBy('fetched_height', 'desc')
-      .select('error')) as { error: string }[]
+      .select('error', 'fetched_height')) as { error: string; fetched_height: string }[]
     if (!copyRow && failures.length === 0) return EMPTY_STATE
     const copy: FetchedCopy | null = copyRow
       ? {
@@ -102,7 +103,43 @@ export class DbMaterialStore implements MaterialStore {
       copy,
       failuresSince: failures.length,
       lastError: failures.length === 0 ? null : (failures[0].error as FetchErrorCode),
+      lastFailureHeight: failures.length === 0 ? null : toRowNumber(failures[0].fetched_height),
     }
+  }
+
+  async presentationFloor(did: string, url: string, height: number): Promise<number | null> {
+    const row = (await forUrl(this.db('resolver_presentation_drop').where({ did }), url)
+      .where('from_height', '<=', String(height))
+      .max('from_height as from_height')
+      .first()) as Row | undefined
+    return num(row?.from_height)
+  }
+
+  async mismatchesOf(did: string, url: string, height: number): Promise<number[]> {
+    const rows = (await forUrl(this.db('resolver_did_mismatch').where({ did }), url)
+      .where('height', '<=', String(height))
+      .orderBy('height')
+      .select('height')) as Row[]
+    return rows.map((r) => toRowNumber(r.height as string))
+  }
+
+  async saveMismatches(height: number, rows: readonly { did: string; url: string }[]): Promise<void> {
+    for (let at = 0; at < rows.length; at += CHUNK)
+      await this.db('resolver_did_mismatch')
+        .insert(rows.slice(at, at + CHUNK).map((r) => ({ url: r.url, did: r.did, height: String(height) })))
+        .onConflict(['url_digest', 'did', 'height'])
+        .ignore()
+  }
+
+  async saveDroppedPresentations(height: number, did: string, urls: readonly string[]): Promise<void> {
+    await this.db('resolver_presentation_drop')
+      .where({ did, from_height: String(height) })
+      .delete()
+    await insertRows(
+      this.db,
+      'resolver_presentation_drop',
+      urls.map((url) => ({ url, did, from_height: String(height) }))
+    )
   }
 
   // `replace`: a fetch of the same URL at the same block is overwritten, for a wave run again after a crash

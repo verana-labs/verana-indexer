@@ -1,6 +1,5 @@
 import { defineModule } from '../../core/types'
 import { DE_FOREIGN_EVENTS } from '../_pending/foreign'
-import { pendingSkips } from '../_pending/skips'
 import { delegateUnit } from './da'
 import { DE_ENTITIES } from './entities'
 import { feeUnit } from './fee'
@@ -23,7 +22,7 @@ export default defineModule({
   entities: DE_ENTITIES,
   handlers,
   msgHooks: merged.msgHooks,
-  skips: [...pendingSkips('de', handlers), ...DE_FOREIGN_EVENTS.filter((key) => !(key in handlers)), ...IGNORED_EVENTS],
+  skips: [...DE_FOREIGN_EVENTS.filter((key) => !(key in handlers)), ...IGNORED_EVENTS],
   seed: merged.seed,
   seedEffects: async (appState, ctx) => {
     await seedSlots(appState, ctx)

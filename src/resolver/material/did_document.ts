@@ -1,3 +1,4 @@
+import { parseBody } from './body'
 import { asArray, isObject } from './canonical'
 import type { LookupKey, VerificationMethod } from './proof'
 import { type VerificationMethodRef, verificationMethodRef } from './vm_digest'
@@ -62,12 +63,7 @@ function readMethod(
 
 // The DID Document in the bytes fetched for `did`; null when they are not one for that DID
 export function parseDidDocument(bytes: Uint8Array | string, did: string): ParsedDidDocument | null {
-  let json: unknown
-  try {
-    json = JSON.parse(typeof bytes === 'string' ? bytes : new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    return null
-  }
+  const json = parseBody(bytes)
   if (!isObject(json) || json.id !== did) return null
   // every verification method of the document: its own entries, then those embedded in a relationship
   const methods = new Map<string, VerificationMethod>()

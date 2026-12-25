@@ -64,7 +64,9 @@ async function storedParams(db: Knex, registry: Registry, module: string, height
     .andWhere((q) => q.whereNull('valid_to').orWhere('valid_to', '>', height))
     .first()
   const out: Params = {}
-  for (const f of def.fields) out[f.name] = row[f.column ?? f.name]
+  // a hidden field is no param of the node
+  const hidden = new Set(def.hidden ?? [])
+  for (const f of def.fields) if (!hidden.has(f.name)) out[f.name] = row[f.column ?? f.name]
   return normalise(out) as Params
 }
 

@@ -55,30 +55,29 @@ const listProposals = defineRoute({
     if (p.proposer) q.whereRaw('p.proposers @> ARRAY[?]::text[]', [p.proposer.text])
     if (p.modified_after !== undefined) whereModifiedAfter(q, 'p.modified_at', p.modified_after)
 
-    let pending: string | null = p.pending_voter?.text ?? null
+    const pending: string[] = p.pending_voter ? [p.pending_voter.text] : []
     if (p.pending_voter_corporation_id !== undefined) {
       const policy = await policyOfCorporation(ctx.db, p.pending_voter_corporation_id, ctx.height)
       if (policy === null) q.whereRaw('false')
-      else pending = policy.policyAddress
+      else pending.push(policy.policyAddress)
     }
-    if (pending !== null) {
+    if (pending.length > 0) {
       const now = await responseTimeNs(ctx)
       const height = String(ctx.height)
-      q.where('p.status', 'PROPOSAL_STATUS_SUBMITTED')
-        .where('p.voting_period_end', '>=', now.toString())
-        .whereExists(
+      q.where('p.status', 'PROPOSAL_STATUS_SUBMITTED').where('p.voting_period_end', '>=', now.toString())
+      for (const address of pending)
+        q.whereExists(
           ctx
             .db(`${GROUP_MEMBERS} as gm`)
             .whereRaw('gm.group_id = pm.group_id')
-            .where('gm.address', pending)
+            .where('gm.address', address)
             .where('gm.valid_from', '<=', height)
             .where((b) => b.whereNull('gm.valid_to').orWhere('gm.valid_to', '>', height))
-        )
-        .whereNotExists(
+        ).whereNotExists(
           ctx
             .db(`${GROUP_VOTES} as gv`)
             .whereRaw('gv.proposal_id = p.id')
-            .where('gv.voter', pending)
+            .where('gv.voter', address)
             .where('gv.height', '<=', height)
         )
     }

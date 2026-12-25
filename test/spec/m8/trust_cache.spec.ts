@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of responses
-// IDX-VT-TRUST-1 the head cache: a value is reused only for the block it was derived at; a past block evaluates directly
+// IDX-VT-TRUST-1 the cache: a value is reused only for the block it was derived at, at the head and at a pinned block
 import { overrideOpenResolver } from '../../helper/trust_open'
 import type { Api } from '../m1b/_harness'
 import { advance, startWorldApi } from './_contract'
@@ -51,14 +51,22 @@ describe('head cache', () => {
     expect(second.json.verifiable_services).toEqual(first.json.verifiable_services)
   })
 
-  it('a past block is evaluated directly each time and leaves the head values alone', async () => {
+  it('requests at one pinned block behind the head evaluate each candidate once, answer as evaluated directly, and leave the head values alone', async () => {
+    const VS = '/v5/verifiable-service/list'
+    const ids = (res: Awaited<ReturnType<typeof get>>): string[] =>
+      res.json.verifiable_services.map((r: any) => String(r.id))
+    const pinned = at(HEAD - 1)
     await get(api, LIST)
     calls = { trusted: [], names: [] }
-    await get(api, LIST, at(HEAD - 1))
-    const once = calls.trusted.length
-    expect(once).toBeGreaterThan(0)
-    await get(api, LIST, at(HEAD - 1))
-    expect(calls.trusted.length).toBe(2 * once)
+    const all = ids(await get(api, VS, pinned))
+    const even = all.filter((id) => Number(id) % 2 === 0)
+    expect(even.length).toBeGreaterThan(0)
+    expect(ids(await get(api, LIST, pinned))).toEqual(even)
+    expect(ids(await get(api, LIST, pinned))).toEqual(even)
+    expect(ids(await get(api, `${VS}?trusted=false`, pinned))).toEqual(all.filter((id) => !even.includes(id)))
+    expect(ids(await get(api, `${VS}?q=did:web:4`, pinned))).toEqual(all.filter((id) => id === '4'))
+    expect(calls.trusted.length).toBeGreaterThan(0)
+    expect(new Set(calls.trusted).size).toBe(calls.trusted.length)
     calls = { trusted: [], names: [] }
     await get(api, LIST)
     expect(calls.trusted).toEqual([])

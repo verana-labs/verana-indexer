@@ -11,7 +11,22 @@ import {
   type SubscriptionSpec,
 } from './_contract'
 import { conforms } from './_expect'
-import { ACC, after, baseline, cr, DID, ev, listWorld, mkAccreditation, point, sameInstant, svc, T } from './_world'
+import {
+  ACC,
+  after,
+  baseline,
+  cr,
+  DID,
+  ev,
+  listWorld,
+  mkAccreditation,
+  point,
+  sameInstant,
+  svc,
+  T,
+  vtj,
+  withProbe,
+} from './_world'
 
 jest.setTimeout(60_000)
 
@@ -568,6 +583,31 @@ describe('ecosystems, presentations, services channels', () => {
       selector: { dids: [DID.ecs] },
     })
     expect(ids(out)).toEqual([`${DID.ecs}|1`])
+  })
+  it('a fetch that did not read the record that changed is no source: the triggers name the fetch that did', async () => {
+    const out = await run({
+      prev: withProbe,
+      cur: withProbe,
+      mut: (c) => {
+        vtj(c, '3').digestSri = 'sha384-changed'
+      },
+      block: { fetches: [DID.a, DID.c] },
+      channels: ['presentations'],
+      selector: { dids: [DID.ecs] },
+    })
+    expect(ids(out)).toEqual([`${DID.ecs}|1`])
+    expect(out[0].triggers.map((t: any) => t.did)).toEqual([DID.c])
+    const none = await run({
+      prev: withProbe,
+      cur: withProbe,
+      mut: (c) => {
+        vtj(c, '3').digestSri = 'sha384-changed'
+      },
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+      selector: { dids: [DID.ecs] },
+    })
+    expect(ids(none)).toEqual([])
   })
   it('a presentation lists a credential as not yet valid at a fetch: presentations (L6092)', async () => {
     const row = {

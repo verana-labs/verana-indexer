@@ -336,6 +336,20 @@ export class SqlStreamReads implements StreamReads {
     )) as { rows: Row[] }
     return rows.map((r) => String(r.did))
   }
+
+  async vtjscChanges(): Promise<{ url: string; before: string | null; after: string | null }[]> {
+    const { rows } = (await this.db.raw(
+      `SELECT r.url, p.vpr_schema_id AS before, r.vpr_schema_id AS after FROM vtjsc_record_v r
+       LEFT JOIN vtjsc_record_v p ON p.url_digest = r.url_digest AND p.url = r.url AND p.valid_to = r.valid_from
+       WHERE r.valid_from = ?::int8 ORDER BY r.url`,
+      [String(this.point.height)]
+    )) as { rows: Row[] }
+    return rows.map((r) => ({
+      url: String(r.url),
+      before: r.before === null ? null : idText(r.before),
+      after: r.after === null ? null : idText(r.after),
+    }))
+  }
 }
 
 // The view of a block: the evaluator and the reads, over the same point

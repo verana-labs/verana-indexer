@@ -425,7 +425,7 @@ describe('the own evaluation of a DID', () => {
     expect(ev.credentials[0]).toMatchObject({ subjectId: null, issuerDid: a.did, vtjscUrl: jsc, claims: { name: 'x' } })
   })
 
-  test('a credential that has no canonical form is identified by its text and not digested', async () => {
+  test('a presentation with a lone surrogate in a credential is an unreachable resource', async () => {
     const { a } = scenario()
     const text = JSON.stringify({
       '@context': 'https://www.w3.org/ns/credentials/v2',
@@ -448,12 +448,11 @@ describe('the own evaluation of a DID', () => {
         services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
       })
     )
-    // the presentation is not signed, so it is ignored whatever it carries; the reading of it must not throw
     const [{ evaluation: ev }] = await block(1, [a.did])
-    expect(ev.presentations[0]).toMatchObject({ fetched: true, signatureValid: false })
+    expect(ev.presentations[0]).toMatchObject({ fetched: false, error: 'UNREACHABLE', signatureValid: null })
   })
 
-  test('a signed presentation of a credential with no canonical form', async () => {
+  test('a signed presentation with a lone surrogate added to a credential is an unreachable resource', async () => {
     const { a } = scenario()
     const signed = vp({
       holder: a.did,
@@ -479,8 +478,7 @@ describe('the own evaluation of a DID', () => {
       })
     )
     const [{ evaluation: ev }] = await block(1, [a.did])
-    // the signature does not hold (and its data has no canonical form either): nothing is carried
-    expect(ev.presentations[0].signatureValid).toBe(false)
+    expect(ev.presentations[0]).toMatchObject({ fetched: false, error: 'UNREACHABLE', signatureValid: null })
     expect(ev.credentials).toEqual([])
   })
 

@@ -1,7 +1,7 @@
 // List Presented Credentials keeps the result of an entry for the head: one evaluation per stamp
 import { describe, expect, jest, test } from '@jest/globals'
 import type { RouteCtx } from '../../../../src/api/framework'
-import { headStamp, presentedMemo } from '../../../../src/api/trust/cache'
+import { presentedMemo, stampOf } from '../../../../src/api/trust/cache'
 
 jest.mock('../../../../src/resolver/whitelist', () => ({ ecsWhitelistAt: async () => null }))
 
@@ -10,7 +10,7 @@ const ctxAt = (config: object, height: number, current = true): RouteCtx =>
 
 const memoAt = async (config: object, height: number) => {
   const ctx = ctxAt(config, height)
-  return presentedMemo(ctx, await headStamp(ctx))
+  return presentedMemo(ctx, await stampOf(ctx))
 }
 
 describe('presented memo', () => {
@@ -41,11 +41,27 @@ describe('presented memo', () => {
     expect(await memo?.('k', async () => 7)).toBe(7)
   })
 
-  test('a request older than the cached stamp, and a past block, evaluate for themselves', async () => {
+  test('a request that waits for work that failed runs its own', async () => {
     const config = {}
-    await memoAt(config, 40)
-    expect(await memoAt(config, 39)).toBeUndefined()
-    const past = ctxAt(config, 40, false)
-    expect(presentedMemo(past, await headStamp(past))).toBeUndefined()
+    const a = await memoAt(config, 50)
+    const b = await memoAt(config, 50)
+    const first = a?.('k', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      throw new Error('stopped')
+    })
+    const second = b?.('k', async () => 9)
+    await expect(first).rejects.toThrow('stopped')
+    expect(await second).toBe(9)
+  })
+
+  test('a block behind the head keeps its own results next to the head', async () => {
+    const config = {}
+    const head = await memoAt(config, 40)
+    expect(await head('k', async () => 1)).toBe(1)
+    const past = ctxAt(config, 39, false)
+    const behind = presentedMemo(past, await stampOf(past))
+    expect(await behind('k', async () => 2)).toBe(2)
+    expect(await behind('k', async () => 3)).toBe(2)
+    expect(await head('k', async () => 4)).toBe(1)
   })
 })

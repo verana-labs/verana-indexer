@@ -262,7 +262,7 @@ describe('phase 2 of the resolver', () => {
     const targets = await h.targets(trx, {
       height: 20,
       work: ctxWork,
-      fetched: { fetchedDids: 0, records: [], dids: [], attempted: [], vtjscUrls: [] },
+      fetched: { fetchedDids: 0, records: [], mismatches: [], dids: [], attempted: [], vtjscUrls: [] },
     })
     await trx.rollback()
     expect(targets.map((x) => `${x.vsId}:${x.did}`).sort()).toEqual(
@@ -407,10 +407,108 @@ describe('phase 2 of the resolver', () => {
           payload: { fetch: false, digest },
         },
       ],
-      fetched: { fetchedDids: 0, records: [], dids: [], attempted: [], vtjscUrls: [] },
+      fetched: { fetchedDids: 0, records: [], mismatches: [], dids: [], attempted: [], vtjscUrls: [] },
     })
     await trx.rollback()
     expect(targets).toEqual([{ did: a.p.did, vsId: 1 }])
+  })
+
+  test('a presentation a fetched DID Document stopped referencing is not in force when named again, on a rerun too', async () => {
+    const { p } = service('a.example')
+    await entry(7, 1, p.did)
+    await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+    await phase2(10)
+    const referencing = world.docs.get('a.example/.well-known/did.json')
+    world.setDid('a.example', didDocument({ did: p.did, keys: [{ fragment: 'key-1', key: p.key }] }))
+    await work(20, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+    await phase2(20)
+    expect(await t.db('resolver_presentation_drop').select('did', 'from_height')).toEqual([
+      { did: p.did, from_height: '20' },
+    ])
+    if (referencing) world.set('a.example', '/.well-known/did.json', referencing)
+    world.remove('a.example', '/vp.json')
+    await work(30, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+    await block(30)
+    const runner = new ResolverRunner(t.db, hooks())
+    const prepared = await runner.prepare(30)
+    const bad = await t.db.transaction()
+    await runner.commit(bad, 30, prepared)
+    await bad.rollback()
+    await phase2(30)
+    await work(35, WORK_KIND.REEVALUATE_ENTRY, '7', 7, { fetch: false })
+    await phase2(35)
+    const [latest] = (await evaluations(p.did)).slice(-1)
+    expect(latest.valid_from).toBe('30')
+    expect(await t.db('did_linked_vp').where({ did: p.did, eval_from: '30' }).select('fetched', 'error')).toEqual([
+      { fetched: false, error: 'UNREACHABLE' },
+    ])
+    expect(await t.db('did_credential').where({ did: p.did, eval_from: '30' })).toEqual([])
+  })
+
+  test('a DID Document of another DID is the failure of the DID fetched, whatever the rounds of the wave', async () => {
+    const a = party(world, 'a.example')
+    const other = `did:web:%61.example%3A${world.port}`
+    world.setDid('a.example', didDocument({ did: a.did, keys: [{ fragment: 'key-1', key: a.key }] }))
+    await entry(7, 1, a.did)
+    await entry(8, 2, other)
+    const rounds = () => materialHooks({ fetch: world.fetchFn(), concurrency: 8, perHost: 4, chunk: 1 })
+    await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: a.did })
+    await phase2(10, rounds())
+    await work(11, WORK_KIND.FETCH_DID, '8', 8, { did: other })
+    await work(11, WORK_KIND.FETCH_DID, '7', 7, { did: a.did })
+    await phase2(11, rounds())
+    await work(12, WORK_KIND.FETCH_DID, '8', 8, { did: other })
+    await phase2(12, rounds())
+    const documents = await t.db('resolver_artifact').where({ kind: 'DID_DOCUMENT' }).orderBy('fetched_height')
+    expect(documents.map((d) => [d.fetched_height, d.error])).toEqual([
+      ['10', null],
+      ['11', null],
+    ])
+    const own = (await evaluations(a.did)).slice(-1)[0]
+    expect([own.did_document_fetched_height, own.did_document_error]).toEqual(['11', null])
+    const foreign = (await evaluations(other)).slice(-1)[0]
+    expect([foreign.valid_from, foreign.did_document_fetched_height, foreign.did_document_error]).toEqual([
+      '11',
+      null,
+      'UNREACHABLE',
+    ])
+  })
+
+  test('a DID that got the DID Document of another DID is a fetched DID on a replay of its block', async () => {
+    const a = party(world, 'a.example')
+    const other = `did:web:%61.example%3A${world.port}`
+    world.setDid('a.example', didDocument({ did: a.did, keys: [{ fragment: 'key-1', key: a.key }] }))
+    await entry(7, 1, a.did)
+    await entry(8, 2, other)
+    await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: a.did })
+    await phase2(10)
+    // the DIDs the envelope of the block is told were fetched
+    const told: string[][] = []
+    const spy = () => {
+      const h = hooks()
+      const envelopes = h.envelopes.bind(h)
+      h.envelopes = async (trx, ctx, outcomes) => {
+        told.push(ctx.fetched.dids)
+        await envelopes(trx, ctx, outcomes)
+      }
+      return h
+    }
+    await work(11, WORK_KIND.FETCH_DID, '8', 8, { did: other })
+    const live = await phase2(11, spy())
+    expect(live.fetched.dids).toEqual([other])
+    expect(await t.db('resolver_artifact').where('fetched_height', '11')).toEqual([])
+    expect(await t.db('resolver_did_mismatch').select('did', 'height')).toEqual([{ did: other, height: '11' }])
+
+    await work(11, WORK_KIND.FETCH_DID, '8', 8, { did: other, fetch: false })
+    const runner = new ResolverRunner(t.db, spy())
+    const prepared = await runner.prepare(11)
+    expect(prepared.fetched).toMatchObject({ fetchedDids: 1, dids: [other] })
+    const bad = await t.db.transaction()
+    await runner.commit(bad, 11, prepared)
+    await bad.rollback()
+    await phase2(11, spy())
+    expect(told).toEqual([[other], [other], [other]])
+    expect(await t.db('resolver_did_mismatch').select('did', 'height')).toEqual([{ did: other, height: '11' }])
   })
 
   test('a failed commit leaves nothing behind and the block can be run again', async () => {

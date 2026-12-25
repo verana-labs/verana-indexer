@@ -191,9 +191,18 @@ async function historyRows(ctx: RouteCtx): Promise<Body[]> {
   return rows
 }
 
+// The kinds a filter belongs to; a filter not listed here applies to every kind
+const FILTER_KINDS: Record<string, readonly string[]> = {
+  ecosystem_id: ['ECOSYSTEM'],
+  delegate: ['CORPORATION'],
+}
+
 // Acceptances of a kind: the current state, or with `history` one row per acceptance event
 export async function listAcceptances(ctx: RouteCtx): Promise<Body> {
   const p = ctx.params
+  for (const [name, kinds] of Object.entries(FILTER_KINDS))
+    if (p[name] !== undefined && !kinds.includes(p.kind as string))
+      throw badRequest(`parameter ${name} does not apply to kind ${p.kind}`)
   if (p.kind === 'CORPORATION') return listDelegateAcceptances(ctx)
   if (p.pending === true && (p.history === true || p.version !== undefined))
     throw badRequest('parameter pending cannot be combined with history or version')

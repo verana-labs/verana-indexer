@@ -169,7 +169,7 @@ describe('what one DID fetches', () => {
 
   test('a body that is not the expected document is an unreachable resource', async () => {
     const a = party(world, 'a.example')
-    world.setDid('a.example', { id: 'did:web:other.example' })
+    world.setDid('a.example', { id: 'other' })
     const f = plain(world.fetchFn())
     await f.fetchDid(a.did)
     expect(f.records()).toEqual([expect.objectContaining({ ok: false, error: 'UNREACHABLE' })])
@@ -183,6 +183,43 @@ describe('what one DID fetches', () => {
     const h = plain(world.fetchFn())
     await h.fetchDid(c.did)
     expect(h.records()).toEqual([expect.objectContaining({ ok: false, error: 'UNREACHABLE' })])
+  })
+})
+
+describe('DIDs that map to one DID Document URL', () => {
+  const docUrl = () => world.url('a.example', '/.well-known/did.json')
+  const variant = () => `did:web:%61.example%3A${world.port}`
+  const published = () => {
+    const a = party(world, 'a.example')
+    world.setDid('a.example', { id: a.did })
+    return a
+  }
+
+  test('a DID Document of another DID is kept as the resource of the URL when none is in force', async () => {
+    const a = published()
+    const f = plain(world.fetchFn())
+    await f.fetchDid(variant())
+    expect(f.records()).toEqual([expect.objectContaining({ ok: true, kind: 'DID_DOCUMENT', url: docUrl() })])
+    expect(await f.fetchDid(a.did)).toMatchObject({ status: 'FETCHED', presentationUrls: [] })
+    expect(world.hitsOf('a.example', '/.well-known/did.json')).toBe(1)
+  })
+
+  test('it leaves the copy in force as it is unless the DID of the document is fetched at the block', async () => {
+    const a = published()
+    const store = new MemoryStore()
+    const first = blockFetcher(store, 10, settings(world.fetchFn()))
+    await first.fetchDid(a.did)
+    await store.saveFetches(first.records())
+
+    const other = blockFetcher(store, 11, settings(world.fetchFn()))
+    await other.fetchDid(variant())
+    expect(other.records()).toEqual([])
+
+    const both = blockFetcher(store, 12, { ...settings(world.fetchFn()), dids: [variant(), a.did] })
+    await both.fetchDid(variant())
+    await both.fetchDid(a.did)
+    expect(both.records()).toEqual([expect.objectContaining({ ok: true, height: 12 })])
+    expect(world.hitsOf('a.example', '/.well-known/did.json')).toBe(3)
   })
 })
 

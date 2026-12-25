@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { m2Todo } from '../_m2_todo'
 import { VALIDATOR } from './entities'
 import { seedSeats } from './genesis'
 import { POA_HANDLERS, POA_HOOKS } from './handlers'
@@ -11,7 +10,7 @@ export default defineModule({
   entities: [VALIDATOR],
   handlers: POA_HANDLERS,
   msgHooks: POA_HOOKS,
-  skips: ['poa/hold_validator_record', 'poa/release_validator_record', ...m2Todo('poa')],
+  skips: ['poa/hold_validator_record', 'poa/release_validator_record'],
   seed: seedSeats,
   seedAfter: ['group'],
   ticks: [],

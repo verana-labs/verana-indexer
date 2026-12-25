@@ -5,7 +5,6 @@ import { loadRegistry } from '../../../src/core/registry'
 import { entityTableSql, persistedFields } from '../../../src/core/store/entity_table'
 import type { ChainEvent, EntityDef, Fields } from '../../../src/core/types'
 import { DE_FOREIGN_EVENTS } from '../../../src/modules/_pending/foreign'
-import { pendingSkips } from '../../../src/modules/_pending/skips'
 import { mergeModuleUnits } from '../../../src/modules/_unit'
 import { newDigestFields } from '../../../src/modules/di/anchor'
 import { endedAtGenesis, endMarker, expiredMarker, isDue } from '../../../src/modules/di/end'
@@ -431,11 +430,10 @@ describe('the modules and the ignored events', () => {
   })
 
   test('the exchange events are skipped by neither ac nor ex', async () => {
-    expect(pendingSkips('ac')).not.toEqual(
-      expect.arrayContaining(['ac/credential_issuance', 'ac/credential_presentation'])
-    )
-    for (const key of DE_FOREIGN_EVENTS) expect(pendingSkips('ac')).not.toContain(key)
     const registry = await loadRegistry()
+    const acSkips = registry.modules.find((m) => m.name === 'ac')?.skips ?? []
+    for (const key of ['ac/credential_issuance', 'ac/credential_presentation', ...DE_FOREIGN_EVENTS])
+      expect(acSkips).not.toContain(key)
     const ex = registry.modules.find((m) => m.name === 'ex')
     expect(ex?.skips).toEqual([])
     expect(ex?.entities.map((e) => e.type)).toEqual(['EXCHANGE_RECORD'])

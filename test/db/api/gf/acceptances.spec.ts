@@ -291,10 +291,31 @@ describe('GF-QRY-4 list acceptances, NETWORK', () => {
     expect(await rows('kind=NETWORK&history=true&version=9')).toEqual([])
   })
 
-  test('A9 ecosystem_id and delegate do not belong to NETWORK and are ignored', async () => {
-    const plain = await rows('kind=NETWORK')
-    expect(await rows('kind=NETWORK&ecosystem_id=1')).toEqual(plain)
-    expect(await rows(`kind=NETWORK&delegate=${account(7)}`)).toEqual(plain)
+  test('A9 ecosystem_id outside ECOSYSTEM and delegate outside CORPORATION are 400, as the other bad requests', async () => {
+    const bad = await w.get(MANY('kind=NETWORK&pending=true&history=true'))
+    for (const q of [
+      'kind=NETWORK&ecosystem_id=1',
+      `kind=NETWORK&delegate=${account(7)}`,
+      'kind=CORPORATION&corporation_id=1&ecosystem_id=1',
+      `kind=ECOSYSTEM&ecosystem_id=1&delegate=${account(7)}`,
+      'kind=NETWORK&ecosystem_id=1&history=true',
+    ]) {
+      const reply = await w.get(MANY(q))
+      expect({ q, status: reply.status }).toEqual({ q, status: 400 })
+      expect(Object.keys(reply.json).sort()).toEqual(Object.keys(bad.json).sort())
+    }
+  })
+
+  test('A9 the filters a kind takes are served: corporation_id, version and history on every kind', async () => {
+    for (const q of [
+      'kind=NETWORK&corporation_id=2',
+      'kind=NETWORK&version=1',
+      'kind=ECOSYSTEM&corporation_id=2',
+      'kind=ECOSYSTEM&ecosystem_id=1&corporation_id=2&version=1&history=true',
+      'kind=CORPORATION&corporation_id=1',
+      'kind=CORPORATION&corporation_id=1&version=1',
+    ])
+      expect({ q, status: (await w.get(MANY(q))).status }).toEqual({ q, status: 200 })
   })
 })
 

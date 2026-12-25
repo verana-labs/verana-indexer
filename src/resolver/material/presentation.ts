@@ -1,3 +1,4 @@
+import { parseBody } from './body'
 import { asArray, digestJcs, isObject, jcs, parseDateTimeStamp, sha256Hex, str } from './canonical'
 import { lookupIn, type ParsedDidDocument } from './did_document'
 import { type ProofVerdict, verifyDocument } from './proof'
@@ -131,12 +132,7 @@ export function readPresentation(
   doc: ParsedDidDocument,
   known?: ProofVerdict
 ): ReadPresentation | null {
-  let json: unknown
-  try {
-    json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    return null
-  }
+  const json = parseBody(bytes)
   if (!isObject(json)) return null
   const carried = asArray(json.verifiableCredential as unknown)
   const credentials = carried.map(read)

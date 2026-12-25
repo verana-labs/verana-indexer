@@ -284,6 +284,43 @@ describe('Q30 filters', () => {
     expectProblem(await list('pending_voter_corporation_id=abc'), 400)
   })
 
+  it('Q31 pending_voter with pending_voter_corporation_id: both must hold', async () => {
+    const h = 29
+    const t = fx.m.timeNs(h)
+    const pendingFor = (p: ReturnType<typeof all>[number], who: string): boolean =>
+      p.status === SUBMITTED &&
+      parseNs(p.voting_period_end) > t &&
+      (fx.m.groupAt(fx.m.groupOfPolicy.get(p.group_policy_address) as string, h) as GroupState).members.some(
+        (x) => x.address === who
+      ) &&
+      !fx.m.votesAt(h).some((v) => v.proposal_id === p.id && v.voter === who)
+    const policies = ['1', '2', '3'].map((corp) => (fx.m.corpAt(corp, h) as any).policy_address as string)
+    const members = new Set(
+      all(h).flatMap((p) =>
+        (fx.m.groupAt(fx.m.groupOfPolicy.get(p.group_policy_address) as string, h) as GroupState).members.map(
+          (x) => x.address
+        )
+      )
+    )
+    let positive = 0
+    let narrowed = 0
+    for (const [i, corp] of ['1', '2', '3'].entries()) {
+      for (const who of [...new Set([...policies, ...members])]) {
+        const want = all(h)
+          .filter((p) => pendingFor(p, who) && pendingFor(p, policies[i]))
+          .map((p) => p.id)
+        if (want.length > 0) positive++
+        if (want.length < all(h).filter((p) => pendingFor(p, policies[i])).length) narrowed++
+        await expectPage(`pending_voter=${who}&pending_voter_corporation_id=${corp}`, want, h)
+      }
+    }
+    expect(positive).toBeGreaterThan(0)
+    expect(narrowed).toBeGreaterThan(0)
+    expect(expectOk(await list(`pending_voter=${policies[0]}&pending_voter_corporation_id=9999`, h)).proposals).toEqual(
+      []
+    )
+  })
+
   it('G21 vote_of adds voter_vote to every proposal and does not filter', async () => {
     const voter = fx.m.votesAt(961)[0].voter
     const body = expectOk(await list(`vote_of=${voter}&limit=1024`))

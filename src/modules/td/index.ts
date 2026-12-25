@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import { mergeModuleUnits } from '../_unit'
 import { ECOSYSTEM_BAR } from './bars'
 import { EPOCH } from './epoch'
@@ -22,7 +21,7 @@ export default defineModule({
   entities: [TD_PARAMS_ENTITY, PARTICIPATION_TRUST_DEPOSIT, TRUST_DEPOSIT, ECOSYSTEM_BAR, EPOCH],
   handlers,
   msgHooks: merged.msgHooks,
-  skips: pendingSkips('td', handlers),
+  skips: [],
   seed: async (appState, ctx) => [...seedTdParams(appState), ...(await merged.seed(appState, ctx))],
   seedEffects: merged.seedEffects,
   seedAfter: ['vs'],

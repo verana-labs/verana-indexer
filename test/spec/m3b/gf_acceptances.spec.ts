@@ -474,13 +474,15 @@ describe.each(DATASETS)('GF-QRY-4 $name', (ds) => {
       expectProblem(await getAt(fx, `${P}?${q}`), 400)
     })
 
-    it('A9a parameters that do not belong to the kind are accepted and ignored: delegate with ECOSYSTEM or NETWORK, ecosystem_id with NETWORK', async () => {
-      const plain = await rows('kind=NETWORK')
-      expect(await rows(`kind=NETWORK&delegate=${DELEGATE}`)).toEqual(plain)
-      expect(await rows(`kind=NETWORK&ecosystem_id=${e}`)).toEqual(plain)
-      expect(await rows(`kind=ECOSYSTEM&ecosystem_id=${e}&delegate=${DELEGATE}`)).toEqual(
-        await rows(`kind=ECOSYSTEM&ecosystem_id=${e}`)
-      )
+    it('A9a a parameter that does not belong to the kind is 400: delegate with ECOSYSTEM or NETWORK, ecosystem_id with NETWORK or CORPORATION', async () => {
+      for (const q of [
+        `kind=NETWORK&delegate=${DELEGATE}`,
+        `kind=NETWORK&ecosystem_id=${e}`,
+        `kind=ECOSYSTEM&ecosystem_id=${e}&delegate=${DELEGATE}`,
+        `kind=CORPORATION&corporation_id=${c}&ecosystem_id=${e}`,
+      ]) {
+        expectProblem(await getAt(fx, `${P}?${q}`), 400)
+      }
     })
 
     it('A9d pending of ECOSYSTEM is served: pending=false is the plain list', async () => {

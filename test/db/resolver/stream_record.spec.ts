@@ -414,6 +414,15 @@ describe('recordEnvelopes', () => {
         proof_valid: true,
       },
     ])
+    await t.db('did_evaluation_v').insert({ did: 'did:web:a.test', valid_from: '1' })
+    await t.db('did_credential').insert({
+      did: 'did:web:a.test',
+      eval_from: '1',
+      ord: 0,
+      identity_sha256: 'x',
+      format: 'W3C_VTC',
+      vtjsc_url: 'https://eco.test/s1.json',
+    })
     await event(10, 'ec', 'archive_ecosystem', { ecosystem_id: '4' })
     await event(10, 'cs', 'create_credential_schema', { schema_id: '2' })
     const out = await record(['did:web:a.test'])

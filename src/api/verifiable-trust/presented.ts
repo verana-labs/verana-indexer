@@ -8,7 +8,7 @@ import { SELF_PRESENTATION } from '../../resolver/presented_index'
 import { stable } from '../../resolver/stream'
 import { badRequest, notFound } from '../framework/errors'
 import type { RouteCtx } from '../framework/route'
-import { headStamp, type PresentedMemo, presentedMemo } from '../trust/cache'
+import { type PresentedMemo, presentedMemo, stampOf } from '../trust/cache'
 import { sectionsParser, serviceTypesParser, type TrustRequest, type TrustSection } from '../trust/params'
 import { trustDataOf } from './envelope'
 import {
@@ -249,4 +249,4 @@ export const presentedParams = () => [
 export const presentedHandler =
   (portsFor: (ctx: RouteCtx) => VtPorts) =>
   async (ctx: RouteCtx): Promise<Record<string, unknown>> =>
-    listPresented(portsFor(ctx), ctx.params as PresentedParams, ctx.height, presentedMemo(ctx, await headStamp(ctx)))
+    listPresented(portsFor(ctx), ctx.params as PresentedParams, ctx.height, presentedMemo(ctx, await stampOf(ctx)))

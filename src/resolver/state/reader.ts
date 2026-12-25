@@ -18,6 +18,7 @@ import type {
   CredentialRow,
   DidMaterial,
   DigestRow,
+  EcosystemMove,
   EcosystemRow,
   EntryRow,
   FetchError,
@@ -307,87 +308,125 @@ export class SqlStateReader implements StateReader {
     return this.vtjscs.get(url)
   }
 
-  // The ecosystems the DID identifies at the block, archived ones included, as the `ecosystems` section selects them:
+  // The ecosystems each DID identifies at the block, archived ones included, as the `ecosystems` section selects them:
   // only those of the entries that hold or held it can match
-  async ecosystemsOf(did: string): Promise<string[]> {
-    const rows = await this.identifierRows(did)
-    if (rows.length === 0) return []
-    const candidates = (await ecosystemsOfEntries(
-      inForce(this.db('ecosystem_v as v'), this.point, 'v'),
-      'v',
-      [...new Set(rows.map((r) => r.vsId))],
-      this.point.height
-    )
-      .orderBy('v.entry_id')
-      .select('v.entry_id', 'v.vs_id')) as Row[]
-    const out: string[] = []
-    for (const part of chunked(candidates)) {
-      const matched = await Promise.all(
-        part.map(async (c) => {
-          const moves = (await this.ecosystem(idText(c.entry_id)))?.moves ?? []
-          return ecosystemMatchOf(rows, this.point.timeNs, idText(c.vs_id), moves) ? idText(c.entry_id) : null
+  private readonly ecosystemIds = new Loader<string[]>(
+    async (dids) => {
+      const rowsOf = await Promise.all(dids.map((did) => this.identifierRows(did)))
+      const entriesOf = rowsOf.map((rows) => new Set(rows.map((r) => r.vsId)))
+      const entries = [...new Set(entriesOf.flatMap((e) => [...e]))]
+      if (entries.length === 0) return new Map()
+      const candidates = (await ecosystemsOfEntries(
+        inForce(this.db('ecosystem_v as v'), this.point, 'v'),
+        'v',
+        entries,
+        this.point.height
+      )
+        .orderBy('v.entry_id')
+        .select('v.entry_id', 'v.vs_id')) as Row[]
+      const moves = new Map<string, EcosystemMove[]>()
+      for (const part of chunked(candidates)) {
+        await Promise.all(
+          part.map(async (c) => {
+            const id = idText(c.entry_id)
+            moves.set(id, (await this.ecosystem(id))?.moves ?? [])
+          })
+        )
+      }
+      return new Map(
+        dids.map((did, i) => {
+          const held = entriesOf[i]
+          const matched = candidates.filter((c) => {
+            const id = idText(c.entry_id)
+            const own = moves.get(id) ?? []
+            return (
+              (held.has(idText(c.vs_id)) || own.some((m) => held.has(m.formerVsId))) &&
+              ecosystemMatchOf(rowsOf[i], this.point.timeNs, idText(c.vs_id), own)
+            )
+          })
+          return [did, matched.map((c) => idText(c.entry_id))]
         })
       )
-      for (const id of matched) if (id !== null) out.push(id)
-    }
-    return out
+    },
+    () => []
+  )
+
+  ecosystemsOf(did: string): Promise<string[]> {
+    return this.ecosystemIds.get(did)
   }
 
-  // The records listed for the Ecosystem DID: those whose copy in force names a schema of an ecosystem the DID identifies
+  // The records listed for each Ecosystem DID: those whose copy in force names a schema of an ecosystem the DID identifies
   // (archived ones included), from the block stored for that ecosystem
-  async vtjscsOf(did: string): Promise<VtjscListing[]> {
-    const ecosystemIds = await this.ecosystemsOf(did)
-    if (ecosystemIds.length === 0) return []
-    const schemaRows = (await inForce(
-      this.db('credential_schema_v').whereRaw('ecosystem_id = ANY(?::int8[])', [pgArray(ecosystemIds)]),
-      this.point
-    ).select('entry_id', 'ecosystem_id', 'json_schema_digest_sri')) as Row[]
-    if (schemaRows.length === 0) return []
-    const ecosystemOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), idText(r.ecosystem_id)]))
-    const digestOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), String(r.json_schema_digest_sri)]))
-    const current = (await inForce(
-      this.db('vtjsc_record_v').whereRaw('vpr_schema_id = ANY(?::int8[])', [pgArray([...ecosystemOfSchema.keys()])]),
-      this.point
-    ).select(
-      'url',
-      'vpr_schema_id',
-      'listed_from',
-      'digest_sri',
-      'signer_did',
-      'error',
-      'proof_valid',
-      'proof_error',
-      'proof_method',
-      'proof_key'
-    )) as Row[]
-    const out: VtjscListing[] = []
-    for (const r of current) {
-      const url = String(r.url)
-      const schemaId = idText(r.vpr_schema_id)
-      const issuer = text(r.signer_did)
-      const ecosystemId = ecosystemOfSchema.get(schemaId) as string
-      const from = listedFromOf(r.listed_from)[ecosystemId]
-      if (issuer === null || from === undefined || from > this.point.height) continue
-      const proof = proofOf(r)
-      out.push({
-        url,
-        schemaId,
-        digestSriMatches: text(r.digest_sri) === digestOfSchema.get(schemaId),
-        issuer,
-        proofFailure:
-          proof.ok === true
-            ? null
-            : proof.error === 'DID_DOCUMENT_NOT_FETCHED'
-              ? 'DID_DOCUMENT_NOT_FETCHED'
-              : 'VTJSC_SIGNATURE_INVALID',
-        verificationMethod:
-          proof.ok === true && proof.verificationMethod !== null && proof.digestSri !== null
-            ? { id: proof.verificationMethod, digestSri: proof.digestSri }
-            : null,
-        error: text(r.error) as FetchError | null,
-      })
-    }
-    return out.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0))
+  private readonly listings = new Loader<VtjscListing[]>(
+    async (dids) => {
+      const ecosystemsOfDid = await Promise.all(dids.map((did) => this.ecosystemsOf(did)))
+      const ecosystemIds = [...new Set(ecosystemsOfDid.flat())]
+      if (ecosystemIds.length === 0) return new Map()
+      const schemaRows = (await inForce(
+        this.db('credential_schema_v').whereRaw('ecosystem_id = ANY(?::int8[])', [pgArray(ecosystemIds)]),
+        this.point
+      ).select('entry_id', 'ecosystem_id', 'json_schema_digest_sri')) as Row[]
+      if (schemaRows.length === 0) return new Map()
+      const ecosystemOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), idText(r.ecosystem_id)]))
+      const digestOfSchema = new Map(schemaRows.map((r) => [idText(r.entry_id), String(r.json_schema_digest_sri)]))
+      const current = (await inForce(
+        this.db('vtjsc_record_v').whereRaw('vpr_schema_id = ANY(?::int8[])', [pgArray([...ecosystemOfSchema.keys()])]),
+        this.point
+      ).select(
+        'url',
+        'vpr_schema_id',
+        'listed_from',
+        'digest_sri',
+        'signer_did',
+        'error',
+        'proof_valid',
+        'proof_error',
+        'proof_method',
+        'proof_key'
+      )) as Row[]
+      const ofEcosystem = new Map<string, Row[]>()
+      for (const r of current) {
+        const ecosystemId = ecosystemOfSchema.get(idText(r.vpr_schema_id)) as string
+        ofEcosystem.set(ecosystemId, [...(ofEcosystem.get(ecosystemId) ?? []), r])
+      }
+      return new Map(
+        dids.map((did, i) => {
+          const out: VtjscListing[] = []
+          for (const ecosystemId of ecosystemsOfDid[i]) {
+            for (const r of ofEcosystem.get(ecosystemId) ?? []) {
+              const schemaId = idText(r.vpr_schema_id)
+              const issuer = text(r.signer_did)
+              const from = listedFromOf(r.listed_from)[ecosystemId]
+              if (issuer === null || from === undefined || from > this.point.height) continue
+              const proof = proofOf(r)
+              out.push({
+                url: String(r.url),
+                schemaId,
+                digestSriMatches: text(r.digest_sri) === digestOfSchema.get(schemaId),
+                issuer,
+                proofFailure:
+                  proof.ok === true
+                    ? null
+                    : proof.error === 'DID_DOCUMENT_NOT_FETCHED'
+                      ? 'DID_DOCUMENT_NOT_FETCHED'
+                      : 'VTJSC_SIGNATURE_INVALID',
+                verificationMethod:
+                  proof.ok === true && proof.verificationMethod !== null && proof.digestSri !== null
+                    ? { id: proof.verificationMethod, digestSri: proof.digestSri }
+                    : null,
+                error: text(r.error) as FetchError | null,
+              })
+            }
+          }
+          return [did, out.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0))]
+        })
+      )
+    },
+    () => []
+  )
+
+  vtjscsOf(did: string): Promise<VtjscListing[]> {
+    return this.listings.get(did)
   }
 
   private readonly materials = new Loader<DidMaterial | null>(

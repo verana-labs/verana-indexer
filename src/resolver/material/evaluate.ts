@@ -172,7 +172,7 @@ class Signers {
   private async load(did: string): Promise<Signer | null> {
     const mapped = documentUrl(did)
     if (mapped.status !== 'URL') return null
-    const { copy } = await this.reader.inForce(mapped.url, 'DID_DOCUMENT')
+    const { copy } = await this.reader.inForce(mapped.url, 'DID_DOCUMENT', did)
     if (!copy) return null
     const doc = parseDidDocument(copy.bytes, did)
     return doc ? { doc, ref: ref(copy) } : null
@@ -225,7 +225,7 @@ export async function evaluateDid(
   })
   if (mapped.status !== 'URL') return done(empty)
 
-  const { copy, error } = await reader.inForce(mapped.url, 'DID_DOCUMENT')
+  const { copy, error } = await reader.inForce(mapped.url, 'DID_DOCUMENT', did)
   const own = copy ? parseDidDocument(copy.bytes, did) : null
   const evaluation: DidEvaluation = {
     ...empty,
@@ -233,7 +233,8 @@ export async function evaluateDid(
       url: mapped.url,
       fetchedHeight: own && copy ? copy.height : null,
       sha256: own && copy ? copy.sha256 : null,
-      error,
+      // the copy in force is the document of another DID
+      error: copy && !own ? (error ?? 'UNREACHABLE') : error,
     },
   }
   if (!own || !copy) return done(evaluation)
@@ -249,7 +250,7 @@ export async function evaluateDid(
   let ord = 0
   for (const service of credentialLinkedVps(own)) {
     for (const endpoint of service.endpoints) {
-      const { copy: vp, error: vpError } = await reader.inForce(endpoint, 'LINKED_VP')
+      const { copy: vp, error: vpError } = await reader.inForce(endpoint, 'LINKED_VP', did)
       const record: PresentationRecord = {
         ord: ord++,
         serviceId: service.id,
@@ -314,7 +315,7 @@ export async function evaluateDid(
   }
   // a signed presentation is read again, one at a time, for the credentials that are kept
   for (const p of signed) {
-    const { copy: vp } = await reader.inForce(p.record.endpoint, 'LINKED_VP')
+    const { copy: vp } = await reader.inForce(p.record.endpoint, 'LINKED_VP', did)
     for (const c of (vp ? readPresentation(vp.bytes, own, p.verdict) : null)?.credentials ?? []) {
       if (notYetValid(c)) {
         p.record.notYetValid.push({ id: c.id, validFromNs: c.validFromNs as bigint })

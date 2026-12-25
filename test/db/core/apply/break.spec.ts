@@ -152,13 +152,13 @@ describe('sizes', () => {
 })
 
 describe('time and heights', () => {
-  test('X5 a block whose time is before the previous block stops the run and commits nothing of it', async () => {
+  test('X5 a block whose time is before the previous block stops the run and the blocks before it are committed', async () => {
     const blocks = [blk(1, T0), blk(2, at(1)), blk(3, at(1) - SEC), blk(4, at(3))]
     const result = await makeApplier(t, new MemorySource(doc, blocks)).run()
     expect(result.status).toBe('stopped')
     expect(result.error?.message).toContain('block 3: block time')
-    expect(result.processedHeight).toBe(0)
-    expect(await t.db('blocks')).toHaveLength(0)
+    expect(result.processedHeight).toBe(2)
+    expect(await t.db('blocks')).toHaveLength(2)
   })
 
   test('X5 a first block before the genesis time stops the run; one at the genesis time does not', async () => {

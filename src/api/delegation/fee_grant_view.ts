@@ -55,21 +55,52 @@ async function corporationsOf(ctx: RouteCtx, accounts: string[]): Promise<Map<st
   return new Map(rows.map((r) => [String(r.policy_address), String(r.entry_id)]))
 }
 
-// Entries of each (corporation, vs_account) with a fee_spend_limit, ascending, keyed `<corporation>/<account>`
+// Where an ended grant read its entries: the last block it was live
+const lastLive = (r: Row): bigint | null =>
+  r.deleted === true && r.deleted_height !== null && r.deleted_height !== undefined
+    ? BigInt(r.deleted_height as string) - BigInt(1)
+    : null
+
+const keyOf = (r: Row, height?: bigint): string =>
+  `${String(r.grantor_corporation_id)}/${String(r.grantee)}${height === undefined ? '' : `@${height}`}`
+
+// Entries of each (corporation, vs_account) with a fee_spend_limit, ascending, keyed `<corporation>/<account>`;
+// an ended grant is read at its last live block, keyed `<corporation>/<account>@<block>`
 async function vsIdsOf(ctx: RouteCtx, rows: Row[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>()
-  const owners = [...new Set(rows.map((r) => String(r.grantor_corporation_id)))]
-  const accounts = [...new Set(rows.map((r) => String(r.grantee)))]
-  if (owners.length === 0) return out
-  const found = (await at(ctx, 'verifiable_service_v', 's')
-    .whereIn('s.corporation_id', owners)
-    .whereRaw('s.vs_account = any(?)', [accounts])
-    .whereRaw('jsonb_array_length(s.fee_spend_limit) > 0')
-    .orderBy('s.entry_id')
-    .select('s.entry_id', 's.corporation_id', 's.vs_account')) as Row[]
-  for (const r of found) {
-    const key = `${String(r.corporation_id)}/${String(r.vs_account)}`
-    out.set(key, [...(out.get(key) ?? []), String(r.entry_id)])
+  const add = (key: string, id: unknown): void => void out.set(key, [...(out.get(key) ?? []), String(id)])
+  const current = rows.filter((r) => lastLive(r) === null)
+  const owners = [...new Set(current.map((r) => String(r.grantor_corporation_id)))]
+  const accounts = [...new Set(current.map((r) => String(r.grantee)))]
+  if (owners.length > 0) {
+    const found = (await at(ctx, 'verifiable_service_v', 's')
+      .whereIn('s.corporation_id', owners)
+      .whereRaw('s.vs_account = any(?)', [accounts])
+      .whereRaw('jsonb_array_length(s.fee_spend_limit) > 0')
+      .orderBy('s.entry_id')
+      .select('s.entry_id', 's.corporation_id', 's.vs_account')) as Row[]
+    for (const r of found) add(`${String(r.corporation_id)}/${String(r.vs_account)}`, r.entry_id)
+  }
+  const ended = [
+    ...new Map(
+      rows.flatMap((r) => {
+        const height = lastLive(r)
+        return height === null ? [] : [[keyOf(r, height), { r, height }] as const]
+      })
+    ).values(),
+  ]
+  if (ended.length > 0) {
+    const values = ended.map(() => '(?::int8, ?::text, ?::int8)').join(', ')
+    const { rows: found } = (await ctx.db.raw(
+      `SELECT x.corporation_id AS owner, x.vs_account AS account, x.h, s.entry_id
+       FROM (VALUES ${values}) AS x(corporation_id, vs_account, h)
+       JOIN verifiable_service_v s ON s.corporation_id = x.corporation_id AND s.vs_account = x.vs_account
+         AND s.valid_from <= x.h AND (s.valid_to IS NULL OR s.valid_to > x.h)
+         AND jsonb_array_length(s.fee_spend_limit) > 0
+       ORDER BY s.entry_id`,
+      ended.flatMap(({ r, height }) => [String(r.grantor_corporation_id), String(r.grantee), String(height)])
+    )) as { rows: Row[] }
+    for (const r of found) add(`${String(r.owner)}/${String(r.account)}@${String(r.h)}`, r.entry_id)
   }
   return out
 }
@@ -129,8 +160,7 @@ export async function renderFeeGrants(ctx: RouteCtx, rows: Row[], release = fals
       spend_limit: base.spend_limit,
       expiration: base.expiration,
       period: base.period,
-      vs_ids:
-        r.kind === 'VS_ACCOUNT' ? (vsIds.get(`${String(r.grantor_corporation_id)}/${String(r.grantee)}`) ?? []) : [],
+      vs_ids: r.kind === 'VS_ACCOUNT' ? (vsIds.get(keyOf(r, lastLive(r) ?? undefined)) ?? []) : [],
       sponsored_corporation_id: r.kind === 'SPONSORSHIP' ? (sponsored.get(String(r.grantee)) ?? null) : null,
       allowance_present: isPresent(r),
       allowance: grant,

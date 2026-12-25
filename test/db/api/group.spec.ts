@@ -3,8 +3,29 @@ import { encodeTimeNs } from '../../../src/core/encode'
 import { expectRegistryShape } from '../../helper/registry_shape'
 import { type GroupApi, openGroupApi } from '../modules/group/api_fixture'
 import { A, B, C, councilBlocks, councilGenesis, E, F, G_TIME, P1, P2, PC } from '../modules/group/council_scenario'
-import { A as HA, B as HB, D as HD, handlerBlocks } from '../modules/group/handlers_scenario'
-import { addr, at, openScenario, type Row, type Scenario } from '../modules/group/scenario'
+import {
+  A as HA,
+  B as HB,
+  C as HC,
+  D as HD,
+  P1 as HP1,
+  handlerBlocks,
+  submit,
+  voteTx,
+} from '../modules/group/handlers_scenario'
+import {
+  addr,
+  at,
+  blk,
+  createCorporationTx,
+  gev,
+  groupTx,
+  member,
+  openScenario,
+  type Row,
+  type Scenario,
+  thresholdPolicy,
+} from '../modules/group/scenario'
 
 const M2 = { milestone: 'M2' } as const
 const shape = (name: string, body: unknown) => expectRegistryShape(name, body, M2)
@@ -218,6 +239,15 @@ describe('council scenario', () => {
       expect(ids(await list(`?pending_voter=${B}`))).toEqual([])
     })
 
+    test('pending_voter and pending_voter_corporation_id both have to hold', async () => {
+      const early = { 'At-Block-Height': '2' }
+      expect(ids(await list(`?pending_voter=${P1}&pending_voter_corporation_id=1`, early))).toEqual(['1'])
+      expect(ids(await list(`?pending_voter=${B}&pending_voter_corporation_id=1`, early))).toEqual([])
+      expect(ids(await list(`?pending_voter=${A}&pending_voter_corporation_id=1`, early))).toEqual([])
+      expect(ids(await list(`?pending_voter=${P1}&pending_voter_corporation_id=2`, early))).toEqual([])
+      expect(ids(await list(`?pending_voter=${B}&pending_voter_corporation_id=99`, early))).toEqual([])
+    })
+
     test('a corporation id above 2^53 is looked up exactly', async () => {
       const safe = '9007199254740992'
       await s.t.db('policy_map').insert({
@@ -380,7 +410,7 @@ describe('handlers scenario', () => {
     expect(p.decision).toEqual({ required_yes_weight: '2', missing_yes_weight: '2', can_still_pass: true })
   })
 
-  test('G15 an aborted proposal is served with its status and a live tally', async () => {
+  test('G15 an aborted proposal is served with its status and no decision', async () => {
     const p = (await api.get('/v5/group/proposal/2')).json.proposal
     expect(p).toMatchObject({ status: 'PROPOSAL_STATUS_ABORTED', decision: null, earliest_execution: null })
   })
@@ -397,5 +427,80 @@ describe('handlers scenario', () => {
 
   test('a withdrawn and a pruned proposal stay served', async () => {
     expect((await api.get('/v5/group/proposal/3')).json.proposal.status).toBe('PROPOSAL_STATUS_WITHDRAWN')
+  })
+})
+
+describe('tally of a proposal that ended without a tally', () => {
+  let s: Scenario
+  let api: GroupApi
+  const reweigh = (height: number, who: string, weight: string) =>
+    blk(height, at(height), {
+      txs: [
+        groupTx(
+          '/cosmos.group.v1.MsgUpdateGroupMembers',
+          { admin: HP1, groupId: '1', memberUpdates: [member(who, weight, '')] },
+          [gev('EventUpdateGroup', { group_id: '1' })]
+        ),
+      ],
+    })
+  beforeAll(async () => {
+    s = await openScenario()
+    api = await openGroupApi(s)
+    await s.run([
+      blk(1, at(1)),
+      blk(2, at(2), {
+        txs: [
+          createCorporationTx(
+            1,
+            1,
+            HP1,
+            [member(HA, '1', 'a'), member(HB, '1', 'b'), member(HC, '1', 'c')],
+            thresholdPolicy('2', 20)
+          ),
+        ],
+      }),
+      blk(3, at(3), { txs: [submit(1, HA)] }),
+      blk(4, at(4), { txs: [voteTx(1, HA)] }),
+      blk(5, at(5), {
+        txs: [
+          groupTx('/cosmos.group.v1.MsgWithdrawProposal', { proposalId: '1', address: HA }, [
+            gev('EventWithdrawProposal', { proposal_id: '1' }),
+          ]),
+        ],
+      }),
+      blk(6, at(6), { txs: [submit(2, HB)] }),
+      blk(7, at(7), { txs: [voteTx(2, HB)] }),
+      blk(8, at(8), {
+        txs: [
+          groupTx(
+            '/cosmos.group.v1.MsgUpdateGroupPolicyDecisionPolicy',
+            { admin: HP1, groupPolicyAddress: HP1, decisionPolicy: thresholdPolicy('3', 20) },
+            [gev('EventUpdateGroupPolicy', { address: HP1 })]
+          ),
+        ],
+      }),
+      reweigh(9, HA, '5'),
+      reweigh(10, HB, '7'),
+      blk(11, at(11)),
+    ])
+  }, 120000)
+  afterAll(async () => {
+    await api?.close()
+    await s?.t.close()
+  })
+
+  test('a withdrawn and an aborted proposal keep the tally they ended with when weights change', async () => {
+    const zero = { yes_count: '0', abstain_count: '0', no_count: '0', no_with_veto_count: '0' }
+    const live = (await api.get('/v5/group/proposal/1', { 'At-Block-Height': '4' })).json.proposal
+    expect(live.status).toBe('PROPOSAL_STATUS_SUBMITTED')
+    expect(live.tally.yes_count).toBe('1')
+    for (const id of ['1', '2']) {
+      const one = (await api.get(`/v5/group/proposal/${id}`)).json.proposal
+      expect(one.final_tally_result).toEqual(zero)
+      expect(one.tally).toEqual(one.final_tally_result)
+    }
+    const all = (await api.get('/v5/group/proposals')).json.proposals as Row[]
+    expect(all.map((p) => p.status)).toEqual(['PROPOSAL_STATUS_ABORTED', 'PROPOSAL_STATUS_WITHDRAWN'])
+    for (const p of all) expect(p.tally).toEqual(p.final_tally_result)
   })
 })

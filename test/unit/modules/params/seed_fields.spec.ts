@@ -47,4 +47,12 @@ describe('params seeders name every stored field (restart compare reads only the
     const changed = [{ ...reordered[0], max_gas: '1' }, ...reordered.slice(1)]
     expect(sameState(def, { ...record.fields, max_gas_per_msg_type: changed }, record.fields)).toBe(false)
   })
+
+  test('a fractional epoch length in the genesis is served in whole seconds and kept exactly', async () => {
+    const mod = registry.modules.find((m) => m.name === 'td')
+    const td = (appState as { td: { params: Record<string, unknown> } }).td
+    const state = { ...(appState as object), td: { ...td, params: { ...td.params, epoch_length: '60.500s' } } }
+    const [record] = (await mod?.seed?.(state, seedCtx)) ?? []
+    expect(record.fields).toMatchObject({ epoch_length: '60s', epoch_length_ns: '60500000000' })
+  })
 })

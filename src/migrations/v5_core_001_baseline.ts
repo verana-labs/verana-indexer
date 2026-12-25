@@ -301,6 +301,7 @@ async function params(knex: Knex): Promise<void> {
       'network_gas_price text NOT NULL',
       'max_gas_per_msg_type jsonb NOT NULL',
       'pending_tu_decay_rate text',
+      'epoch_length_ns text',
     ],
     true
   )

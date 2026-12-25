@@ -2,7 +2,7 @@ import type { Knex } from 'knex'
 import { pgArray } from '../../core/pg_array'
 import type { Body, RouteCtx } from '../framework'
 import { trustDataOf } from '../verifiable-trust/envelope'
-import { derivedOf, envelopeCache, headStamp, NO_NAMES, queryMatcher, selectionCache } from './cache'
+import { derivedOf, envelopeCache, NO_NAMES, queryMatcher, selectionCache, stampOf } from './cache'
 import { resolverOf } from './open'
 import type { TrustRequest } from './params'
 
@@ -31,7 +31,7 @@ export async function enrich(ctx: RouteCtx, targets: readonly Target[], options:
   const request = options.trust
   if (request) {
     const resolver = await resolverOf(ctx)
-    const kept = envelopeCache(ctx, await headStamp(ctx))
+    const kept = envelopeCache(ctx, await stampOf(ctx))
     const shape = envelopeShape(request)
     const envelopes = new Map<string, Body | null>()
     await Promise.all(
@@ -75,7 +75,7 @@ export async function whereTrust(ctx: RouteCtx, q: Knex.QueryBuilder, vsColumn: 
   // at the head the kept set of a candidate query and a filter holds for the stamp, so a repeat skips both reads
   const compiled = distinct.toSQL()
   const key = JSON.stringify([compiled.sql, compiled.bindings, f.trusted ?? null, f.q ?? null])
-  const kept = selectionCache(ctx, await headStamp(ctx))
+  const kept = selectionCache(ctx, await stampOf(ctx))
   const held = kept.get(key)
   if (held !== undefined) {
     if (held === null) q.whereRaw('false')

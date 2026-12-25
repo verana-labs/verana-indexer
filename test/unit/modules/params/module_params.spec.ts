@@ -102,7 +102,7 @@ describe('registry of the seven params modules (L1294 R171)', () => {
     for (const name of MODULES) {
       const def = registry.defFor('MODULE_PARAMS', name)
       expect(def?.fields.map((f) => f.name)).toEqual(
-        name === 'td' ? [...PARAM_NAMES.td, 'pending_tu_decay_rate'] : PARAM_NAMES[name]
+        name === 'td' ? [...PARAM_NAMES.td, 'pending_tu_decay_rate', 'epoch_length_ns'] : PARAM_NAMES[name]
       )
       expect(def?.fields.every((f) => f.kind === 'stored')).toBe(true)
     }

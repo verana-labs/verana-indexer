@@ -1,5 +1,4 @@
 import { defineModule } from '../../core/types'
-import { pendingSkips } from '../_pending/skips'
 import { EXCHANGE_RATE, EXCHANGE_RATE_AUTHORIZATION } from './entities'
 import { xrExpiry } from './expiry'
 import { seedXr, seedXrRows } from './genesis'
@@ -25,7 +24,7 @@ export default defineModule({
   name: 'xr',
   entities: [XR_PARAMS_ENTITY, EXCHANGE_RATE, EXCHANGE_RATE_AUTHORIZATION],
   handlers,
-  skips: [...pendingSkips('xr', handlers)],
+  skips: [],
   seed: seedXr,
   seedEffects: seedXrRows,
   seedAfter: [],

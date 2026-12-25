@@ -1,7 +1,8 @@
 import { type FetchResult, fetchResource } from '../fetch/transport'
+import { parseBody } from './body'
 import { isObject, sha256Hex } from './canonical'
 import { credentialLinkedVps, type ParsedDidDocument, parseDidDocument } from './did_document'
-import { documentUrl } from './did_web'
+import { documentUrl, isDid } from './did_web'
 import { readPresentation } from './presentation'
 import { Scheduler } from './scheduler'
 import {
@@ -13,6 +14,7 @@ import {
   type ResourceKind,
   type ResourceReader,
   type ResourceState,
+  withMismatches,
 } from './types'
 import { readVtjsc } from './vtjsc'
 
@@ -33,8 +35,15 @@ export interface FetcherOptions {
   // the block whose fetches these are
   height: number
   fetch: FetchFn
-  // the state of a URL as a resource of one kind before this block's fetches, or with them once they were drained
-  state: (url: string, kind: ResourceKind, drained: boolean) => Promise<ResourceState>
+  // the state of a URL as a resource of one kind before this block's fetches, or with them once they were drained;
+  // with `from`, only the fetches made at or after that block
+  state: (url: string, kind: ResourceKind, drained: boolean, from?: number) => Promise<ResourceState>
+  // the block from which the fetches of a presentation count for a DID that dropped it; null when it dropped none
+  floor?: (did: string, url: string) => Promise<number | null>
+  // the blocks before this one where a DID fetched a DID Document that is not its own
+  mismatches?: (did: string, url: string) => Promise<number[]>
+  // the DIDs fetched at the block; a DID fetched without being listed counts from its call
+  dids?: readonly string[]
   // fetches in flight at once, and per host
   concurrency: number
   perHost: number
@@ -53,14 +62,12 @@ interface Timed {
   ms: number
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true })
+const isJsonObject = (bytes: Uint8Array): boolean => isObject(parseBody(bytes))
 
-const isJsonObject = (bytes: Uint8Array): boolean => {
-  try {
-    return isObject(JSON.parse(utf8.decode(bytes)))
-  } catch {
-    return false
-  }
+// The id of a body that is a DID Document, whichever DID it is the document of
+const didDocumentId = (bytes: Uint8Array): string | null => {
+  const json = parseBody(bytes)
+  return isObject(json) && typeof json.id === 'string' && isDid(json.id) ? json.id : null
 }
 
 // a body that is no JSON Schema Credential (nor a presentation carrying one) does not parse as the expected document
@@ -106,6 +113,12 @@ export class MaterialFetcher implements ResourceReader {
   private readonly entries = new Map<string, Promise<Entry>>()
   private readonly fetches = new Map<string, Promise<Timed>>()
   private readonly drained = new Set<string>()
+  // the DIDs fetched at this block, by the URL of their DID Document
+  private readonly askers = new Map<string, Set<string>>()
+  // the DID a DID Document fetched at this block is the document of, by URL
+  private readonly documentIds = new Map<string, string>()
+  // the DIDs fetched at this block that got the DID Document of another DID, as DID and URL
+  private readonly mismatched = new Map<string, { did: string; url: string }>()
   private readonly now: () => number
   private readonly budgetMs: number
   private readonly flushBytes: number
@@ -117,6 +130,23 @@ export class MaterialFetcher implements ResourceReader {
     this.now = opts.now ?? Date.now
     this.budgetMs = opts.didBudgetMs ?? DID_BUDGET_MS
     this.flushBytes = opts.flushBytes ?? FLUSH_BYTES
+    for (const did of opts.dids ?? []) this.ask(did)
+  }
+
+  private ask(did: string): void {
+    const mapped = documentUrl(did)
+    if (mapped.status !== 'URL') return
+    const set = this.askers.get(mapped.url) ?? new Set<string>()
+    set.add(did)
+    this.askers.set(mapped.url, set)
+  }
+
+  // A DID Document of another DID than the ones fetched for its URL leaves the copy in force as it is; with none in
+  // force it is kept, as the resource of the URL
+  private keepsDocument = (bytes: Uint8Array, url: string, state: ResourceState): boolean => {
+    const id = didDocumentId(bytes)
+    if (id !== null) this.documentIds.set(url, id)
+    return inForce(state).copy === null || (id !== null && this.askers.get(url)?.has(id) === true)
   }
 
   private entry(url: string, kind: ResourceKind): Promise<Entry> {
@@ -134,12 +164,33 @@ export class MaterialFetcher implements ResourceReader {
     return p
   }
 
-  async inForce(url: string, kind: ResourceKind): Promise<InForce> {
-    return inForce((await this.entry(url, kind)).state)
+  // The state of a resource for a DID: a presentation it dropped counts from the block of the drop, and a DID Document
+  // that is another DID's is a failed fetch of the DID
+  private async stateFor(e: Entry, url: string, kind: ResourceKind, did?: string): Promise<ResourceState> {
+    if (did !== undefined && kind === 'DID_DOCUMENT') {
+      const before = (await this.opts.mismatches?.(did, url)) ?? []
+      return withMismatches(e.state, this.mismatched.has(`${did}\0${url}`) ? [...before, this.opts.height] : before)
+    }
+    const floor = did !== undefined && kind === 'LINKED_VP' ? await this.opts.floor?.(did, url) : null
+    if (floor === null || floor === undefined) return e.state
+    const drained = this.drained.has(keyOf(url, kind))
+    const base = await this.opts.state(url, kind, drained, floor)
+    return !drained && e.record ? applyFetch(base, e.record) : base
+  }
+
+  async inForce(url: string, kind: ResourceKind, did?: string): Promise<InForce> {
+    return inForce(await this.stateFor(await this.entry(url, kind), url, kind, did))
   }
 
   async timeOfHeight(height: number): Promise<bigint | null> {
     return this.opts.timeOfHeight ? this.opts.timeOfHeight(height) : null
+  }
+
+  // the DIDs of this block that got the DID Document of another DID, to be stored
+  mismatches(): { did: string; url: string }[] {
+    return [...this.mismatched.values()].sort((a, b) =>
+      a.url === b.url ? (a.did < b.did ? -1 : 1) : a.url < b.url ? -1 : 1
+    )
   }
 
   // the fetches of this block, to be stored
@@ -189,10 +240,15 @@ export class MaterialFetcher implements ResourceReader {
   }
 
   // The copy of a URL in force, without keeping what had to be read from the store for it
-  private async copyOf<T>(url: string, kind: ResourceKind, use: (copy: FetchedCopy | null) => T): Promise<T> {
+  private async copyOf<T>(
+    url: string,
+    kind: ResourceKind,
+    use: (copy: FetchedCopy | null) => T,
+    did?: string
+  ): Promise<T> {
     const key = keyOf(url, kind)
     const e = await this.entry(url, kind)
-    const out = use(inForce(e.state).copy)
+    const out = use(inForce(await this.stateFor(e, url, kind, did)).copy)
     if (e.record === undefined && this.book.get(key) === e) {
       this.held -= bytesOf(e)
       this.book.delete(key)
@@ -206,7 +262,8 @@ export class MaterialFetcher implements ResourceReader {
     url: string,
     kind: ResourceKind,
     valid: (bytes: Uint8Array, url: string) => boolean,
-    skip: boolean
+    skip: boolean,
+    keep: (bytes: Uint8Array, url: string, state: ResourceState) => boolean = () => true
   ): Promise<Timed> {
     const key = keyOf(url, kind)
     const known = this.fetches.get(key)
@@ -227,6 +284,7 @@ export class MaterialFetcher implements ResourceReader {
         ms = this.now() - startedAt
         if (!result.ok) record = { ok: false, url, kind, height, error: result.code }
         else if (!valid(result.bytes, url)) record = { ok: false, url, kind, height, error: 'UNREACHABLE' }
+        else if (!keep(result.bytes, url, e.state)) return { ms }
         else {
           record = {
             ok: true,
@@ -257,10 +315,11 @@ export class MaterialFetcher implements ResourceReader {
     urls: string[],
     kind: ResourceKind,
     valid: (b: Uint8Array, url: string) => boolean,
-    used: { ms: number }
+    used: { ms: number },
+    keep?: (bytes: Uint8Array, url: string, state: ResourceState) => boolean
   ) {
     const skip = used.ms >= this.budgetMs
-    const timed = await Promise.all(urls.map((u) => this.fetchOnce(u, kind, valid, skip)))
+    const timed = await Promise.all(urls.map((u) => this.fetchOnce(u, kind, valid, skip, keep)))
     used.ms += Math.max(0, ...timed.map((t) => t.ms))
     return skip && urls.length > 0
   }
@@ -278,8 +337,17 @@ export class MaterialFetcher implements ResourceReader {
     })
     if (mapped.status === 'NOT_A_DID') return none('NOT_A_DID')
     if (mapped.status === 'UNSUPPORTED') return none('UNSUPPORTED_METHOD')
+    this.ask(did)
     const used = { ms: 0 }
-    let exceeded = await this.level([mapped.url], 'DID_DOCUMENT', (b) => parseDidDocument(b, did) !== null, used)
+    let exceeded = await this.level(
+      [mapped.url],
+      'DID_DOCUMENT',
+      (b) => didDocumentId(b) !== null,
+      used,
+      this.keepsDocument
+    )
+    const id = this.documentIds.get(mapped.url)
+    if (id !== undefined && id !== did) this.mismatched.set(`${did}\0${mapped.url}`, { did, url: mapped.url })
     const doc = await this.documentIn(mapped.url, did)
     const out: DidFetch = {
       did,
@@ -294,7 +362,12 @@ export class MaterialFetcher implements ResourceReader {
       exceeded = (await this.level(out.presentationUrls, 'LINKED_VP', isJsonObject, used)) || exceeded
       const vtjsc = new Set<string>()
       for (const url of out.presentationUrls) {
-        const read = await this.copyOf(url, 'LINKED_VP', (copy) => (copy ? readPresentation(copy.bytes, doc) : null))
+        const read = await this.copyOf(
+          url,
+          'LINKED_VP',
+          (copy) => (copy ? readPresentation(copy.bytes, doc) : null),
+          did
+        )
         for (const c of read?.credentials ?? []) if (c.vtjscUrl !== null) vtjsc.add(c.vtjscUrl)
       }
       out.vtjscUrls = [...vtjsc].sort()
@@ -310,7 +383,7 @@ export class MaterialFetcher implements ResourceReader {
   }
 
   private async documentIn(url: string, did: string): Promise<ParsedDidDocument | null> {
-    const copy = (await this.inForce(url, 'DID_DOCUMENT')).copy
+    const copy = (await this.inForce(url, 'DID_DOCUMENT', did)).copy
     return copy ? parseDidDocument(copy.bytes, did) : null
   }
 }

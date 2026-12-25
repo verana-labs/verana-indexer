@@ -15,7 +15,6 @@ type Row = Record<string, unknown>
 
 const SUBMITTED = 'PROPOSAL_STATUS_SUBMITTED'
 const ACCEPTED = 'PROPOSAL_STATUS_ACCEPTED'
-const REJECTED = 'PROPOSAL_STATUS_REJECTED'
 const SUCCESS = 'PROPOSAL_EXECUTOR_RESULT_SUCCESS'
 
 export const time = (raw: unknown): string => encodeTimeNs(BigInt(String(raw)), 'sub')
@@ -102,7 +101,7 @@ async function votesOf(ctx: RouteCtx, ids: number[]): Promise<Votes> {
   return { byProposal }
 }
 
-const live = (status: string): boolean => status !== ACCEPTED && status !== REJECTED
+const live = (status: string): boolean => status === SUBMITTED
 
 // Proposal bodies for rows of `proposalQuery`, the derived fields included; `voteOf` adds `voter_vote`
 export async function proposalBodies(ctx: RouteCtx, rows: Row[], voteOf: string | null): Promise<Body[]> {

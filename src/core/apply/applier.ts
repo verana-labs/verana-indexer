@@ -472,10 +472,32 @@ export class Applier {
         run = null
       }
     } catch (error) {
-      if (run !== null) await this.rollback(run)
+      if (run !== null) {
+        await this.rollback(run)
+        if (error instanceof BlockError && !isTransient(error) && !isStorageFailure(error)) {
+          await this.commitBefore(source, run)
+        }
+      }
       throw error
     } finally {
       await it.return?.(undefined)
+    }
+  }
+
+  // The blocks of a run before the one that failed are applied again and committed; a failure here leaves the run rolled back
+  private async commitBefore(source: BlockSource, failed: Run): Promise<void> {
+    if (failed.blocks === 0) return
+    this.blocksApplied -= failed.blocks
+    let run: Run | null = null
+    try {
+      run = await this.open()
+      for await (const raw of source.blocks(failed.lastHeight - failed.blocks + 1, failed.lastHeight)) {
+        await this.applyBlock(run, raw)
+      }
+      await this.commit(run)
+    } catch (error) {
+      this.log.warn('the blocks before the failed one were not committed', { error: fullMessage(error) })
+      if (run !== null) await this.rollback(run)
     }
   }
 
