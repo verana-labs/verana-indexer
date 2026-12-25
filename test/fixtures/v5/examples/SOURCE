@@ -1,0 +1,4 @@
+verana-labs/verana-spec 3ce1f15, v5/verana-indexer/spec.md: the JSON blocks that the vendored schemas cover, parsed as written.
+`line` is the first line of the block; `schema` and `def` name the vendored schema, or its `$defs` entry, the block or the part of it
+(`example`) is validated against; `each` means every item of the array `example`. A block shown reduced in the spec (the `credentials`
+of L6422, the other members of `evidence` at L6515) is validated through the part that is complete.

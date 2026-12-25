@@ -1,0 +1,731 @@
+[
+  {
+    "line": 6146,
+    "schema": "request",
+    "example": {
+      "did": "did:web:zenith.demos.testnet.verana.network",
+      "corporation": true,
+      "accreditations": {
+        "states": ["ACTIVE", "REVOKED"]
+      },
+      "issuerAuthorizations": {
+        "schemaIds": ["4"]
+      },
+      "presentations": true
+    }
+  },
+  {
+    "line": 6162,
+    "schema": "response",
+    "example": {
+      "did": "did:web:zenith.demos.testnet.verana.network",
+      "vsId": "7",
+      "corporationId": "4",
+      "trusted": true,
+      "evaluatedAtTime": "2026-12-01T16:40:00Z",
+      "evaluatedAtBlock": "12001",
+      "expiresAtTime": "2027-03-01T13:53:20Z",
+      "failure": null,
+      "credentials": [
+        {
+          "id": "urn:uuid:c951e288-13c9-4f06-a80d-d1d88b962788",
+          "schemaId": "1",
+          "ecosystemId": "1",
+          "ecsKind": "SERVICE",
+          "issuer": {
+            "did": "did:web:zenith-repairs.demos.testnet.verana.network",
+            "vsId": "7",
+            "match": "FORMER",
+            "transitionUntil": "2027-03-01T13:53:20Z"
+          },
+          "subject": {
+            "match": "FORMER",
+            "transitionUntil": "2027-03-01T13:53:20Z"
+          },
+          "issuedAtTime": "2026-12-01T06:40:10Z",
+          "expiresAtTime": "2027-03-01T13:53:20Z",
+          "trusted": true,
+          "failure": null
+        },
+        {
+          "id": "urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb",
+          "schemaId": "2",
+          "ecosystemId": "1",
+          "ecsKind": "ORGANIZATION",
+          "issuer": {
+            "did": "did:web:helvetia-trust.demos.testnet.verana.network",
+            "vsId": "6",
+            "resolvesAsVs": true
+          },
+          "subject": {
+            "match": "FORMER",
+            "transitionUntil": "2027-03-01T13:53:20Z"
+          },
+          "issuedAtTime": "2026-12-01T06:45:00Z",
+          "expiresAtTime": "2027-03-01T13:53:20Z",
+          "trusted": true,
+          "failure": null
+        },
+        {
+          "id": "urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8",
+          "schemaId": "3",
+          "ecosystemId": "2",
+          "ecsKind": null,
+          "issuer": {
+            "did": "did:web:vesta-iberia.demos.testnet.verana.network",
+            "vsId": "5",
+            "resolvesAsVs": true
+          },
+          "subject": {
+            "match": "FORMER",
+            "transitionUntil": "2027-03-01T13:53:20Z"
+          },
+          "issuedAtTime": "2026-12-01T07:10:00Z",
+          "expiresAtTime": "2027-03-01T13:53:20Z",
+          "trusted": true,
+          "failure": null
+        }
+      ],
+      "corporation": {
+        "id": "4",
+        "policyAddress": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+        "vsId": "7",
+        "vid": "did:web:zenith.demos.testnet.verana.network",
+        "created": "2026-12-01T06:40:00Z",
+        "language": "en",
+        "activeVersion": 1,
+        "acceptedNgfVersion": 1,
+        "sponsorCorporationId": null,
+        "trustDeposit": null
+      },
+      "accreditations": [
+        {
+          "id": "7",
+          "schemaId": "3",
+          "ecosystemId": "2",
+          "role": "HOLDER",
+          "vsId": "7",
+          "validatorAccreditationId": "4",
+          "onboardingState": "VALIDATED",
+          "effectiveFrom": "2026-12-01T07:00:00Z",
+          "effectiveUntil": "2027-05-30T07:00:00Z",
+          "accreditationState": "ACTIVE",
+          "active": true,
+          "recognized": true,
+          "excludedAbove": false,
+          "renewalPending": false,
+          "participation": {
+            "vsId": "7",
+            "schemaId": "3",
+            "role": "HOLDER",
+            "corporationId": "4",
+            "ecosystemId": "2",
+            "tu": "0.000000000000000000",
+            "fiatCost": "0.000000000000000000",
+            "fiatValue": "0.000000000000000000",
+            "unrepaidSlash": "0.000000000000000000",
+            "unrepaidFiat": "0.000000000000000000",
+            "slashCount": 0,
+            "excluded": false,
+            "barred": false,
+            "accreditationIds": ["7"],
+            "deleted": false,
+            "deletedAt": null,
+            "deletedHeight": null,
+            "sweptHeight": null,
+            "endReason": null,
+            "deletedTxHash": null
+          },
+          "deleted": false,
+          "deletedAt": null,
+          "deletedHeight": null,
+          "sweptHeight": null,
+          "endReason": null,
+          "deletedTxHash": null
+        },
+        {
+          "id": "8",
+          "schemaId": "3",
+          "ecosystemId": "2",
+          "role": "VERIFIER",
+          "vsId": "7",
+          "validatorAccreditationId": "2",
+          "onboardingState": "VALIDATED",
+          "effectiveFrom": "2026-12-01T08:20:00Z",
+          "effectiveUntil": null,
+          "accreditationState": "REVOKED",
+          "active": false,
+          "recognized": false,
+          "excludedAbove": false,
+          "renewalPending": false,
+          "participation": {
+            "vsId": "7",
+            "schemaId": "3",
+            "role": "VERIFIER",
+            "corporationId": "4",
+            "ecosystemId": "2",
+            "tu": "0.000000000000000000",
+            "fiatCost": "0.000000000000000000",
+            "fiatValue": "0.000000000000000000",
+            "unrepaidSlash": "0.000000000000000000",
+            "unrepaidFiat": "0.000000000000000000",
+            "slashCount": 0,
+            "excluded": false,
+            "barred": false,
+            "accreditationIds": [],
+            "deleted": true,
+            "deletedAt": "2026-12-01T08:30:00Z",
+            "deletedHeight": "6121",
+            "sweptHeight": null,
+            "endReason": "EMPTIED",
+            "deletedTxHash": "1BD0186238316057611D33D2101F0030FD5585260CFED7262E89ACC074735A9E"
+          },
+          "deleted": true,
+          "deletedAt": "2026-12-01T08:30:00Z",
+          "deletedHeight": "6121",
+          "sweptHeight": null,
+          "endReason": "REVOKED",
+          "deletedTxHash": "1BD0186238316057611D33D2101F0030FD5585260CFED7262E89ACC074735A9E"
+        }
+      ],
+      "issuerAuthorizations": [
+        {
+          "schemaId": "4",
+          "ecosystemId": "1",
+          "credentialAnchoring": "CREDENTIAL_ANCHORING_NO_DIGEST",
+          "authorized": true,
+          "issuerAccreditationId": null,
+          "gfAcceptance": {
+            "at": "2026-12-01T16:40:00Z",
+            "ecosystemId": "1",
+            "corporationId": "4",
+            "versionInForce": 1,
+            "acceptedVersion": 1,
+            "accepted": true,
+            "inGrace": false,
+            "acceptanceDeadline": null,
+            "isController": false
+          },
+          "exclusions": [],
+          "expiresAtTime": "2027-03-01T13:53:20Z",
+          "failure": null
+        }
+      ],
+      "presentations": [
+        {
+          "presentedBy": "did:web:zenith.demos.testnet.verana.network",
+          "serviceId": "did:web:zenith.demos.testnet.verana.network#vpr-schemas-service-vtc-vp",
+          "endpoint": "https://zenith.demos.testnet.verana.network/vt/service-vtc-vp.json",
+          "fetched": true,
+          "fetchedAtBlock": "10001",
+          "fetchedAtTime": "2026-12-01T13:53:20Z",
+          "signatureValid": true,
+          "credentialIds": ["urn:uuid:c951e288-13c9-4f06-a80d-d1d88b962788"],
+          "notYetValid": [],
+          "error": null
+        },
+        {
+          "presentedBy": "did:web:zenith.demos.testnet.verana.network",
+          "serviceId": "did:web:zenith.demos.testnet.verana.network#vpr-schemas-org-vtc-vp",
+          "endpoint": "https://zenith.demos.testnet.verana.network/vt/org-vtc-vp.json",
+          "fetched": true,
+          "fetchedAtBlock": "10001",
+          "fetchedAtTime": "2026-12-01T13:53:20Z",
+          "signatureValid": true,
+          "credentialIds": ["urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb"],
+          "notYetValid": [],
+          "error": null
+        },
+        {
+          "presentedBy": "did:web:zenith.demos.testnet.verana.network",
+          "serviceId": "did:web:zenith.demos.testnet.verana.network#vpr-schemas-repairer-vtc-vp",
+          "endpoint": "https://zenith.demos.testnet.verana.network/vt/repairer-vtc-vp.json",
+          "fetched": true,
+          "fetchedAtBlock": "10001",
+          "fetchedAtTime": "2026-12-01T13:53:20Z",
+          "signatureValid": true,
+          "credentialIds": ["urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8"],
+          "notYetValid": [],
+          "error": null
+        }
+      ]
+    }
+  },
+  {
+    "line": 6402,
+    "schema": "response",
+    "def": "Statistics",
+    "example": {
+      "service": {
+        "issued": 1,
+        "verified": 0
+      },
+      "participations": [
+        {
+          "schemaId": "3",
+          "role": "HOLDER",
+          "tu": "0.000000000000000000",
+          "slashCount": 0,
+          "barred": false,
+          "excluded": false
+        }
+      ]
+    }
+  },
+  {
+    "line": 6422,
+    "schema": "response",
+    "def": "DidEvidence",
+    "example": {
+      "identifiers": [
+        {
+          "vid": "did:web:zenith.demos.testnet.verana.network",
+          "vsId": "7",
+          "corporationId": "4",
+          "currentVid": "did:web:zenith.demos.testnet.verana.network",
+          "match": "CURRENT",
+          "acquiredAt": "2026-12-01T13:53:20Z",
+          "acquiredHeight": "10001",
+          "replacedAt": null,
+          "replacedHeight": null,
+          "transitionUntil": null
+        }
+      ],
+      "didDocumentFetchedAtBlock": "10001",
+      "didDocumentError": null,
+      "ecsWhitelist": ["1"],
+      "verificationMethods": [
+        {
+          "id": "did:web:zenith.demos.testnet.verana.network#key-1",
+          "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD"
+        }
+      ],
+      "vtjscs": []
+    }
+  },
+  {
+    "line": 6515,
+    "schema": "response",
+    "def": "VtjscRecord",
+    "example": [
+      {
+        "url": "https://ecs.demos.testnet.verana.network/vt/schemas-org-jsc.json",
+        "schemaId": "2",
+        "digestSriMatches": true,
+        "issuer": "did:web:ecs.demos.testnet.verana.network",
+        "proofFailure": null,
+        "verificationMethod": {
+          "id": "did:web:ecs.demos.testnet.verana.network#key-1",
+          "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC"
+        },
+        "error": null
+      },
+      {
+        "url": "https://ecs.demos.testnet.verana.network/vt/schemas-service-jsc.json",
+        "schemaId": "1",
+        "digestSriMatches": true,
+        "issuer": "did:web:ecs.demos.testnet.verana.network",
+        "proofFailure": null,
+        "verificationMethod": {
+          "id": "did:web:ecs.demos.testnet.verana.network#key-1",
+          "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC"
+        },
+        "error": null
+      }
+    ],
+    "each": true
+  },
+  {
+    "line": 6552,
+    "schema": "response",
+    "def": "CredentialResult",
+    "example": {
+      "id": "urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb",
+      "schemaId": "2",
+      "ecosystemId": "1",
+      "ecsKind": "ORGANIZATION",
+      "issuer": {
+        "did": "did:web:helvetia-trust.demos.testnet.verana.network",
+        "vsId": "6",
+        "resolvesAsVs": false
+      },
+      "subject": {
+        "match": "FORMER",
+        "transitionUntil": "2027-03-01T13:53:20Z"
+      },
+      "issuedAtTime": "2026-12-01T06:45:00Z",
+      "expiresAtTime": "2027-03-01T13:53:20Z",
+      "trusted": false,
+      "failure": {
+        "rule": "TR-6",
+        "code": "ISSUER_NOT_VS"
+      }
+    }
+  },
+  {
+    "line": 6641,
+    "schema": "changes",
+    "def": "ReadyMessage",
+    "example": {
+      "type": "ready",
+      "block": "10001",
+      "blockTime": "2026-12-01T13:53:15Z",
+      "blockIntervalMs": 5000
+    }
+  },
+  {
+    "line": 6658,
+    "schema": "subscribe",
+    "example": {
+      "action": "subscribe",
+      "dids": ["did:web:zenith.demos.testnet.verana.network", "did:web:zenith-repairs.demos.testnet.verana.network"],
+      "channels": {
+        "trust": true,
+        "identifiers": true,
+        "credentials": true,
+        "accreditations": {
+          "includeDepositChanges": false
+        }
+      }
+    }
+  },
+  {
+    "line": 6692,
+    "schema": "changes",
+    "def": "SubscribedMessage",
+    "example": {
+      "type": "subscribed",
+      "block": "10001",
+      "blockTime": "2026-12-01T13:53:15Z"
+    }
+  },
+  {
+    "line": 6709,
+    "schema": "changes",
+    "def": "ErrorMessage",
+    "example": {
+      "type": "error",
+      "code": 400,
+      "message": "schemaIds has more than 100 entries"
+    }
+  },
+  {
+    "line": 6723,
+    "schema": "changes",
+    "def": "BlockMessage",
+    "example": {
+      "type": "block",
+      "block": "10001",
+      "blockTime": "2026-12-01T13:53:20Z",
+      "ecsWhitelistFromHeight": "1",
+      "changes": [
+        {
+          "did": "did:web:zenith-repairs.demos.testnet.verana.network",
+          "vsId": "7",
+          "triggers": [
+            {
+              "kind": "EVENT",
+              "event": {
+                "module": "vs",
+                "type": "rotate_verifiable_identifier"
+              },
+              "txHash": "D3A15120C94CBDA2F04D8702DDD7A186C65EFF75B5B5C444A900A1EC85F9587C",
+              "did": null
+            }
+          ],
+          "trust": {
+            "trusted": true,
+            "evaluatedAtTime": "2026-12-01T13:53:20Z",
+            "evaluatedAtBlock": "10001",
+            "expiresAtTime": "2027-03-01T13:53:20Z",
+            "failure": null,
+            "vsId": "7",
+            "corporationId": "4",
+            "match": "FORMER",
+            "transitionUntil": "2027-03-01T13:53:20Z"
+          },
+          "identifiers": true,
+          "credentials": true,
+          "accreditations": false
+        },
+        {
+          "did": "did:web:zenith.demos.testnet.verana.network",
+          "vsId": "7",
+          "triggers": [
+            {
+              "kind": "EVENT",
+              "event": {
+                "module": "vs",
+                "type": "rotate_verifiable_identifier"
+              },
+              "txHash": "D3A15120C94CBDA2F04D8702DDD7A186C65EFF75B5B5C444A900A1EC85F9587C",
+              "did": null
+            },
+            {
+              "kind": "FETCH",
+              "event": null,
+              "txHash": null,
+              "did": "did:web:zenith.demos.testnet.verana.network"
+            }
+          ],
+          "trust": {
+            "trusted": true,
+            "evaluatedAtTime": "2026-12-01T13:53:20Z",
+            "evaluatedAtBlock": "10001",
+            "expiresAtTime": "2027-03-01T13:53:20Z",
+            "failure": null,
+            "vsId": "7",
+            "corporationId": "4"
+          },
+          "identifiers": true,
+          "credentials": true,
+          "accreditations": false
+        }
+      ]
+    }
+  },
+  {
+    "line": 6792,
+    "schema": "changes",
+    "def": "BlockMessage",
+    "example": {
+      "type": "block",
+      "block": "4861",
+      "blockTime": "2026-12-01T06:45:00Z",
+      "ecsWhitelistFromHeight": "1",
+      "changes": [
+        {
+          "did": "did:web:helvetia-trust.demos.testnet.verana.network",
+          "vsId": "6",
+          "triggers": [
+            {
+              "kind": "EVENT",
+              "event": {
+                "module": "ac",
+                "type": "credential_issuance"
+              },
+              "txHash": "09FFED6CA87BFD4DD2434D1883FEE998BBD03BE16DD36CC64B641B8EA792A47D",
+              "did": null
+            }
+          ],
+          "statistics": {
+            "service": {
+              "issued": 1,
+              "verified": 0
+            },
+            "accreditations": [
+              {
+                "id": "6",
+                "issued": 1,
+                "verified": 0
+              }
+            ],
+            "participations": [
+              {
+                "schemaId": "2",
+                "role": "ISSUER",
+                "tu": "0.050000000000000000"
+              }
+            ],
+            "corporation": {
+              "id": "3",
+              "tu": "0.050000000000000000"
+            },
+            "ecosystems": [],
+            "credentialSchemas": []
+          }
+        },
+        {
+          "did": "did:web:ecs.demos.testnet.verana.network",
+          "vsId": "1",
+          "triggers": [
+            {
+              "kind": "EVENT",
+              "event": {
+                "module": "ac",
+                "type": "credential_issuance"
+              },
+              "txHash": "09FFED6CA87BFD4DD2434D1883FEE998BBD03BE16DD36CC64B641B8EA792A47D",
+              "did": null
+            }
+          ],
+          "statistics": {
+            "accreditations": [],
+            "participations": [
+              {
+                "schemaId": "2",
+                "role": "ECOSYSTEM",
+                "tu": "0.050000000000000000"
+              }
+            ],
+            "corporation": {
+              "id": "1",
+              "tu": "0.050000000000000000"
+            },
+            "ecosystems": [
+              {
+                "id": "1",
+                "issued": 2,
+                "verified": 0
+              }
+            ],
+            "credentialSchemas": [
+              {
+                "id": "2",
+                "issued": 1,
+                "verified": 0
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "line": 6841,
+    "schema": "changes",
+    "def": "ListChangesResponse",
+    "example": {
+      "currentBlock": "1",
+      "fromBlock": "1",
+      "blocks": [
+        {
+          "block": "1",
+          "blockTime": "2026-12-01T00:00:00Z",
+          "ecsWhitelistFromHeight": "1",
+          "changes": [
+            {
+              "did": "did:web:helvetia-trust.demos.testnet.verana.network",
+              "vsId": "6",
+              "triggers": [
+                {
+                  "kind": "GENESIS",
+                  "event": null,
+                  "txHash": null,
+                  "did": null
+                }
+              ],
+              "identifiers": true,
+              "service": {
+                "vsAccount": "verana1rl5lwe7vnxk2magcqztdp2gsvkypjz3rue8l23",
+                "msgTypes": ["MSG_TYPE_RECORD_CREDENTIAL_ISSUANCE"],
+                "period": null,
+                "spendLimit": [],
+                "feeSpendLimit": []
+              }
+            }
+          ]
+        }
+      ],
+      "nextFromBlock": null
+    }
+  },
+  {
+    "line": 6877,
+    "schema": "changes",
+    "def": "BlockMessage",
+    "example": {
+      "type": "block",
+      "block": "3115441",
+      "blockTime": "2027-05-30T07:00:00Z",
+      "ecsWhitelistFromHeight": "1",
+      "changes": [
+        {
+          "did": "did:web:zenith.demos.testnet.verana.network",
+          "vsId": "7",
+          "triggers": [
+            {
+              "kind": "EVENT",
+              "event": {
+                "module": "ac",
+                "type": "expire_accreditation"
+              },
+              "txHash": null,
+              "did": null
+            }
+          ],
+          "trust": false,
+          "accreditations": true
+        }
+      ]
+    }
+  },
+  {
+    "line": 6942,
+    "schema": "changes",
+    "def": "ListChangesResponse",
+    "example": {
+      "currentBlock": "1565300",
+      "fromBlock": "12002",
+      "blocks": [],
+      "nextFromBlock": null
+    }
+  },
+  {
+    "line": 7006,
+    "schema": "response",
+    "def": "ListIndexedDidsResponse",
+    "example": {
+      "atBlock": "12001",
+      "dids": [
+        {
+          "did": "did:web:zenith-repairs.demos.testnet.verana.network",
+          "vsId": "7",
+          "corporationId": "4",
+          "match": "FORMER",
+          "transitionUntil": "2027-03-01T13:53:20Z"
+        },
+        {
+          "did": "did:web:zenith.demos.testnet.verana.network",
+          "vsId": "7",
+          "corporationId": "4",
+          "match": "CURRENT",
+          "transitionUntil": null
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  {
+    "line": 7080,
+    "schema": "response",
+    "def": "ListPresentedCredentialsResponse",
+    "example": {
+      "atBlock": "12001",
+      "items": [
+        {
+          "did": "did:web:zenith.demos.testnet.verana.network",
+          "vsId": "7",
+          "corporationId": "4",
+          "trusted": true,
+          "evaluatedAtTime": "2026-12-01T16:40:00Z",
+          "evaluatedAtBlock": "12001",
+          "expiresAtTime": "2027-03-01T13:53:20Z",
+          "failure": null,
+          "credentials": [
+            {
+              "id": "urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8",
+              "schemaId": "3",
+              "ecosystemId": "2",
+              "ecsKind": null,
+              "issuer": {
+                "did": "did:web:vesta-iberia.demos.testnet.verana.network",
+                "vsId": "5",
+                "resolvesAsVs": true
+              },
+              "subject": {
+                "match": "FORMER",
+                "transitionUntil": "2027-03-01T13:53:20Z"
+              },
+              "issuedAtTime": "2026-12-01T07:10:00Z",
+              "expiresAtTime": "2027-03-01T13:53:20Z",
+              "trusted": true,
+              "failure": null
+            }
+          ]
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+]

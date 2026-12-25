@@ -1,0 +1,4091 @@
+{
+ "app_name": "<appd>",
+ "app_version": "",
+ "genesis_time": "2026-12-16T16:14:45.630823633Z",
+ "chain_id": "vna-idx5-1",
+ "initial_height": 399,
+ "app_hash": null,
+ "app_state": {
+  "ac": {
+   "params": {
+    "accreditation_max_entries_per_participation": 8
+   },
+   "accreditations": [
+    {
+     "id": "1",
+     "schema_id": "1",
+     "role": "ECOSYSTEM",
+     "vs_id": "4",
+     "created": "2026-12-16T16:20:21Z",
+     "effective_from": "2026-12-16T16:20:21Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:20:21Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "2",
+     "schema_id": "2",
+     "role": "ECOSYSTEM",
+     "vs_id": "4",
+     "created": "2026-12-16T16:20:23Z",
+     "effective_from": "2026-12-16T17:00:00Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:20:23Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "3",
+     "schema_id": "3",
+     "role": "ECOSYSTEM",
+     "vs_id": "4",
+     "created": "2026-12-16T16:20:25Z",
+     "effective_from": "2026-12-16T16:20:25Z",
+     "effective_until": "2026-12-16T17:00:00Z",
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:20:25Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "4",
+     "schema_id": "4",
+     "role": "ECOSYSTEM",
+     "vs_id": "4",
+     "created": "2026-12-16T16:20:26Z",
+     "effective_from": "2026-12-16T16:20:26Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:20:26Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "5",
+     "schema_id": "1",
+     "role": "ISSUER",
+     "vs_id": "6",
+     "created": "2026-12-16T16:20:40Z",
+     "effective_from": "2026-12-16T16:20:42Z",
+     "effective_until": "2026-12-16T17:00:00Z",
+     "validation_fees": "0",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "1",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:20:42Z",
+     "onboarding_last_state_change": "2026-12-16T16:20:42Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "6",
+     "schema_id": "4",
+     "role": "ISSUER",
+     "vs_id": "7",
+     "created": "2026-12-16T16:20:43Z",
+     "effective_from": "2026-12-16T17:00:00Z",
+     "effective_until": null,
+     "validation_fees": "0",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "4",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:20:43Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "7",
+     "schema_id": "6",
+     "role": "ECOSYSTEM",
+     "vs_id": "9",
+     "created": "2026-12-16T16:21:19Z",
+     "effective_from": "2026-12-16T16:21:19Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:21:19Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "9",
+     "schema_id": "7",
+     "role": "ECOSYSTEM",
+     "vs_id": "16",
+     "created": "2026-12-16T16:21:49Z",
+     "effective_from": "2026-12-16T16:21:49Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:21:49Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "10",
+     "schema_id": "8",
+     "role": "ECOSYSTEM",
+     "vs_id": "16",
+     "created": "2026-12-16T16:21:52Z",
+     "effective_from": "2026-12-16T16:21:52Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:21:52Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "11",
+     "schema_id": "7",
+     "role": "ISSUER_GRANTOR",
+     "vs_id": "18",
+     "created": "2026-12-16T16:22:23Z",
+     "effective_from": "2026-12-16T16:22:25Z",
+     "effective_until": "2026-12-16T17:12:23Z",
+     "validation_fees": "1000000",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "9",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:22:25Z",
+     "onboarding_last_state_change": "2026-12-16T16:22:25Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "12",
+     "schema_id": "7",
+     "role": "ISSUER_GRANTOR",
+     "vs_id": "20",
+     "created": "2026-12-16T16:22:26Z",
+     "effective_from": "2026-12-16T16:22:28Z",
+     "effective_until": "2026-12-16T17:12:23Z",
+     "validation_fees": "1000000",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "9",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:22:28Z",
+     "onboarding_last_state_change": "2026-12-16T16:22:28Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "15",
+     "schema_id": "7",
+     "role": "ISSUER",
+     "vs_id": "22",
+     "created": "2026-12-16T16:22:45Z",
+     "effective_from": "2026-12-16T16:22:47Z",
+     "effective_until": "2026-12-16T17:12:23Z",
+     "validation_fees": "0",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "11",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:22:47Z",
+     "onboarding_last_state_change": "2026-12-16T16:22:47Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "17",
+     "schema_id": "8",
+     "role": "ISSUER",
+     "vs_id": "23",
+     "created": "2026-12-16T16:22:52Z",
+     "effective_from": "2026-12-16T16:22:52Z",
+     "effective_until": null,
+     "validation_fees": "0",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "10",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:22:52Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "19",
+     "schema_id": "9",
+     "role": "ECOSYSTEM",
+     "vs_id": "25",
+     "created": "2026-12-16T16:24:29Z",
+     "effective_from": "2026-12-16T16:24:29Z",
+     "effective_until": null,
+     "validation_fees": "1000",
+     "issuance_fees": "0",
+     "verification_fees": "0",
+     "validator_accreditation_id": "0",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": null,
+     "onboarding_last_state_change": "2026-12-16T16:24:29Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "20",
+     "schema_id": "9",
+     "role": "ISSUER",
+     "vs_id": "27",
+     "created": "2026-12-16T16:24:43Z",
+     "effective_from": "2026-12-16T16:24:45Z",
+     "effective_until": "2026-12-16T18:04:43Z",
+     "validation_fees": "0",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "19",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:24:45Z",
+     "onboarding_last_state_change": "2026-12-16T16:24:45Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    },
+    {
+     "id": "22",
+     "schema_id": "9",
+     "role": "ISSUER",
+     "vs_id": "29",
+     "created": "2026-12-16T16:24:49Z",
+     "effective_from": "2026-12-16T16:24:51Z",
+     "effective_until": "2026-12-16T18:04:43Z",
+     "validation_fees": "0",
+     "issuance_fees": "10",
+     "verification_fees": "5",
+     "validator_accreditation_id": "19",
+     "onboarding_state": "VALIDATED",
+     "onboarding_exp": "2027-12-16T16:24:51Z",
+     "onboarding_last_state_change": "2026-12-16T16:24:51Z",
+     "onboarding_fees": "0",
+     "onboarding_deposit": "0",
+     "onboarding_funding_account": "",
+     "onboarding_summary_digest": "",
+     "issuance_fee_discount": "0.000000000000000000",
+     "verification_fee_discount": "0.000000000000000000",
+     "vua_reward_rate": null
+    }
+   ],
+   "next_accreditation_id": "23"
+  },
+  "auth": {
+   "params": {
+    "max_memo_characters": "256",
+    "tx_sig_limit": "7",
+    "tx_size_cost_per_byte": "10",
+    "sig_verify_cost_ed25519": "590",
+    "sig_verify_cost_secp256k1": "1000"
+   },
+   "accounts": [
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1q4d7s4er9d0t4u579w6spg0c83y0h7l6t5t6kr",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "Ay/HM5SdViRXvNZNHbaSFjQ1g5gKvG3I5bwqsNQi5IXt"
+     },
+     "account_number": "14737562982011592038",
+     "sequence": "4"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1pg22chaufysaw52xew3pxgyeuspqph2q56m3vr",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A+j+ZNM3VgEb6H6mx1U1VW+4fqCTWbFLE2S0vy6dojwL"
+     },
+     "account_number": "9891400837110043755",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1pcnpey9l8mccww8vv8hvkeelnv0ywxwnvac7kc",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A0UqUn2ZE8f0EZc4OryA1uM3dobP8UgRKenkNlP0olTs"
+     },
+     "account_number": "14362058655095151978",
+     "sequence": "14"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1purnwdrhg477r0evks8t5ah7c8thvrssjvc94h",
+      "pub_key": null,
+      "account_number": "16908579457585760895",
+      "sequence": "0"
+     },
+     "name": "protocolpool",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAo="
+      ]
+     },
+     "account_number": "11323139094471154745",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1runnaspy60sn3kntt8xnzru8ec9mlusr4vj7q8",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "Arlv7eETLdG75zydWL1yLZzmx5t0SWQsF1UDMY9Unz6m"
+     },
+     "account_number": "17408735448883997652",
+     "sequence": "5"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1ydt396ajskxvfput2q4x2clkdxwtw2enxpvf4z",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "ArpOnFeFG4HGfu2ZzfWM3IA6Oz714lGj938AWisGx/NV"
+     },
+     "account_number": "10827011383621586054",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAg="
+      ]
+     },
+     "account_number": "12619786883910151842",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1yl6hdjhmkf37639730gffanpzndzdpmh7h7e0h",
+      "pub_key": null,
+      "account_number": "9404233992270790691",
+      "sequence": "0"
+     },
+     "name": "transfer",
+     "permissions": [
+      "minter",
+      "burner"
+     ]
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana19wc8nkyrjpvffjglv07ekfs46r9tpalwxtx3gv",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A4DbNE1KUBjw9eKMFxR66TPnIxTwMCpl0hmZcAGjwVLU"
+     },
+     "account_number": "18244315704395581767",
+     "sequence": "10"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1xfuhpqvzjptr8hemt4p2tpx28sndlqx8a2gye9",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AxaZ6C4Ai+YhDOoJ/3NCxuxaC26Qheji7aFqmbTkWV+S"
+     },
+     "account_number": "14307263985964063753",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana18azqqwzmkp97tgy6xpyg67dtu7yge0yclwvvza",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AhWfoUmZhKhNoqilQJBy+ujdWAdj+TDLgLs0OQIaW7m0"
+     },
+     "account_number": "12579483974225559540",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1g3drkaglwhuenlt8g455hqcq8vxdh3t6ghdrnm",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A1Ep/ebxawpLrkqTMlvZ4ALj97LG2j0xwrI6BTBvGKxt"
+     },
+     "account_number": "9331044706749864613",
+     "sequence": "7"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAU="
+      ]
+     },
+     "account_number": "18074057131548207665",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1fl48vsnmsdzcv85q5d2q4z5ajdha8yu39nplpr",
+      "pub_key": null,
+      "account_number": "10712529170403271013",
+      "sequence": "0"
+     },
+     "name": "bonded_tokens_pool",
+     "permissions": [
+      "burner",
+      "staking"
+     ]
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana12nxlyhqalkg04w58pjwc78qcn3w3vfmkwy6kfg",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AyeXpBhJgN8yaiuUgfi1zZZJLIkN+xvA7W8YvRvIvEll"
+     },
+     "account_number": "13909150420491339356",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1tygms3xhhs3yv487phx3dw4a95jn7t7l3nawhh",
+      "pub_key": null,
+      "account_number": "15472632708016768477",
+      "sequence": "0"
+     },
+     "name": "not_bonded_tokens_pool",
+     "permissions": [
+      "burner",
+      "staking"
+     ]
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1vlthgax23ca9syk7xgaz347xmf4nunefhq785y",
+      "pub_key": null,
+      "account_number": "16088100259007267122",
+      "sequence": "0"
+     },
+     "name": "interchainaccounts",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1dxz3x4rwme36fd0yq7z4rww2n4clnpk94xa4jg",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "At+PLHXsRw/BTYIask066t/c49MHloEMT9RvuIeXyUzr"
+     },
+     "account_number": "15398731063345741664",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAI="
+      ]
+     },
+     "account_number": "4",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAk="
+      ]
+     },
+     "account_number": "18224140648535963964",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAA0="
+      ]
+     },
+     "account_number": "14454781149118294773",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1w5sx08gf8mq8g33prmykyz4f82xcnkfggfntzt",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A/cYYbwrTym9JOT2OEpyqu8LK5qIA5A8XRnm/5FQo7JC"
+     },
+     "account_number": "16102506166251427108",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1w4n9ulum43vqes4a53shc89s4dazu0rc469cfc",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AxH06kZxSUzl+YqyY4SOWjDOTFdxFMS/+a93c5siP4PY"
+     },
+     "account_number": "13616951910116145567",
+     "sequence": "6"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana10f53ejk8zmzysmuhhrnljy803munznka9e968f",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AkBMEYfbo8RthmDoToI/sWxNn8isLGoiHos93yLENiKZ"
+     },
+     "account_number": "9554004210600938065",
+     "sequence": "8"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana10tzen4fuf9a3nl0eyysztxphn5kae75k2vqmyn",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A8aH2yB7Zftmm0umtupYTyucQRhS89+u2BNg1o5q0tA6"
+     },
+     "account_number": "18079421903606272317",
+     "sequence": "6"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAA4="
+      ]
+     },
+     "account_number": "14458105958386866316",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAw="
+      ]
+     },
+     "account_number": "18414783486394123807",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1sqld57g7zw4y5cqllhmfp2mx73j3cxfa0zld58",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A28/M01tNSqghS83ekSr1Am2+u9He+5AF9cq50Cws4wC"
+     },
+     "account_number": "17622850564519400475",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana139js96huvt800a0rprnsdqrj3ymjdlwacd9wx5",
+      "pub_key": null,
+      "account_number": "10633864533692291569",
+      "sequence": "0"
+     },
+     "name": "protocolpool_escrow",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAA8="
+      ]
+     },
+     "account_number": "11092627166016560703",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1jz5gax8uvsp5hpgksnjw5sw2f37v04c93srler",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A0/EWBdCyhf26f4s3xm/WjfI4AD46y2qKjxFZa01XORY"
+     },
+     "account_number": "14419346543365418928",
+     "sequence": "2"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1n0ea8ft6x4t8hf09nc49k0w2wndas65g0thvcu",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "Au7IEEBwyWVpHeb1UmpcTsn+338IQrM7fGYB9kffrVc0"
+     },
+     "account_number": "13036504509390069295",
+     "sequence": "11"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAY="
+      ]
+     },
+     "account_number": "11206205225049484965",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAc="
+      ]
+     },
+     "account_number": "14580092479117189861",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1k24g9jczgj9pcrfqp078stjjcur3hh65cn4lfw",
+     "pub_key": null,
+     "account_number": "2",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1kwhw7svfsk9lfg5zvfhnpqc4s44vzptnjjfwpl",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A2oDhY/O+CkXzt7F+5wSC0cH2vVsp60GJPZJPTGUP12l"
+     },
+     "account_number": "11942348003989901344",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1hr93qzcjspaa32px0qqywlh9hf9a8plglswxln",
+      "pub_key": null,
+      "account_number": "13263106310972490883",
+      "sequence": "0"
+     },
+     "name": "nft",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1cz3wavhdyg79mrsczw3q8q46k2kpejyr8j05ln",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AvfgO1n8nCMg1upz/MhS+cQ0MHDyd5r6ye8BKLCBnmp3"
+     },
+     "account_number": "16399954977808198524",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1cy6hdtr5spxegcn6f85gnszuwgd2q3g8sm79nq",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A6MQkpAKer61y0iUSF5lKN7575m5K4+7CzKyPskgysqe"
+     },
+     "account_number": "11322635152641348462",
+     "sequence": "1"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAM="
+      ]
+     },
+     "account_number": "5",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1exwkkjxqygwgf4w8uhaxjek0cxgycskkjpf6ac",
+     "pub_key": null,
+     "account_number": "1",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "Ajb4NiI5cAKbxi+RCjs+h/nu2ymnFfaFqk5uOqcl7On5"
+     },
+     "account_number": "0",
+     "sequence": "34"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1uyst3puaztpvtdt6wfzfwnd8ept85fucyew699",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "A42fedyxsYaXMdDISSKgSuIUmx/ClbETkrT1U4PkfutN"
+     },
+     "account_number": "12923972746373657694",
+     "sequence": "5"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1uf3qcwyy8trwx8a0ys3mxynjwxcr7w2gv0w2fq",
+     "pub_key": {
+      "@type": "/cosmos.crypto.secp256k1.PubKey",
+      "key": "AvPOgLW+hHEqfQURXSVFlM5/4x7WsTLjM7Z4/+emEPE9"
+     },
+     "account_number": "9559415609653540610",
+     "sequence": "10"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAE="
+      ]
+     },
+     "account_number": "3",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAQ="
+      ]
+     },
+     "account_number": "6",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana17xpfvakm2amg962yls6f84z3kell8c5lq3tsnf",
+      "pub_key": null,
+      "account_number": "9557459484173603344",
+      "sequence": "0"
+     },
+     "name": "fee_collector",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana173w728x77vyez4g7g85g9htm2sz8n9jgph4ya8",
+      "pub_key": null,
+      "account_number": "11411405519269706187",
+      "sequence": "0"
+     },
+     "name": "ac",
+     "permissions": []
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAAAs="
+      ]
+     },
+     "account_number": "16323022501616720632",
+     "sequence": "0"
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.ModuleAccount",
+     "base_account": {
+      "address": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+      "pub_key": null,
+      "account_number": "17644294765826332506",
+      "sequence": "0"
+     },
+     "name": "ds",
+     "permissions": [
+      "burner"
+     ]
+    },
+    {
+     "@type": "/cosmos.auth.v1beta1.BaseAccount",
+     "address": "verana1jc4mtk0g8ulmvhwmpfy5rrj7rwn85ual4p3w0tlwnp2rsauvf5eq02r5m0",
+     "pub_key": {
+      "@type": "/cosmos.auth.v1beta1.ModuleCredential",
+      "module_name": "group",
+      "derivation_keys": [
+       "IA==",
+       "AAAAAAAAABA="
+      ]
+     },
+     "account_number": "979152693999901153",
+     "sequence": "0"
+    }
+   ]
+  },
+  "authz": {
+   "authorization": []
+  },
+  "bank": {
+   "params": {
+    "send_enabled": [],
+    "default_send_enabled": true
+   },
+   "balances": [
+    {
+     "address": "verana1q4d7s4er9d0t4u579w6spg0c83y0h7l6t5t6kr",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1995000000"
+      }
+     ]
+    },
+    {
+     "address": "verana1pg22chaufysaw52xew3pxgyeuspqph2q56m3vr",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1pcnpey9l8mccww8vv8hvkeelnv0ywxwnvac7kc",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1982500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1runnaspy60sn3kntt8xnzru8ec9mlusr4vj7q8",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1993750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1ydt396ajskxvfput2q4x2clkdxwtw2enxpvf4z",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana19wc8nkyrjpvffjglv07ekfs46r9tpalwxtx3gv",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1987500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1xfuhpqvzjptr8hemt4p2tpx28sndlqx8a2gye9",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana18azqqwzmkp97tgy6xpyg67dtu7yge0yclwvvza",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1g3drkaglwhuenlt8g455hqcq8vxdh3t6ghdrnm",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1991250000"
+      }
+     ]
+    },
+    {
+     "address": "verana1fl48vsnmsdzcv85q5d2q4z5ajdha8yu39nplpr",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1000000"
+      }
+     ]
+    },
+    {
+     "address": "verana12nxlyhqalkg04w58pjwc78qcn3w3vfmkwy6kfg",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1dxz3x4rwme36fd0yq7z4rww2n4clnpk94xa4jg",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1w5sx08gf8mq8g33prmykyz4f82xcnkfggfntzt",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1w4n9ulum43vqes4a53shc89s4dazu0rc469cfc",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1992500000"
+      }
+     ]
+    },
+    {
+     "address": "verana10f53ejk8zmzysmuhhrnljy803munznka9e968f",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1990000000"
+      }
+     ]
+    },
+    {
+     "address": "verana10tzen4fuf9a3nl0eyysztxphn5kae75k2vqmyn",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1992500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1sqld57g7zw4y5cqllhmfp2mx73j3cxfa0zld58",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1jz5gax8uvsp5hpgksnjw5sw2f37v04c93srler",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1997500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1n0ea8ft6x4t8hf09nc49k0w2wndas65g0thvcu",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1986250000"
+      }
+     ]
+    },
+    {
+     "address": "verana1k24g9jczgj9pcrfqp078stjjcur3hh65cn4lfw",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1000000000000"
+      }
+     ]
+    },
+    {
+     "address": "verana1kwhw7svfsk9lfg5zvfhnpqc4s44vzptnjjfwpl",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1cz3wavhdyg79mrsczw3q8q46k2kpejyr8j05ln",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1cy6hdtr5spxegcn6f85gnszuwgd2q3g8sm79nq",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "4998750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1exwkkjxqygwgf4w8uhaxjek0cxgycskkjpf6ac",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1000000000000"
+      }
+     ]
+    },
+    {
+     "address": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+     "coins": [
+      {
+       "denom": "uusdc",
+       "amount": "1000000000000000"
+      },
+      {
+       "denom": "uvna",
+       "amount": "999999898957500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1uyst3puaztpvtdt6wfzfwnd8ept85fucyew699",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1993750000"
+      }
+     ]
+    },
+    {
+     "address": "verana1uf3qcwyy8trwx8a0ys3mxynjwxcr7w2gv0w2fq",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1987500000"
+      }
+     ]
+    },
+    {
+     "address": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "5000200"
+      }
+     ]
+    },
+    {
+     "address": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000001900"
+      }
+     ]
+    },
+    {
+     "address": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000000950"
+      }
+     ]
+    },
+    {
+     "address": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000000950"
+      }
+     ]
+    },
+    {
+     "address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "10000000"
+      }
+     ]
+    },
+    {
+     "address": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1999998940"
+      }
+     ]
+    },
+    {
+     "address": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1995720000"
+      }
+     ]
+    },
+    {
+     "address": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000002850"
+      }
+     ]
+    },
+    {
+     "address": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000948950"
+      }
+     ]
+    },
+    {
+     "address": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1999996850"
+      }
+     ]
+    },
+    {
+     "address": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "1999998950"
+      }
+     ]
+    },
+    {
+     "address": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2000000000"
+      }
+     ]
+    },
+    {
+     "address": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "10000000"
+      }
+     ]
+    },
+    {
+     "address": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "10000000"
+      }
+     ]
+    },
+    {
+     "address": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "coins": [
+      {
+       "denom": "uvna",
+       "amount": "2002848950"
+      }
+     ]
+    }
+   ],
+   "supply": [
+    {
+     "denom": "uusdc",
+     "amount": "1000000000000000"
+    },
+    {
+     "denom": "uvna",
+     "amount": "1000001999869269490"
+    }
+   ],
+   "denom_metadata": [],
+   "send_enabled": []
+  },
+  "circuit": {
+   "account_permissions": [],
+   "disabled_type_urls": []
+  },
+  "co": {
+   "params": {},
+   "corporations": [
+    {
+     "id": "1",
+     "policy_address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "1"
+    },
+    {
+     "id": "2",
+     "policy_address": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "2"
+    },
+    {
+     "id": "3",
+     "policy_address": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "3"
+    },
+    {
+     "id": "4",
+     "policy_address": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "created": "2026-12-16T16:20:11Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "4"
+    },
+    {
+     "id": "5",
+     "policy_address": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "created": "2026-12-16T16:20:32Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "5"
+    },
+    {
+     "id": "6",
+     "policy_address": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "created": "2026-12-16T16:20:54Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "8"
+    },
+    {
+     "id": "7",
+     "policy_address": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "created": "2026-12-16T16:21:15Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "9"
+    },
+    {
+     "id": "8",
+     "policy_address": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "created": "2026-12-16T16:21:23Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "10"
+    },
+    {
+     "id": "9",
+     "policy_address": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "created": "2026-12-16T16:21:44Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "16"
+    },
+    {
+     "id": "10",
+     "policy_address": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "created": "2026-12-16T16:21:56Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "17"
+    },
+    {
+     "id": "11",
+     "policy_address": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "created": "2026-12-16T16:22:04Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "19"
+    },
+    {
+     "id": "12",
+     "policy_address": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "created": "2026-12-16T16:22:14Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "21"
+    },
+    {
+     "id": "13",
+     "policy_address": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "created": "2026-12-16T16:24:22Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "25"
+    },
+    {
+     "id": "14",
+     "policy_address": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "created": "2026-12-16T16:24:34Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "26"
+    },
+    {
+     "id": "15",
+     "policy_address": "verana1jc4mtk0g8ulmvhwmpfy5rrj7rwn85ual4p3w0tlwnp2rsauvf5eq02r5m0",
+     "created": "2026-12-16T16:24:34Z",
+     "language": "en",
+     "active_version": 1,
+     "sponsor_corporation_id": "0",
+     "accepted_ngf_version": 1,
+     "acceptance_deadline": null,
+     "vs_id": "30"
+    }
+   ],
+   "corporation_counter": "15"
+  },
+  "crisis": {
+   "constant_fee": {
+    "denom": "uvna",
+    "amount": "1000"
+   }
+  },
+  "cs": {
+   "params": {
+    "credential_schema_schema_max_size": "8192",
+    "credential_schema_issuer_grantor_accreditation_validity_period_max_days": 3650,
+    "credential_schema_verifier_grantor_accreditation_validity_period_max_days": 3650,
+    "credential_schema_issuer_accreditation_validity_period_max_days": 3650,
+    "credential_schema_verifier_accreditation_validity_period_max_days": 3650,
+    "credential_schema_holder_accreditation_validity_period_max_days": 3650,
+    "credential_schema_presentation_validity_period_max_days": 3650
+   },
+   "credential_schemas": [
+    {
+     "id": "1",
+     "created": "2026-12-16T16:20:16Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:1\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-17974380166150\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-17974380166150\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "1",
+     "root_accreditation_ids": [
+      "1"
+     ]
+    },
+    {
+     "id": "2",
+     "created": "2026-12-16T16:20:17Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:2\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-179743801821238\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-179743801821238\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "1",
+     "root_accreditation_ids": [
+      "2"
+     ]
+    },
+    {
+     "id": "3",
+     "created": "2026-12-16T16:20:18Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:3\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-179743801820317\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-179743801820317\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "1",
+     "root_accreditation_ids": [
+      "3"
+     ]
+    },
+    {
+     "id": "4",
+     "created": "2026-12-16T16:20:20Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:4\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-17974380203255\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-17974380203255\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_OPEN",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "1",
+     "root_accreditation_ids": [
+      "4"
+     ]
+    },
+    {
+     "id": "5",
+     "created": "2026-12-16T16:21:01Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:5\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m7-01-179743806114327\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m7-01-179743806114327\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "2",
+     "root_accreditation_ids": []
+    },
+    {
+     "id": "6",
+     "created": "2026-12-16T16:21:18Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:6\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-17974380786027\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-17974380786027\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "3",
+     "root_accreditation_ids": [
+      "7"
+     ]
+    },
+    {
+     "id": "7",
+     "created": "2026-12-16T16:21:48Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:7\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-179743810713113\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-179743810713113\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "4",
+     "root_accreditation_ids": [
+      "9"
+     ]
+    },
+    {
+     "id": "8",
+     "created": "2026-12-16T16:21:51Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:8\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-179743811031628\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-179743811031628\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_OPEN",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_OPEN",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "4",
+     "root_accreditation_ids": [
+      "10"
+     ]
+    },
+    {
+     "id": "9",
+     "created": "2026-12-16T16:24:28Z",
+     "archived": false,
+     "json_schema": "{\"$id\":\"vpr:verana:vna-idx5-1:cs:9\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"description\":\"Schema m5a1-179743826716211\",\"properties\":{\"name\":{\"type\":\"string\"}},\"title\":\"m5a1-179743826716211\",\"type\":\"object\"}",
+     "issuer_grantor_accreditation_validity_period": 365,
+     "verifier_grantor_accreditation_validity_period": 365,
+     "issuer_accreditation_validity_period": 365,
+     "verifier_accreditation_validity_period": 180,
+     "holder_accreditation_validity_period": 0,
+     "issuer_onboarding_mode": "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_onboarding_mode": "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+     "verifier_credential_schema_ids": [],
+     "holder_onboarding_mode": "HOLDER_ONBOARDING_MODE_ISSUER_ONBOARDING_PROCESS",
+     "subject_kind": "SUBJECT_KIND_SERVICE",
+     "presentation_mode": "PRESENTATION_MODE_ON_REQUEST",
+     "credential_format": "CREDENTIAL_FORMAT_W3C_JSONLD",
+     "credential_anchoring": "CREDENTIAL_ANCHORING_DIGEST",
+     "presentation_validity_period": "0s",
+     "pricing_asset_type": "COIN",
+     "pricing_asset": "uvna",
+     "digest_algorithm": "sha384",
+     "ecosystem_id": "5",
+     "root_accreditation_ids": [
+      "19"
+     ]
+    }
+   ],
+   "schema_counter": "9"
+  },
+  "de": {
+   "delegate_authorizations": [
+    {
+     "corporation_id": "6",
+     "delegate": "verana19wc8nkyrjpvffjglv07ekfs46r9tpalwxtx3gv",
+     "msg_types": [
+      "MSG_TYPE_CREATE_ECOSYSTEM",
+      "MSG_TYPE_UPDATE_ECOSYSTEM",
+      "MSG_TYPE_ARCHIVE_ECOSYSTEM",
+      "MSG_TYPE_CREATE_CREDENTIAL_SCHEMA",
+      "MSG_TYPE_UPDATE_CREDENTIAL_SCHEMA",
+      "MSG_TYPE_ARCHIVE_CREDENTIAL_SCHEMA"
+     ],
+     "spend_limit": [],
+     "remaining_spend": [],
+     "expiration": null,
+     "period": null,
+     "accepted_cgf_version": 1
+    }
+   ],
+   "fee_grants": [],
+   "sponsorships": []
+  },
+  "di": {
+   "digests": []
+  },
+  "ds": {
+   "params": {
+    "validator_node_budget": "0.000000000000000000",
+    "validator_target_uptime": "0.990000000000000000",
+    "validator_min_uptime": "0.900000000000000000",
+    "council_budget": "0.000000000000000000",
+    "foundation_budget": "0.000000000000000000",
+    "foundation_account": "verana190vt0vxc8c8vj24a7mm3fjsenfu8f5yxr5kgma",
+    "vna_holder_max_yield_rate": "0.000000000000000000",
+    "unbonding_period": "2419200s",
+    "bonding_enabled": false
+   },
+   "validator_blocks": [
+    {
+     "validator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
+     "signed_blocks": "8",
+     "member_blocks": "8",
+     "seat_delay_blocks": "0"
+    }
+   ],
+   "epoch_blocks": "8",
+   "unmeasured_block": false,
+   "seat_heights": [
+    {
+     "validator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
+     "height": "2"
+    }
+   ]
+  },
+  "ec": {
+   "params": {},
+   "ecosystems": [
+    {
+     "id": "1",
+     "vs_id": "4",
+     "created": "2026-12-16T16:20:14Z",
+     "archived": false,
+     "language": "en",
+     "active_version": 1,
+     "acceptance_deadline": null
+    },
+    {
+     "id": "2",
+     "vs_id": "8",
+     "created": "2026-12-16T16:21:00Z",
+     "archived": false,
+     "language": "en",
+     "active_version": 1,
+     "acceptance_deadline": null
+    },
+    {
+     "id": "3",
+     "vs_id": "9",
+     "created": "2026-12-16T16:21:17Z",
+     "archived": false,
+     "language": "en",
+     "active_version": 1,
+     "acceptance_deadline": null
+    },
+    {
+     "id": "4",
+     "vs_id": "16",
+     "created": "2026-12-16T16:21:46Z",
+     "archived": false,
+     "language": "en",
+     "active_version": 1,
+     "acceptance_deadline": null
+    },
+    {
+     "id": "5",
+     "vs_id": "25",
+     "created": "2026-12-16T16:24:26Z",
+     "archived": false,
+     "language": "en",
+     "active_version": 1,
+     "acceptance_deadline": null
+    }
+   ],
+   "counters": [
+    {
+     "entity_type": "ec",
+     "value": "5"
+    }
+   ]
+  },
+  "evidence": {
+   "evidence": []
+  },
+  "feegrant": {
+   "allowances": []
+  },
+  "genutil": {
+   "gen_txs": []
+  },
+  "gf": {
+   "params": {
+    "gf_acceptance_grace_min": "2592000s"
+   },
+   "versions": [
+    {
+     "id": "1",
+     "ecosystem_id": "0",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:14:45Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "2",
+     "ecosystem_id": "0",
+     "corporation_id": "1",
+     "created": "2026-12-16T16:14:45Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "3",
+     "ecosystem_id": "0",
+     "corporation_id": "2",
+     "created": "2026-12-16T16:14:45Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "4",
+     "ecosystem_id": "0",
+     "corporation_id": "3",
+     "created": "2026-12-16T16:14:45Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "5",
+     "ecosystem_id": "0",
+     "corporation_id": "4",
+     "created": "2026-12-16T16:20:11Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:20:11Z"
+    },
+    {
+     "id": "6",
+     "ecosystem_id": "1",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:20:14Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:20:14Z"
+    },
+    {
+     "id": "7",
+     "ecosystem_id": "0",
+     "corporation_id": "5",
+     "created": "2026-12-16T16:20:32Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:20:32Z"
+    },
+    {
+     "id": "8",
+     "ecosystem_id": "0",
+     "corporation_id": "6",
+     "created": "2026-12-16T16:20:54Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:20:54Z"
+    },
+    {
+     "id": "9",
+     "ecosystem_id": "2",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:21:00Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:00Z"
+    },
+    {
+     "id": "10",
+     "ecosystem_id": "0",
+     "corporation_id": "7",
+     "created": "2026-12-16T16:21:15Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:15Z"
+    },
+    {
+     "id": "11",
+     "ecosystem_id": "3",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:21:17Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:17Z"
+    },
+    {
+     "id": "12",
+     "ecosystem_id": "0",
+     "corporation_id": "8",
+     "created": "2026-12-16T16:21:23Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:23Z"
+    },
+    {
+     "id": "13",
+     "ecosystem_id": "0",
+     "corporation_id": "9",
+     "created": "2026-12-16T16:21:44Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:44Z"
+    },
+    {
+     "id": "14",
+     "ecosystem_id": "4",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:21:46Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:46Z"
+    },
+    {
+     "id": "15",
+     "ecosystem_id": "0",
+     "corporation_id": "10",
+     "created": "2026-12-16T16:21:56Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:21:56Z"
+    },
+    {
+     "id": "16",
+     "ecosystem_id": "0",
+     "corporation_id": "11",
+     "created": "2026-12-16T16:22:04Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:22:04Z"
+    },
+    {
+     "id": "17",
+     "ecosystem_id": "0",
+     "corporation_id": "12",
+     "created": "2026-12-16T16:22:14Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:22:14Z"
+    },
+    {
+     "id": "18",
+     "ecosystem_id": "0",
+     "corporation_id": "13",
+     "created": "2026-12-16T16:24:22Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:24:22Z"
+    },
+    {
+     "id": "19",
+     "ecosystem_id": "5",
+     "corporation_id": "0",
+     "created": "2026-12-16T16:24:26Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:24:26Z"
+    },
+    {
+     "id": "20",
+     "ecosystem_id": "0",
+     "corporation_id": "14",
+     "created": "2026-12-16T16:24:34Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:24:34Z"
+    },
+    {
+     "id": "21",
+     "ecosystem_id": "0",
+     "corporation_id": "15",
+     "created": "2026-12-16T16:24:34Z",
+     "version": 1,
+     "active_since": "2026-12-16T16:24:34Z"
+    }
+   ],
+   "documents": [
+    {
+     "id": "1",
+     "gfv_id": "1",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "url": "https://example.com/local-network-governance-framework.pdf",
+     "digest_sri": "sha384-C0cSNAEpjLIwSGDvgzOPYZe5sHk8xzdYYOt8qFiZnw7GITb5Pr3hclfqq4YVTkLm"
+    },
+    {
+     "id": "2",
+     "gfv_id": "2",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "url": "https://example.com/corporation-governance-framework.pdf",
+     "digest_sri": "sha384-iXPlds1m5yD2uOxs8evnG1sBsKGE5piPHLFzYML8oOcrffrOHPK4XEvYugu/Qxzz"
+    },
+    {
+     "id": "3",
+     "gfv_id": "3",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "url": "https://example.com/corporation-governance-framework.pdf",
+     "digest_sri": "sha384-iXPlds1m5yD2uOxs8evnG1sBsKGE5piPHLFzYML8oOcrffrOHPK4XEvYugu/Qxzz"
+    },
+    {
+     "id": "4",
+     "gfv_id": "4",
+     "created": "2026-12-16T16:14:45Z",
+     "language": "en",
+     "url": "https://example.com/corporation-governance-framework.pdf",
+     "digest_sri": "sha384-iXPlds1m5yD2uOxs8evnG1sBsKGE5piPHLFzYML8oOcrffrOHPK4XEvYugu/Qxzz"
+    },
+    {
+     "id": "5",
+     "gfv_id": "5",
+     "created": "2026-12-16T16:20:11Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "6",
+     "gfv_id": "6",
+     "created": "2026-12-16T16:20:14Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "7",
+     "gfv_id": "7",
+     "created": "2026-12-16T16:20:32Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "8",
+     "gfv_id": "8",
+     "created": "2026-12-16T16:20:54Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "9",
+     "gfv_id": "9",
+     "created": "2026-12-16T16:21:00Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "10",
+     "gfv_id": "10",
+     "created": "2026-12-16T16:21:15Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "11",
+     "gfv_id": "11",
+     "created": "2026-12-16T16:21:17Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "12",
+     "gfv_id": "12",
+     "created": "2026-12-16T16:21:23Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "13",
+     "gfv_id": "13",
+     "created": "2026-12-16T16:21:44Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "14",
+     "gfv_id": "14",
+     "created": "2026-12-16T16:21:46Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "15",
+     "gfv_id": "15",
+     "created": "2026-12-16T16:21:56Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "16",
+     "gfv_id": "16",
+     "created": "2026-12-16T16:22:04Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "17",
+     "gfv_id": "17",
+     "created": "2026-12-16T16:22:14Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "18",
+     "gfv_id": "18",
+     "created": "2026-12-16T16:24:22Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "19",
+     "gfv_id": "19",
+     "created": "2026-12-16T16:24:26Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "20",
+     "gfv_id": "20",
+     "created": "2026-12-16T16:24:34Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    },
+    {
+     "id": "21",
+     "gfv_id": "21",
+     "created": "2026-12-16T16:24:34Z",
+     "language": "en",
+     "url": "https://example.com/governance-framework.pdf",
+     "digest_sri": "sha384-MzNNbQTWCSUSi0bbz7dbua+RcENv7C6FvlmYJ1Y+I727HsPOHdzwELMYO9Mz68M2"
+    }
+   ],
+   "gfv_counter": "21",
+   "gfd_counter": "21",
+   "network_governance": {
+    "network_governance_framework_versions": [
+     "1"
+    ],
+    "ngf_acceptance_deadline": null
+   },
+   "ecosystem_acceptances": [
+    {
+     "ecosystem_id": "1",
+     "corporation_id": "5",
+     "version": 1,
+     "accepted": "2026-12-16T16:20:35Z"
+    },
+    {
+     "ecosystem_id": "3",
+     "corporation_id": "8",
+     "version": 1,
+     "accepted": "2026-12-16T16:21:26Z"
+    },
+    {
+     "ecosystem_id": "4",
+     "corporation_id": "10",
+     "version": 1,
+     "accepted": "2026-12-16T16:21:58Z"
+    },
+    {
+     "ecosystem_id": "4",
+     "corporation_id": "11",
+     "version": 1,
+     "accepted": "2026-12-16T16:22:08Z"
+    },
+    {
+     "ecosystem_id": "4",
+     "corporation_id": "12",
+     "version": 1,
+     "accepted": "2026-12-16T16:22:17Z"
+    },
+    {
+     "ecosystem_id": "5",
+     "corporation_id": "14",
+     "version": 1,
+     "accepted": "2026-12-16T16:24:37Z"
+    }
+   ]
+  },
+  "group": {
+   "group_seq": "16",
+   "groups": [
+    {
+     "id": "1",
+     "admin": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+     "metadata": "Verana Council",
+     "version": "1",
+     "total_weight": "3",
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "id": "2",
+     "admin": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "metadata": "did:example:council-1",
+     "version": "1",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "id": "3",
+     "admin": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "metadata": "did:example:council-2",
+     "version": "1",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "id": "4",
+     "admin": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "metadata": "did:example:council-3",
+     "version": "1",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "id": "5",
+     "admin": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "metadata": "edgectl group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:20:11.546036798Z"
+    },
+    {
+     "id": "6",
+     "admin": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "metadata": "edgeapp group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:20:32.170457085Z"
+    },
+    {
+     "id": "7",
+     "admin": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "metadata": "nz1 group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:20:54.144277013Z"
+    },
+    {
+     "id": "8",
+     "admin": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "metadata": "nzctl group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:21:15.590784383Z"
+    },
+    {
+     "id": "9",
+     "admin": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "metadata": "nzpar group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:21:23.704315846Z"
+    },
+    {
+     "id": "10",
+     "admin": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "metadata": "shctl group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:21:44.070228383Z"
+    },
+    {
+     "id": "11",
+     "admin": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "metadata": "shcg1 group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:21:56.270694639Z"
+    },
+    {
+     "id": "12",
+     "admin": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "metadata": "shcg2 group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:22:04.466668628Z"
+    },
+    {
+     "id": "13",
+     "admin": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "metadata": "shct group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:22:14.703805466Z"
+    },
+    {
+     "id": "14",
+     "admin": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "metadata": "rstctl group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:24:22.984370720Z"
+    },
+    {
+     "id": "15",
+     "admin": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "metadata": "rstapp group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:24:34.223475628Z"
+    },
+    {
+     "id": "16",
+     "admin": "verana1jc4mtk0g8ulmvhwmpfy5rrj7rwn85ual4p3w0tlwnp2rsauvf5eq02r5m0",
+     "metadata": "m7 added group",
+     "version": "2",
+     "total_weight": "1",
+     "created_at": "2026-12-16T16:24:34.223475628Z"
+    }
+   ],
+   "group_members": [
+    {
+     "group_id": "1",
+     "member": {
+      "address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "1",
+     "member": {
+      "address": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "1",
+     "member": {
+      "address": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "2",
+     "member": {
+      "address": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "3",
+     "member": {
+      "address": "verana1exwkkjxqygwgf4w8uhaxjek0cxgycskkjpf6ac",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "4",
+     "member": {
+      "address": "verana1k24g9jczgj9pcrfqp078stjjcur3hh65cn4lfw",
+      "weight": "1",
+      "metadata": "",
+      "added_at": "2026-12-16T16:14:45.630823633Z"
+     }
+    },
+    {
+     "group_id": "5",
+     "member": {
+      "address": "verana1uf3qcwyy8trwx8a0ys3mxynjwxcr7w2gv0w2fq",
+      "weight": "1",
+      "metadata": "edgectl_m_179743800927297",
+      "added_at": "2026-12-16T16:20:11.546036798Z"
+     }
+    },
+    {
+     "group_id": "6",
+     "member": {
+      "address": "verana1runnaspy60sn3kntt8xnzru8ec9mlusr4vj7q8",
+      "weight": "1",
+      "metadata": "edgeapp_m_179743802817599",
+      "added_at": "2026-12-16T16:20:32.170457085Z"
+     }
+    },
+    {
+     "group_id": "7",
+     "member": {
+      "address": "verana1jz5gax8uvsp5hpgksnjw5sw2f37v04c93srler",
+      "weight": "1",
+      "metadata": "nz1_m_179743804929851",
+      "added_at": "2026-12-16T16:20:54.144277013Z"
+     }
+    },
+    {
+     "group_id": "8",
+     "member": {
+      "address": "verana1uyst3puaztpvtdt6wfzfwnd8ept85fucyew699",
+      "weight": "1",
+      "metadata": "nzctl_m_17974380728341",
+      "added_at": "2026-12-16T16:21:15.590784383Z"
+     }
+    },
+    {
+     "group_id": "9",
+     "member": {
+      "address": "verana10f53ejk8zmzysmuhhrnljy803munznka9e968f",
+      "weight": "1",
+      "metadata": "nzpar_m_17974380809079",
+      "added_at": "2026-12-16T16:21:23.704315846Z"
+     }
+    },
+    {
+     "group_id": "10",
+     "member": {
+      "address": "verana1n0ea8ft6x4t8hf09nc49k0w2wndas65g0thvcu",
+      "weight": "1",
+      "metadata": "shctl_m_179743810112697",
+      "added_at": "2026-12-16T16:21:44.070228383Z"
+     }
+    },
+    {
+     "group_id": "11",
+     "member": {
+      "address": "verana1w4n9ulum43vqes4a53shc89s4dazu0rc469cfc",
+      "weight": "1",
+      "metadata": "shcg1_m_179743811419118",
+      "added_at": "2026-12-16T16:21:56.270694639Z"
+     }
+    },
+    {
+     "group_id": "12",
+     "member": {
+      "address": "verana1q4d7s4er9d0t4u579w6spg0c83y0h7l6t5t6kr",
+      "weight": "1",
+      "metadata": "shcg2_m_17974381213468",
+      "added_at": "2026-12-16T16:22:04.466668628Z"
+     }
+    },
+    {
+     "group_id": "13",
+     "member": {
+      "address": "verana1pcnpey9l8mccww8vv8hvkeelnv0ywxwnvac7kc",
+      "weight": "1",
+      "metadata": "shct_m_179743813111090",
+      "added_at": "2026-12-16T16:22:14.703805466Z"
+     }
+    },
+    {
+     "group_id": "14",
+     "member": {
+      "address": "verana10tzen4fuf9a3nl0eyysztxphn5kae75k2vqmyn",
+      "weight": "1",
+      "metadata": "rstctl_m_179743826030068",
+      "added_at": "2026-12-16T16:24:22.984370720Z"
+     }
+    },
+    {
+     "group_id": "15",
+     "member": {
+      "address": "verana1g3drkaglwhuenlt8g455hqcq8vxdh3t6ghdrnm",
+      "weight": "1",
+      "metadata": "rstapp_m_179743827112675",
+      "added_at": "2026-12-16T16:24:34.223475628Z"
+     }
+    },
+    {
+     "group_id": "16",
+     "member": {
+      "address": "verana1g3drkaglwhuenlt8g455hqcq8vxdh3t6ghdrnm",
+      "weight": "1",
+      "metadata": "m7 added member",
+      "added_at": "2026-12-16T16:24:34.223475628Z"
+     }
+    }
+   ],
+   "group_policy_seq": "16",
+   "group_policies": [
+    {
+     "address": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "group_id": "10",
+     "admin": "verana1rkml5878l2daw3a7xvg48wqecnh9u9dn2dtl8g57rsctq5pnc00syzjhah",
+     "metadata": "shctl policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:21:44.070228383Z"
+    },
+    {
+     "address": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "group_id": "8",
+     "admin": "verana1ys0dhh6x5s55h2g37zrnc7kh630jfq5p77as8pwyn60ax9zzqh9qhv0p0c",
+     "metadata": "nzctl policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:21:15.590784383Z"
+    },
+    {
+     "address": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "group_id": "5",
+     "admin": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+     "metadata": "edgectl policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:20:11.546036798Z"
+    },
+    {
+     "address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "group_id": "2",
+     "admin": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "metadata": "did:example:council-1",
+     "version": "1",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "30s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "address": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "group_id": "9",
+     "admin": "verana1wgjpjh42cr7t5sp5hgty4yrzww496a6yaznc9u4wsv9ac3xccu8sqduynj",
+     "metadata": "nzpar policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:21:23.704315846Z"
+    },
+    {
+     "address": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "group_id": "13",
+     "admin": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+     "metadata": "shct policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:22:14.703805466Z"
+    },
+    {
+     "address": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "group_id": "14",
+     "admin": "verana10w37pqels7ya404xdlfkc9vdfemejmc0e6hjlerknys3xjj9xnas8my9yt",
+     "metadata": "rstctl policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:24:22.984370720Z"
+    },
+    {
+     "address": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "group_id": "12",
+     "admin": "verana10ezj2lmcj3flaacqwrzv278aled0pen8cnx257sggeng2fdel53q0929dj",
+     "metadata": "shcg2 policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:22:04.466668628Z"
+    },
+    {
+     "address": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "group_id": "15",
+     "admin": "verana13cwsdsetcrhcyd3jeed0mgteg35qaju0q5s0u0drfylagahygwwsf8cynr",
+     "metadata": "rstapp policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:24:34.223475628Z"
+    },
+    {
+     "address": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "group_id": "6",
+     "admin": "verana1n64en27u7qckklkk4twkkun5h6v5dsur7g6l4pfmfhydvfru9upq5w4nlu",
+     "metadata": "edgeapp policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:20:32.170457085Z"
+    },
+    {
+     "address": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "group_id": "7",
+     "admin": "verana142498n8sya3k3s5jftp7dujuqfw3ag4tpzc2ve45ykpwx6zmng8sd40dn0",
+     "metadata": "nz1 policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:20:54.144277013Z"
+    },
+    {
+     "address": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "group_id": "3",
+     "admin": "verana1c799jddmlz7segvg6jrw6w2k6svwafganjdznard3tc74n7td7rqn2lclw",
+     "metadata": "did:example:council-2",
+     "version": "1",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "30s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "address": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+     "group_id": "1",
+     "admin": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+     "metadata": "Verana Council",
+     "version": "1",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.PercentageDecisionPolicy",
+      "percentage": "0.6666",
+      "windows": {
+       "voting_period": "30s",
+       "min_execution_period": "10s"
+      }
+     },
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "address": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "group_id": "4",
+     "admin": "verana17pmq7hp4upvmmveqexzuhzu64v36re3w3447n7dt46uwp594wtps7npxm4",
+     "metadata": "did:example:council-3",
+     "version": "1",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "30s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:14:45.630823633Z"
+    },
+    {
+     "address": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "group_id": "11",
+     "admin": "verana17l6djqrztw0ux668vkw7ff7d2602jvml52w9fyrvryusp7djnhfq9afn9z",
+     "metadata": "shcg1 policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:21:56.270694639Z"
+    },
+    {
+     "address": "verana1jc4mtk0g8ulmvhwmpfy5rrj7rwn85ual4p3w0tlwnp2rsauvf5eq02r5m0",
+     "group_id": "16",
+     "admin": "verana1jc4mtk0g8ulmvhwmpfy5rrj7rwn85ual4p3w0tlwnp2rsauvf5eq02r5m0",
+     "metadata": "m7 added policy",
+     "version": "2",
+     "decision_policy": {
+      "@type": "/cosmos.group.v1.ThresholdDecisionPolicy",
+      "threshold": "1",
+      "windows": {
+       "voting_period": "60s",
+       "min_execution_period": "0s"
+      }
+     },
+     "created_at": "2026-12-16T16:24:34.223475628Z"
+    }
+   ],
+   "proposal_seq": "78",
+   "proposals": [],
+   "votes": []
+  },
+  "ibc": {
+   "client_genesis": {
+    "clients": [],
+    "clients_consensus": [],
+    "clients_metadata": [],
+    "params": {
+     "allowed_clients": [
+      "*"
+     ]
+    },
+    "create_localhost": false,
+    "next_client_sequence": "0"
+   },
+   "connection_genesis": {
+    "connections": [
+     {
+      "id": "connection-localhost",
+      "client_id": "09-localhost",
+      "versions": [
+       {
+        "identifier": "1",
+        "features": [
+         "ORDER_ORDERED",
+         "ORDER_UNORDERED"
+        ]
+       }
+      ],
+      "state": "STATE_OPEN",
+      "counterparty": {
+       "client_id": "09-localhost",
+       "connection_id": "connection-localhost",
+       "prefix": {
+        "key_prefix": "aWJj"
+       }
+      },
+      "delay_period": "0"
+     }
+    ],
+    "client_connection_paths": [],
+    "next_connection_sequence": "0",
+    "params": {
+     "max_expected_time_per_block": "30000000000"
+    }
+   },
+   "channel_genesis": {
+    "channels": [],
+    "acknowledgements": [],
+    "commitments": [],
+    "receipts": [],
+    "send_sequences": [],
+    "recv_sequences": [],
+    "ack_sequences": [],
+    "next_channel_sequence": "0"
+   },
+   "client_v2_genesis": {
+    "counterparty_infos": []
+   },
+   "channel_v2_genesis": {
+    "acknowledgements": [],
+    "commitments": [],
+    "receipts": [],
+    "async_packets": [],
+    "send_sequences": []
+   }
+  },
+  "interchainaccounts": {
+   "controller_genesis_state": {
+    "active_channels": [],
+    "interchain_accounts": [],
+    "ports": [],
+    "params": {
+     "controller_enabled": true
+    }
+   },
+   "host_genesis_state": {
+    "active_channels": [],
+    "interchain_accounts": [],
+    "port": "icahost",
+    "params": {
+     "host_enabled": true,
+     "allow_messages": [
+      "/cosmos.bank.v1beta1.MsgSend"
+     ]
+    }
+   }
+  },
+  "nft": {
+   "classes": [],
+   "entries": []
+  },
+  "poa": {
+   "holds": []
+  },
+  "protocolpool": {
+   "continuous_funds": [],
+   "params": {
+    "enabled_distribution_denoms": [
+     "uvna"
+    ],
+    "distribution_frequency": "1"
+   }
+  },
+  "slashing": {
+   "params": {
+    "signed_blocks_window": "100",
+    "min_signed_per_window": "0.500000000000000000",
+    "downtime_jail_duration": "600s",
+    "slash_fraction_double_sign": "0.000000000000000000",
+    "slash_fraction_downtime": "0.000000000000000000"
+   },
+   "signing_infos": [
+    {
+     "address": "veranavalcons1xcslfpgdvsp8j55ql9dg73qf9s5elzzf7649g0",
+     "validator_signing_info": {
+      "address": "veranavalcons1xcslfpgdvsp8j55ql9dg73qf9s5elzzf7649g0",
+      "start_height": "0",
+      "index_offset": "397",
+      "jailed_until": "1970-01-01T00:00:00Z",
+      "tombstoned": false,
+      "missed_blocks_counter": "0"
+     }
+    }
+   ],
+   "missed_blocks": [
+    {
+     "address": "veranavalcons1xcslfpgdvsp8j55ql9dg73qf9s5elzzf7649g0",
+     "missed_blocks": []
+    }
+   ]
+  },
+  "staking": {
+   "params": {
+    "unbonding_time": "60s",
+    "max_validators": 25,
+    "max_entries": 7,
+    "historical_entries": 10000,
+    "bond_denom": "uvna",
+    "min_commission_rate": "0.000000000000000000"
+   },
+   "last_total_power": "1",
+   "last_validator_powers": [
+    {
+     "address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
+     "power": "1"
+    }
+   ],
+   "validators": [
+    {
+     "operator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
+     "consensus_pubkey": {
+      "@type": "/cosmos.crypto.ed25519.PubKey",
+      "key": "NS/2orAXScDdqbmg0Dug3yMizbrXFNR55zDGWaqz0Kw="
+     },
+     "jailed": false,
+     "status": "BOND_STATUS_BONDED",
+     "tokens": "1000000",
+     "delegator_shares": "1000000.000000000000000000",
+     "description": {
+      "moniker": "validator1",
+      "identity": "",
+      "website": "",
+      "security_contact": "",
+      "details": ""
+     },
+     "unbonding_height": "0",
+     "unbonding_time": "1970-01-01T00:00:00Z",
+     "commission": {
+      "commission_rates": {
+       "rate": "0.000000000000000000",
+       "max_rate": "0.000000000000000000",
+       "max_change_rate": "0.000000000000000000"
+      },
+      "update_time": "2026-12-16T16:14:45.630823633Z"
+     },
+     "min_self_delegation": "1",
+     "unbonding_on_hold_ref_count": "0",
+     "unbonding_ids": []
+    }
+   ],
+   "delegations": [
+    {
+     "delegator_address": "verana1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs9v9a3a",
+     "validator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
+     "shares": "1000000.000000000000000000"
+    }
+   ],
+   "unbonding_delegations": [],
+   "redelegations": [],
+   "exported": true
+  },
+  "td": {
+   "params": {
+    "trust_deposit_rate": "0.050000000000000000",
+    "main_fiat_currency": "USD",
+    "tu_peg_value_genesis": "100.000000000000000000",
+    "tu_decay_rate": "0.001000000000000000",
+    "epoch_length": "60s",
+    "vua_reward_rate": "0.050000000000000000",
+    "vna_total_supply": "1000002000031000000",
+    "network_gas_price": "0.000000250000000000",
+    "max_gas_per_msg_type": [
+     {
+      "msg_type_url": "/cosmos.group.v1.MsgExec",
+      "max_gas": "13370000"
+     },
+     {
+      "msg_type_url": "/cosmos.group.v1.MsgSubmitProposal",
+      "max_gas": "14180000"
+     },
+     {
+      "msg_type_url": "/cosmos.group.v1.MsgUpdateGroupMembers",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/cosmos.group.v1.MsgVote",
+      "max_gas": "13460000"
+     },
+     {
+      "msg_type_url": "/cosmos.group.v1.MsgWithdrawProposal",
+      "max_gas": "1050000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgCreateRootAccreditation",
+      "max_gas": "560000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgRecordCredentialIssuance",
+      "max_gas": "1220000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgRecordCredentialPresentation",
+      "max_gas": "1580000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgRenewOnboarding",
+      "max_gas": "720000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgRevokeAccreditation",
+      "max_gas": "620000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgSelfCreateAccreditation",
+      "max_gas": "590000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgSetAccreditationEffectiveUntil",
+      "max_gas": "580000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgSetParticipationExclusion",
+      "max_gas": "560000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgSlashParticipationTrustDeposit",
+      "max_gas": "1450000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgStartOnboarding",
+      "max_gas": "740000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgTriggerResolver",
+      "max_gas": "560000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgValidateOnboarding",
+      "max_gas": "800000"
+     },
+     {
+      "msg_type_url": "/verana.ac.v1.MsgWithdrawOnboardingRequest",
+      "max_gas": "590000"
+     },
+     {
+      "msg_type_url": "/verana.co.v1.MsgCreateCorporation",
+      "max_gas": "1110000"
+     },
+     {
+      "msg_type_url": "/verana.co.v1.MsgSetSponsor",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.co.v1.MsgUpdateCorporation",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.co.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.cs.v1.MsgArchiveCredentialSchema",
+      "max_gas": "530000"
+     },
+     {
+      "msg_type_url": "/verana.cs.v1.MsgCreateCredentialSchema",
+      "max_gas": "13480000"
+     },
+     {
+      "msg_type_url": "/verana.cs.v1.MsgUpdateCredentialSchema",
+      "max_gas": "530000"
+     },
+     {
+      "msg_type_url": "/verana.cs.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.de.v1.MsgGrantDelegateAuthorization",
+      "max_gas": "680000"
+     },
+     {
+      "msg_type_url": "/verana.de.v1.MsgGrantSponsorship",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.de.v1.MsgRevokeDelegateAuthorization",
+      "max_gas": "550000"
+     },
+     {
+      "msg_type_url": "/verana.de.v1.MsgRevokeSponsorship",
+      "max_gas": "570000"
+     },
+     {
+      "msg_type_url": "/verana.di.v1.MsgRevokeDigest",
+      "max_gas": "720000"
+     },
+     {
+      "msg_type_url": "/verana.di.v1.MsgStoreDigest",
+      "max_gas": "540000"
+     },
+     {
+      "msg_type_url": "/verana.ds.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.ec.v1.MsgArchiveEcosystem",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.ec.v1.MsgCreateEcosystem",
+      "max_gas": "620000"
+     },
+     {
+      "msg_type_url": "/verana.ec.v1.MsgUpdateEcosystem",
+      "max_gas": "530000"
+     },
+     {
+      "msg_type_url": "/verana.ec.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.gf.v1.MsgAcceptCorporationGovernanceFramework",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.gf.v1.MsgAcceptGovernanceFrameworkVersion",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.gf.v1.MsgAddGovernanceFrameworkDocument",
+      "max_gas": "570000"
+     },
+     {
+      "msg_type_url": "/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion",
+      "max_gas": "540000"
+     },
+     {
+      "msg_type_url": "/verana.gf.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.poa.v1.MsgAddValidator",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.poa.v1.MsgRemoveValidator",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.poa.v1.MsgSelfRemoveValidator",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.td.v1.MsgRepaySlash",
+      "max_gas": "660000"
+     },
+     {
+      "msg_type_url": "/verana.td.v1.MsgSetCorporationExclusion",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.td.v1.MsgSlashTrustDeposit",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.td.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.vs.v1.MsgRegisterVerifiableService",
+      "max_gas": "770000"
+     },
+     {
+      "msg_type_url": "/verana.vs.v1.MsgRotateVerifiableIdentifier",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.vs.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.vs.v1.MsgUpdateVerifiableService",
+      "max_gas": "710000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgCreateExchangeRate",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgGrantExchangeRateAuthorization",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgRevokeExchangeRateAuthorization",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgSetExchangeRateState",
+      "max_gas": "480000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgUpdateExchangeRate",
+      "max_gas": "520000"
+     },
+     {
+      "msg_type_url": "/verana.xr.v1.MsgUpdateParams",
+      "max_gas": "480000"
+     }
+    ]
+   },
+   "trust_deposits": [
+    {
+     "corporation_id": "4",
+     "tu": "0.000000502507517535",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "5",
+     "tu": "0.000000502507517535",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "7",
+     "tu": "0.000000503010528063",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "8",
+     "tu": "0.000000503010528063",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "9",
+     "tu": "0.000001007028084210",
+     "fiat_cost": "0.000100000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "10",
+     "tu": "0.001512053676478128",
+     "fiat_cost": "0.150050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "11",
+     "tu": "0.000504017556147336",
+     "fiat_cost": "0.050050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "12",
+     "tu": "0.002015064204541254",
+     "fiat_cost": "0.200000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "13",
+     "tu": "0.000001514577803464",
+     "fiat_cost": "0.000150000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    },
+    {
+     "corporation_id": "14",
+     "tu": "0.000001261811484480",
+     "fiat_cost": "0.000100000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false
+    }
+   ],
+   "participation_trust_deposits": [
+    {
+     "vs_id": "4",
+     "schema_id": "1",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000502507517535",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "1"
+     ]
+    },
+    {
+     "vs_id": "4",
+     "schema_id": "2",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "2"
+     ]
+    },
+    {
+     "vs_id": "4",
+     "schema_id": "3",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "3"
+     ]
+    },
+    {
+     "vs_id": "4",
+     "schema_id": "4",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "4"
+     ]
+    },
+    {
+     "vs_id": "6",
+     "schema_id": "1",
+     "role": "ISSUER",
+     "tu": "0.000000502507517535",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "5"
+     ]
+    },
+    {
+     "vs_id": "7",
+     "schema_id": "4",
+     "role": "ISSUER",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "6"
+     ]
+    },
+    {
+     "vs_id": "9",
+     "schema_id": "6",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000503010528063",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "7"
+     ]
+    },
+    {
+     "vs_id": "11",
+     "schema_id": "6",
+     "role": "ISSUER",
+     "tu": "0.000000503010528063",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 1,
+     "excluded": false,
+     "accreditation_ids": []
+    },
+    {
+     "vs_id": "16",
+     "schema_id": "7",
+     "role": "ECOSYSTEM",
+     "tu": "0.000001007028084210",
+     "fiat_cost": "0.000100000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "9"
+     ]
+    },
+    {
+     "vs_id": "16",
+     "schema_id": "8",
+     "role": "ECOSYSTEM",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "10"
+     ]
+    },
+    {
+     "vs_id": "18",
+     "schema_id": "7",
+     "role": "ISSUER_GRANTOR",
+     "tu": "0.001512053676478128",
+     "fiat_cost": "0.150050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "11"
+     ]
+    },
+    {
+     "vs_id": "20",
+     "schema_id": "7",
+     "role": "ISSUER_GRANTOR",
+     "tu": "0.000504017556147336",
+     "fiat_cost": "0.050050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "12"
+     ]
+    },
+    {
+     "vs_id": "22",
+     "schema_id": "7",
+     "role": "ISSUER",
+     "tu": "0.001511046144375858",
+     "fiat_cost": "0.150000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 2,
+     "excluded": false,
+     "accreditation_ids": [
+      "15"
+     ]
+    },
+    {
+     "vs_id": "23",
+     "schema_id": "8",
+     "role": "ISSUER",
+     "tu": "0.000000000000000000",
+     "fiat_cost": "0.000000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "17"
+     ]
+    },
+    {
+     "vs_id": "24",
+     "schema_id": "7",
+     "role": "ISSUER",
+     "tu": "0.000504018060165396",
+     "fiat_cost": "0.050000000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 1,
+     "excluded": false,
+     "accreditation_ids": []
+    },
+    {
+     "vs_id": "25",
+     "schema_id": "9",
+     "role": "ECOSYSTEM",
+     "tu": "0.000001514577803464",
+     "fiat_cost": "0.000150000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "19"
+     ]
+    },
+    {
+     "vs_id": "27",
+     "schema_id": "9",
+     "role": "ISSUER",
+     "tu": "0.000000756783874122",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "20"
+     ]
+    },
+    {
+     "vs_id": "29",
+     "schema_id": "9",
+     "role": "ISSUER",
+     "tu": "0.000000505027610358",
+     "fiat_cost": "0.000050000000000000",
+     "unrepaid_slash": "0.000000000000000000",
+     "unrepaid_fiat": "0.000000000000000000",
+     "slash_count": 0,
+     "excluded": false,
+     "accreditation_ids": [
+      "22"
+     ]
+    }
+   ],
+   "pending_tu_decay_rate": null,
+   "tu_peg_value": "99.004488020974820986",
+   "epoch_origin": "2026-12-16T16:14:45Z",
+   "last_closed_epoch": "9",
+   "ecosystem_bars": [],
+   "network_gas_price_native": "0.250000000000000000",
+   "last_block_time": "2026-12-16T16:24:52.706188595Z"
+  },
+  "transfer": {
+   "port_id": "transfer",
+   "denoms": [],
+   "params": {
+    "send_enabled": true,
+    "receive_enabled": true
+   },
+   "total_escrowed": []
+  },
+  "upgrade": {},
+  "vesting": {},
+  "vs": {
+   "params": {
+    "vs_registration_deposit": "0",
+    "ecosystem_creation_deposit": "0",
+    "vid_rotation_max_transition": "15552000s",
+    "vs_account_fee_period": "86400s"
+   },
+   "verifiable_services": [
+    {
+     "id": "1",
+     "corporation_id": "1",
+     "vid": "did:example:council-1",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "2",
+     "corporation_id": "2",
+     "vid": "did:example:council-2",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "3",
+     "corporation_id": "3",
+     "vid": "did:example:council-3",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:14:45Z"
+    },
+    {
+     "id": "4",
+     "corporation_id": "4",
+     "vid": "did:example:edgectl-179743801021706",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:20:11Z"
+    },
+    {
+     "id": "5",
+     "corporation_id": "5",
+     "vid": "did:example:edgeapp-17974380303309",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:20:32Z"
+    },
+    {
+     "id": "6",
+     "corporation_id": "5",
+     "vid": "did:example:h1-179743803720288",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:20:37Z"
+    },
+    {
+     "id": "7",
+     "corporation_id": "5",
+     "vid": "did:example:h2-17974380396809",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:20:39Z"
+    },
+    {
+     "id": "8",
+     "corporation_id": "6",
+     "vid": "did:example:nz1-179743805224383",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:20:54Z"
+    },
+    {
+     "id": "9",
+     "corporation_id": "7",
+     "vid": "did:example:nzctl-179743807323403",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:15Z"
+    },
+    {
+     "id": "10",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-179743808214247",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:23Z"
+    },
+    {
+     "id": "11",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-1-179743808810638",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:27Z"
+    },
+    {
+     "id": "12",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-2-17974380898719",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:29Z"
+    },
+    {
+     "id": "13",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-3-179743809110189",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:30Z"
+    },
+    {
+     "id": "14",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-4-179743809314135",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:32Z"
+    },
+    {
+     "id": "15",
+     "corporation_id": "8",
+     "vid": "did:example:nzpar-5-17974380943232",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:33Z"
+    },
+    {
+     "id": "16",
+     "corporation_id": "9",
+     "vid": "did:example:shctl-179743810210631",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:44Z"
+    },
+    {
+     "id": "17",
+     "corporation_id": "10",
+     "vid": "did:example:shcg1-179743811521698",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:21:56Z"
+    },
+    {
+     "id": "18",
+     "corporation_id": "10",
+     "vid": "did:example:shcg1-1-179743812019073",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:00Z"
+    },
+    {
+     "id": "19",
+     "corporation_id": "11",
+     "vid": "did:example:shcg2-179743812330523",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:04Z"
+    },
+    {
+     "id": "20",
+     "corporation_id": "11",
+     "vid": "did:example:shcg2-1-179743813014913",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:09Z"
+    },
+    {
+     "id": "21",
+     "corporation_id": "12",
+     "vid": "did:example:shct-179743813331618",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:14Z"
+    },
+    {
+     "id": "22",
+     "corporation_id": "12",
+     "vid": "did:example:shct-1-179743813924145",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:18Z"
+    },
+    {
+     "id": "23",
+     "corporation_id": "12",
+     "vid": "did:example:shct-2-17974381402717",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:20Z"
+    },
+    {
+     "id": "24",
+     "corporation_id": "12",
+     "vid": "did:example:shct-3-179743814213812",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:22:21Z"
+    },
+    {
+     "id": "25",
+     "corporation_id": "13",
+     "vid": "did:example:rstctl-179743826125099",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:22Z"
+    },
+    {
+     "id": "26",
+     "corporation_id": "14",
+     "vid": "did:example:rstapp-179743827214051",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:34Z"
+    },
+    {
+     "id": "27",
+     "corporation_id": "14",
+     "vid": "did:example:rstapp-1-17974382786314",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:38Z"
+    },
+    {
+     "id": "28",
+     "corporation_id": "14",
+     "vid": "did:example:rstapp-2-17974382808161",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:40Z"
+    },
+    {
+     "id": "29",
+     "corporation_id": "14",
+     "vid": "did:example:rstapp-3-179743828114725",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:41Z"
+    },
+    {
+     "id": "30",
+     "corporation_id": "15",
+     "vid": "did:example:m7-added-corporation",
+     "vs_account": "",
+     "msg_types": [],
+     "period": null,
+     "fee_spend_limit": [],
+     "created": "2026-12-16T16:24:34Z"
+    }
+   ],
+   "next_verifiable_service_id": "31",
+   "vs_account_budgets": []
+  },
+  "xr": {
+   "params": {
+    "twap_window": "3600s"
+   },
+   "exchange_rates": [
+    {
+     "id": "1",
+     "base_asset_type": "FIAT",
+     "base_asset": "USD",
+     "quote_asset_type": "COIN",
+     "quote_asset": "uvna",
+     "rate": "1000000",
+     "rate_scale": 0,
+     "validity_duration": "31536000s",
+     "expires": "2100-01-01T00:00:00Z",
+     "state": true,
+     "updated": "2024-01-01T00:00:00Z"
+    }
+   ],
+   "next_exchange_rate_id": "1",
+   "exchange_rate_authorizations": [
+    {
+     "xr_id": "1",
+     "feeder": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+     "expiration": "2100-01-01T00:00:00Z",
+     "min_interval": "0s",
+     "max_deviation_bps": 1000
+    }
+   ]
+  }
+ },
+ "consensus": {
+  "validators": [
+   {
+    "address": "3621F4850D6402795280F95A8F44092C299F8849",
+    "pub_key": {
+     "type": "tendermint/PubKeyEd25519",
+     "value": "NS/2orAXScDdqbmg0Dug3yMizbrXFNR55zDGWaqz0Kw="
+    },
+    "power": "1",
+    "name": "validator1"
+   }
+  ],
+  "params": {
+   "block": {
+    "max_bytes": "22020096",
+    "max_gas": "100000000"
+   },
+   "evidence": {
+    "max_age_num_blocks": "10",
+    "max_age_duration": "60000000000",
+    "max_bytes": "1048576"
+   },
+   "validator": {
+    "pub_key_types": [
+     "ed25519"
+    ]
+   },
+   "version": {
+    "app": "0"
+   },
+   "abci": {
+    "vote_extensions_enable_height": "0"
+   },
+   "authority": {
+    "authority": ""
+   }
+  }
+ }
+}

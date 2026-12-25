@@ -1,26 +1,34 @@
-version: "2.4"
+# Indexer, PostgreSQL and Redis. Build the image first (docker build -f docker/Dockerfile -t verana-indexer:dev .), then:
+#   docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
 services:
   indexer:
     image: verana-indexer:dev
     container_name: indexer_erascope
+    restart: unless-stopped
     environment:
       SERVICEDIR: dist/src/services
       SERVICES: '**/*.service.js'
       TRANSPORTER: redis://redis:6379
       CACHER: redis://redis:6379
-      QUEUE_JOB_REDIS: redis://redis:6379
       NODE_ENV: production
       NAMESPACE: verana
-      USE_HEIGHT_SYNC_CS: ${USE_HEIGHT_SYNC_CS:-true}
-      USE_HEIGHT_SYNC_PERM: ${USE_HEIGHT_SYNC_PERM:-true}
-      USE_HEIGHT_SYNC_TR: ${USE_HEIGHT_SYNC_TR:-true}
-      USE_HEIGHT_SYNC_TD: ${USE_HEIGHT_SYNC_TD:-true}
+      # CometBFT RPC of a node that holds every block and its results from the genesis height; an explicit RPC_ENDPOINT wins over the default
+      CHAIN_RPC: ${CHAIN_RPC:-${RPC_ENDPOINT:-https://rpc.testnet.verana.network/}}
+      # REST of the node (chain-proxied fields); empty leaves the proxy off
+      NODE_REST_URL: ${NODE_REST_URL:-}
+      PREVIOUS_CHAIN_RPC: ${PREVIOUS_CHAIN_RPC:-}
+      VPR_ID: ${VPR_ID:-}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_HOST: psql
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "3001:3001"
+    depends_on:
+      psql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - dev_network
 

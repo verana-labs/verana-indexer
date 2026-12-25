@@ -1,0 +1,207 @@
+{
+  "$id": "https://verana.io/schemas/v5/trqp/profile.json",
+  "name": "Verana TRQP Profile",
+  "profile_version": "verana-trqp/spec-v5",
+  "trqp_version": "2.0",
+  "description": "Verana profile of the ToIP Trust Registry Query Protocol v2.0. Encodes the action vocabulary, resource grammar, identifier rules, evaluated-time rules, authorization conditions per onboarding mode, scope rules, and response extensions that a Verana-conformant TRQP endpoint MUST honour. Companion to the prose in the Verana indexer specification, section 'Trust Registry Query Protocol v2 methods'.",
+  "spec_url": "https://verana.io/spec/v5/verana-indexer/#trust-registry-query-protocol-v2-methods",
+
+  "endpoints": {
+    "authorization": "/v5/trqp/v2/authorization",
+    "recognition":   "/v5/trqp/v2/recognition",
+    "profile":       "/v5/trqp/v2/profile"
+  },
+
+  "upstream_schemas": {
+    "authorization_request":  "https://trustoverip.github.io/tswg-trust-registry-protocol/approved/schema/schema/trqp_authorization_request.schema.json",
+    "authorization_response": "https://trustoverip.github.io/tswg-trust-registry-protocol/approved/schema/schema/trqp_authorization_response.schema.json",
+    "recognition_request":    "https://trustoverip.github.io/tswg-trust-registry-protocol/approved/schema/schema/trqp_recognition_request.schema.json",
+    "recognition_response":   "https://trustoverip.github.io/tswg-trust-registry-protocol/approved/schema/schema/trqp_recognition_response.schema.json"
+  },
+
+  "actions": {
+    "authorization": ["issue", "verify", "grant_issue", "grant_verify", "govern"],
+    "recognition":   ["issue", "verify", "grant_issue", "grant_verify", "govern"],
+    "recognition_action_invariant": true,
+    "action_role_map": {
+      "issue":        "ISSUER",
+      "verify":       "VERIFIER",
+      "grant_issue":  "ISSUER_GRANTOR",
+      "grant_verify": "VERIFIER_GRANTOR",
+      "govern":       null
+    },
+    "action_mode_field": {
+      "issue":        "issuer_onboarding_mode",
+      "verify":       "verifier_onboarding_mode",
+      "grant_issue":  "issuer_onboarding_mode",
+      "grant_verify": "verifier_onboarding_mode",
+      "govern":       null
+    }
+  },
+
+  "resource_grammar": {
+    "label":   "VPR schema reference",
+    "format":  "vpr:verana:<vpr-id>:cs:<schema-id>",
+    "pattern": "^vpr:verana:[a-z0-9-]+:cs:[0-9]+$",
+    "vpr_id":  "The vpr_id of the indexed VPR, set at its first genesis and kept across restarts; not its chain id. A resource on another network is out of the profile.",
+    "example": "vpr:verana:vna-testnet:cs:3"
+  },
+
+  "identifiers": {
+    "did_pattern": "^did:",
+    "comparison": "exact, case-sensitive string",
+    "match_role": "CURRENT",
+    "match_rule": "Profile rule, for authority_id and entity_id alike: a DID matches the VerifiableService entry whose current vid it is at the evaluated block. A former identifier, even within its transition window, matches nothing.",
+    "authority_id_per_endpoint": {
+      "authorization": "ecosystem_identifier",
+      "recognition":   "corporation_service_identifier"
+    },
+    "entity_id_per_endpoint": {
+      "authorization": "service_identifier",
+      "recognition":   "ecosystem_identifier"
+    },
+    "kinds": {
+      "service_identifier":             "The current vid of a VerifiableService entry.",
+      "ecosystem_identifier":           "The current vid of the VerifiableService entry that is Ecosystem.vs_id of the ecosystem controlling the resource's schema.",
+      "corporation_service_identifier": "The current vid of any VerifiableService entry owned by the corporation."
+    },
+    "controller": "The owner (VerifiableService.corporation_id) of the ecosystem's vs_id entry."
+  },
+
+  "context": {
+    "time": {
+      "evaluated_block": "The last indexed block whose time is at or before context.time; the last processed block when context.time is later than its time.",
+      "evaluated_time":  "The time of the evaluated block. time_evaluated carries it.",
+      "absent":          "The At-Block-Height header when given, else the last processed block."
+    },
+    "at_block_height_header": "Accepted when context.time is absent. Both together are rejected with HTTP 400.",
+    "context_extensions": {}
+  },
+
+  "conditions": {
+    "entry_active":                       "Some Accreditation entry of the participation (vs_id, schema_id, role of the action) has accreditation_state ACTIVE: window open, neither the participation nor the corporation barred.",
+    "no_excluded_validator_above":        "That entry has excluded_above false (VT TR-12).",
+    "participation_not_barred":           "The ParticipationTrustDeposit of the participation has unrepaid_slash 0 and excluded false, or does not exist.",
+    "corporation_not_barred":             "The TrustDeposit of the corporation has unrepaid_slash 0 and excluded false, or does not exist.",
+    "no_ecosystem_bar_unless_controller": "The corporation controls the ecosystem, or no live EcosystemBar exists for (ecosystem, corporation) (VPR BAR-CHECK-1).",
+    "gf_accepted_unless_controller":      "The corporation controls the ecosystem, or VPR GF-CHECK-3 passes for (ecosystem, corporation) at the evaluated time.",
+    "credential_passes_trust_resolution": "Resolve of entity_id for vsId = vs_id at the evaluated block returns a credentials[] result with trusted true, whose schemaId is listed in the schema's verifier_credential_schema_ids at the evaluated block, and that entity_id presents itself (no presentedBy); its trusted covers the subject matching vs_id (VT TR-10) and the issuer resolving as a Verifiable Service (VT TR-6).",
+    "controls_ecosystem":                 "The corporation owning the entity's entry controls the ecosystem."
+  },
+
+  "authorization_rules": {
+    "issue": {
+      "ISSUER_ONBOARDING_MODE_OPEN": ["participation_not_barred", "corporation_not_barred", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"],
+      "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"],
+      "ISSUER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"]
+    },
+    "verify": {
+      "VERIFIER_ONBOARDING_MODE_OPEN": ["participation_not_barred", "corporation_not_barred", "no_ecosystem_bar_unless_controller"],
+      "VERIFIER_ONBOARDING_MODE_CREDENTIAL": ["credential_passes_trust_resolution", "participation_not_barred", "corporation_not_barred", "no_ecosystem_bar_unless_controller"],
+      "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"],
+      "VERIFIER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"]
+    },
+    "grant_issue": {
+      "*": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"]
+    },
+    "grant_verify": {
+      "*": ["entry_active", "no_excluded_validator_above", "no_ecosystem_bar_unless_controller", "gf_accepted_unless_controller"]
+    },
+    "govern": {
+      "*": ["controls_ecosystem"]
+    }
+  },
+
+  "triggers": {
+    "authorization": "The resource's schema exists at the evaluated block, authority_id is the current identifier of the ecosystem controlling it, entity_id is the current identifier of a VerifiableService entry, and every condition listed in authorization_rules for the action and the schema's onboarding mode holds at the evaluated time.",
+    "recognition":   "The resource's schema exists at the evaluated block, entity_id is the current identifier of the ecosystem controlling it, authority_id is the current identifier of a VerifiableService entry, and the owner of that entry controls the ecosystem. Archiving of the ecosystem or the schema does not change the answer."
+  },
+
+  "active_states": ["ACTIVE"],
+
+  "scope": {
+    "authorization": "ecosystem_identifier_to_service_identifier",
+    "recognition":   "corporation_service_identifier_to_ecosystem_identifier",
+    "recognition_out_of_scope_in_spec_v5": [
+      "Per-entry recognition (ECOSYSTEM-role entries of individual schemas)",
+      "Ecosystem-to-ecosystem federation (multi-EGF cross-recognition)",
+      "Corporation-to-corporation peer recognition"
+    ]
+  },
+
+  "response_extensions": {
+    "verana": {
+      "description": "Verana-specific breadcrumb describing the VPR state at the evaluated block that grounded the answer. Opaque to non-Verana TRQP consumers; permitted by upstream TRQP because the upstream response schemas do not set top-level `additionalProperties: false`. Fields that can be determined are set, also on a false answer; others are null. evaluated_block is always set.",
+      "authorization": {
+        "evaluated_block":      { "type": "string", "pattern": "^[0-9]+$", "description": "The evaluated block height." },
+        "schema_id":            { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The resource's CredentialSchema id." },
+        "ecosystem_id":         { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The schema's ecosystem." },
+        "vs_id":                { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The VerifiableService entry entity_id matches." },
+        "corporation_id":       { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "Owner of vs_id." },
+        "controller":           { "type": ["boolean", "null"], "description": "Whether corporation_id controls the ecosystem." },
+        "onboarding_mode":      {
+          "type": ["string", "null"],
+          "enum": [
+            "ISSUER_ONBOARDING_MODE_OPEN",
+            "ISSUER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+            "ISSUER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS",
+            "VERIFIER_ONBOARDING_MODE_OPEN",
+            "VERIFIER_ONBOARDING_MODE_ECOSYSTEM_ONBOARDING_PROCESS",
+            "VERIFIER_ONBOARDING_MODE_GRANTOR_ONBOARDING_PROCESS",
+            "VERIFIER_ONBOARDING_MODE_CREDENTIAL",
+            null
+          ],
+          "description": "The schema's onboarding mode read for the action; null for govern."
+        },
+        "accreditation_id":     { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The entry that satisfies entry_active and no_excluded_validator_above, the lowest id when several do; else the latest entry of the participation existing at the evaluated block, live or deleted; else null. For govern, the same over the ECOSYSTEM participation of vs_id." },
+        "accreditation_state":  {
+          "type": ["string", "null"],
+          "enum": ["PENDING", "FUTURE", "ACTIVE", "BARRED", "REVOKED", "SLASHED", "EXPIRED", "WITHDRAWN", "GENESIS_REMOVED", null],
+          "description": "accreditation_state of that entry at the evaluated time. Only ACTIVE satisfies entry_active."
+        },
+        "effective_from":       { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3}|\\.[0-9]{6}|\\.[0-9]{9})?Z$", "description": "Window start of that entry. RFC 3339 UTC, terminated by `Z`." },
+        "effective_until":      { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3}|\\.[0-9]{6}|\\.[0-9]{9})?Z$", "description": "Window end of that entry; null when open-ended." },
+        "excluded_above":       { "type": ["boolean", "null"], "description": "excluded_above of that entry." },
+        "participation_barred": { "type": ["boolean", "null"], "description": "The participation's deposit has unrepaid_slash > 0 or excluded." },
+        "corporation_barred":   { "type": ["boolean", "null"], "description": "The corporation's TrustDeposit has unrepaid_slash > 0 or excluded." },
+        "barred_in_ecosystem":  { "type": ["boolean", "null"], "description": "A live EcosystemBar exists for (ecosystem, corporation), reported for the controller too." },
+        "gf_accepted":          { "type": ["boolean", "null"], "description": "gf_accepted_unless_controller holds. Reported under every mode, including the verifier modes whose rule omits it." },
+        "credential_schema_id": { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "Under VERIFIER_ONBOARDING_MODE_CREDENTIAL, the schema of the passing credential." },
+        "tu":                   { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]{18}$", "description": "Trust units of the participation's ParticipationTrustDeposit; 0 when it does not exist." },
+        "fiat_value":           { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]{18}$", "description": "tu x the tu_peg_value in force at the evaluated block, in minor units of main_fiat_currency." }
+      },
+      "recognition": {
+        "evaluated_block":              { "type": "string", "pattern": "^[0-9]+$", "description": "The evaluated block height." },
+        "schema_id":                    { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The resource's CredentialSchema id." },
+        "ecosystem_id":                 { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The schema's ecosystem." },
+        "ecosystem_vs_id":              { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "Ecosystem.vs_id at the evaluated block." },
+        "corporation_id":               { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The controller of the ecosystem." },
+        "authority_vs_id":              { "type": ["string", "null"], "pattern": "^[0-9]+$", "description": "The VerifiableService entry authority_id matches." },
+        "ecosystem_active_egf_version": { "type": ["integer", "null"], "minimum": 1, "description": "Ecosystem.active_version at the evaluated block." },
+        "controlling_since":            { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3}|\\.[0-9]{6}|\\.[0-9]{9})?Z$", "description": "Ecosystem.created: the controller of an ecosystem never changes. RFC 3339 UTC, terminated by `Z`." },
+        "identifier_since":             { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3}|\\.[0-9]{6}|\\.[0-9]{9})?Z$", "description": "Start of the ecosystem's current vs_id period (ecosystem_vs_history)." },
+        "ecosystem_archived":           { "type": ["boolean", "null"], "description": "Ecosystem.archived at the evaluated block. Informational." },
+        "schema_archived":              { "type": ["boolean", "null"], "description": "CredentialSchema.archived at the evaluated block. Informational." }
+      }
+    }
+  },
+
+  "discovery": {
+    "did_document_service_type": "TRQPEndpoint",
+    "did_document_service_endpoint_base_path": "/v5/trqp/v2/",
+    "profile_document_path": "/v5/trqp/v2/profile",
+    "governance_framework_discoverable_via": "authority_id (per TRQP v2.0, Identifiers / authority_id, and Conformance / TRQP Endpoint Conformance)"
+  },
+
+  "errors": {
+    "http_400": "Body not valid against the upstream request schema; context.time not an RFC 3339 UTC date-time with `Z`, or before genesis; context.time together with the At-Block-Height header; invalid At-Block-Height header.",
+    "unsupported_action_message":       "unsupported action",
+    "unsupported_resource_message":     "resource does not match the profile grammar",
+    "resource_other_network_message":   "resource is not on this network",
+    "resource_not_found_message":       "resource not found",
+    "authority_not_ecosystem_message":  "authority_id is not the current identifier of the ecosystem that controls the resource",
+    "entity_not_service_message":       "entity_id is not the current identifier of a verifiable service entry",
+    "authority_not_service_message":    "authority_id is not the current identifier of a verifiable service entry",
+    "out_of_scope_recognition_message": "out of spec-v5 recognition scope (corporation → ecosystem only)"
+  }
+}

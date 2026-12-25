@@ -1,0 +1,625 @@
+[
+  {
+    "module": "vs",
+    "submit_height": 27,
+    "height": 37,
+    "time_ns": "1797363061254057423",
+    "event_type": "update_module_parameters",
+    "attrs": {
+      "module": "vs",
+      "msg_index": "0"
+    },
+    "msg": {
+      "typeUrl": "/verana.vs.v1.MsgUpdateParams",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "params": {
+          "vsRegistrationDeposit": "5",
+          "vidRotationMaxTransition": "15552000s",
+          "vsAccountFeePeriod": "86400s"
+        },
+        "keys": ["vs_registration_deposit"]
+      }
+    }
+  },
+  {
+    "module": "td",
+    "submit_height": 665,
+    "height": 677,
+    "time_ns": "1797363720611695714",
+    "event_type": "update_module_parameters",
+    "attrs": {
+      "module": "td",
+      "msg_index": "0"
+    },
+    "msg": {
+      "typeUrl": "/verana.td.v1.MsgUpdateParams",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "params": {
+          "trustDepositRate": "50000000000000000",
+          "mainFiatCurrency": "USD",
+          "tuPegValueGenesis": "100000000000000000000",
+          "tuDecayRate": "1000000000000000",
+          "epochLength": "60s",
+          "vuaRewardRate": "50000000000000000",
+          "vnaTotalSupply": "1000002000031000000",
+          "networkGasPrice": "250000000000",
+          "maxGasPerMsgType": [
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgExec",
+              "maxGas": "13370000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgSubmitProposal",
+              "maxGas": "14180000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgUpdateGroupMembers",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgVote",
+              "maxGas": "13460000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgWithdrawProposal",
+              "maxGas": "1050000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgCreateRootAccreditation",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRecordCredentialIssuance",
+              "maxGas": "1220000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRecordCredentialPresentation",
+              "maxGas": "1580000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRenewOnboarding",
+              "maxGas": "720000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRevokeAccreditation",
+              "maxGas": "620000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSelfCreateAccreditation",
+              "maxGas": "590000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSetAccreditationEffectiveUntil",
+              "maxGas": "580000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSetParticipationExclusion",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSlashParticipationTrustDeposit",
+              "maxGas": "1450000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgStartOnboarding",
+              "maxGas": "740000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgTriggerResolver",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgValidateOnboarding",
+              "maxGas": "800000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgWithdrawOnboardingRequest",
+              "maxGas": "590000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgCreateCorporation",
+              "maxGas": "1010000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgSetSponsor",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgUpdateCorporation",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgArchiveCredentialSchema",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgCreateCredentialSchema",
+              "maxGas": "13480000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgUpdateCredentialSchema",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgGrantDelegateAuthorization",
+              "maxGas": "680000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgGrantSponsorship",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgRevokeDelegateAuthorization",
+              "maxGas": "550000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgRevokeSponsorship",
+              "maxGas": "570000"
+            },
+            {
+              "msgTypeUrl": "/verana.di.v1.MsgRevokeDigest",
+              "maxGas": "720000"
+            },
+            {
+              "msgTypeUrl": "/verana.di.v1.MsgStoreDigest",
+              "maxGas": "540000"
+            },
+            {
+              "msgTypeUrl": "/verana.ds.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgArchiveEcosystem",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgCreateEcosystem",
+              "maxGas": "620000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgUpdateEcosystem",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAcceptCorporationGovernanceFramework",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAcceptGovernanceFrameworkVersion",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAddGovernanceFrameworkDocument",
+              "maxGas": "570000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion",
+              "maxGas": "540000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgAddValidator",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgRemoveValidator",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgSelfRemoveValidator",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgRepaySlash",
+              "maxGas": "660000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgSetCorporationExclusion",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgSlashTrustDeposit",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgRegisterVerifiableService",
+              "maxGas": "770000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgRotateVerifiableIdentifier",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgUpdateVerifiableService",
+              "maxGas": "710000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgCreateExchangeRate",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgGrantExchangeRateAuthorization",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgRevokeExchangeRateAuthorization",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgSetExchangeRateState",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgUpdateExchangeRate",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            }
+          ]
+        },
+        "keys": ["max_gas_per_msg_type"]
+      }
+    }
+  },
+  {
+    "module": "td",
+    "submit_height": 678,
+    "height": 690,
+    "time_ns": "1797363733897663429",
+    "event_type": "update_module_parameters",
+    "attrs": {
+      "module": "td",
+      "msg_index": "0"
+    },
+    "msg": {
+      "typeUrl": "/verana.td.v1.MsgUpdateParams",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "params": {
+          "trustDepositRate": "50000000000000000",
+          "mainFiatCurrency": "USD",
+          "tuPegValueGenesis": "100000000000000000000",
+          "tuDecayRate": "1000000000000000",
+          "epochLength": "60s",
+          "vuaRewardRate": "50000000000000000",
+          "vnaTotalSupply": "1000002000031000000",
+          "networkGasPrice": "250000000000",
+          "maxGasPerMsgType": [
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgExec",
+              "maxGas": "13370000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgSubmitProposal",
+              "maxGas": "14180000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgUpdateGroupMembers",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgVote",
+              "maxGas": "13460000"
+            },
+            {
+              "msgTypeUrl": "/cosmos.group.v1.MsgWithdrawProposal",
+              "maxGas": "1050000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgCreateRootAccreditation",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRecordCredentialIssuance",
+              "maxGas": "1220000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRecordCredentialPresentation",
+              "maxGas": "1580000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRenewOnboarding",
+              "maxGas": "720000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgRevokeAccreditation",
+              "maxGas": "620000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSelfCreateAccreditation",
+              "maxGas": "590000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSetAccreditationEffectiveUntil",
+              "maxGas": "580000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSetParticipationExclusion",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgSlashParticipationTrustDeposit",
+              "maxGas": "1450000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgStartOnboarding",
+              "maxGas": "740000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgTriggerResolver",
+              "maxGas": "560000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgValidateOnboarding",
+              "maxGas": "800000"
+            },
+            {
+              "msgTypeUrl": "/verana.ac.v1.MsgWithdrawOnboardingRequest",
+              "maxGas": "590000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgCreateCorporation",
+              "maxGas": "1110000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgSetSponsor",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgUpdateCorporation",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.co.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgArchiveCredentialSchema",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgCreateCredentialSchema",
+              "maxGas": "13480000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgUpdateCredentialSchema",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.cs.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgGrantDelegateAuthorization",
+              "maxGas": "680000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgGrantSponsorship",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgRevokeDelegateAuthorization",
+              "maxGas": "550000"
+            },
+            {
+              "msgTypeUrl": "/verana.de.v1.MsgRevokeSponsorship",
+              "maxGas": "570000"
+            },
+            {
+              "msgTypeUrl": "/verana.di.v1.MsgRevokeDigest",
+              "maxGas": "720000"
+            },
+            {
+              "msgTypeUrl": "/verana.di.v1.MsgStoreDigest",
+              "maxGas": "540000"
+            },
+            {
+              "msgTypeUrl": "/verana.ds.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgArchiveEcosystem",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgCreateEcosystem",
+              "maxGas": "620000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgUpdateEcosystem",
+              "maxGas": "530000"
+            },
+            {
+              "msgTypeUrl": "/verana.ec.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAcceptCorporationGovernanceFramework",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAcceptGovernanceFrameworkVersion",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgAddGovernanceFrameworkDocument",
+              "maxGas": "570000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion",
+              "maxGas": "540000"
+            },
+            {
+              "msgTypeUrl": "/verana.gf.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgAddValidator",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgRemoveValidator",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.poa.v1.MsgSelfRemoveValidator",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgRepaySlash",
+              "maxGas": "660000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgSetCorporationExclusion",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgSlashTrustDeposit",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.td.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgRegisterVerifiableService",
+              "maxGas": "770000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgRotateVerifiableIdentifier",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.vs.v1.MsgUpdateVerifiableService",
+              "maxGas": "710000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgCreateExchangeRate",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgGrantExchangeRateAuthorization",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgRevokeExchangeRateAuthorization",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgSetExchangeRateState",
+              "maxGas": "480000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgUpdateExchangeRate",
+              "maxGas": "520000"
+            },
+            {
+              "msgTypeUrl": "/verana.xr.v1.MsgUpdateParams",
+              "maxGas": "480000"
+            }
+          ]
+        },
+        "keys": ["max_gas_per_msg_type"]
+      }
+    }
+  },
+  {
+    "module": "ds",
+    "submit_height": 693,
+    "height": 703,
+    "time_ns": "1797363747278778921",
+    "event_type": "update_module_parameters",
+    "attrs": {
+      "module": "ds",
+      "msg_index": "0"
+    },
+    "msg": {
+      "typeUrl": "/verana.ds.v1.MsgUpdateParams",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "params": {
+          "validatorNodeBudget": "1000000000000000000",
+          "validatorTargetUptime": "990000000000000000",
+          "validatorMinUptime": "900000000000000000",
+          "councilBudget": "2000000000000000000",
+          "foundationBudget": "3000000000000000000",
+          "foundationAccount": "verana136gvnkujxqa06yyj99gereq6c99f3r7t5ezfny",
+          "vnaHolderMaxYieldRate": "0",
+          "unbondingPeriod": "2419200s"
+        },
+        "keys": [
+          "validator_node_budget",
+          "validator_target_uptime",
+          "validator_min_uptime",
+          "council_budget",
+          "foundation_budget",
+          "foundation_account",
+          "vna_holder_max_yield_rate",
+          "unbonding_period",
+          "bonding_enabled"
+        ]
+      }
+    }
+  },
+  {
+    "module": "vs",
+    "submit_height": 874,
+    "height": 884,
+    "time_ns": "1797363934169160340",
+    "event_type": "update_module_parameters",
+    "attrs": {
+      "module": "vs",
+      "msg_index": "0"
+    },
+    "msg": {
+      "typeUrl": "/verana.vs.v1.MsgUpdateParams",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "params": {
+          "vidRotationMaxTransition": "15552000s",
+          "vsAccountFeePeriod": "86400s"
+        },
+        "keys": ["vs_registration_deposit"]
+      }
+    }
+  }
+]

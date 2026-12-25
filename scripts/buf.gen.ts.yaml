@@ -1,0 +1,14 @@
+# Template of gen-codecs.sh: the node's proto/buf.gen.ts.yaml with forceLong=string and raw Timestamps
+version: v1
+managed:
+  enabled: true
+plugins:
+  - plugin: buf.build/community/stephenh-ts-proto:v1.181.2
+    out: .
+    opt:
+      - esModuleInterop=true
+      - forceLong=string
+      - useOptionals=messages
+      - snakeToCamel=true
+      - useDate=false
+      - useJsonTimestamp=raw

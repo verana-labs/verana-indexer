@@ -1,0 +1,105 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 31,
+  "timeNs": "31000000000",
+  "hash": "000000000000000000000000000000000000000000000000000000000000001F",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "0000000000000000000000000000000000000000000000000000000000007918",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "171575",
+      "gasUsed": "99576",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/cosmos.group.v1.MsgExec",
+          "value": {
+            "proposal_id": "3",
+            "executor": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4"
+          },
+          "inner": null
+        }
+      ],
+      "events": [
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+            "amount": "42894uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "42894uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
+            "amount": "42894uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "42894uvna",
+            "fee_payer": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/cosmos.group.v1.MsgExec",
+            "sender": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "group"
+        },
+        {
+          "type": "cosmos.group.v1.EventExec",
+          "attrs": {
+            "logs": "\"proposal execution failed on proposal 3, because of error must wait until 2026-12-15 19:31:01.121845418 +0000 UTC to execute proposal 3: invalid value\"",
+            "proposal_id": "\"3\"",
+            "result": "\"PROPOSAL_EXECUTOR_RESULT_FAILURE\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}

@@ -1,0 +1,111 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 337,
+  "timeNs": "337000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000151",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "0000000000000000000000000000000000000000000000000000000000052468",
+      "code": 1121,
+      "codespace": "de",
+      "gasWanted": "540000",
+      "gasUsed": "132512",
+      "fee": [
+        {
+          "denom": "uvna",
+          "amount": "135000"
+        }
+      ],
+      "feePayer": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsr",
+      "feeGranter": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+      "messages": [
+        {
+          "typeUrl": "/verana.di.v1.MsgStoreDigest",
+          "value": {
+            "corporation": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+            "signer": "verana1qeu3ccurfvr94j8dxv5z35r5d6x2dsy4p0zac4",
+            "digest": "n03wLcHziOoTNylYI/5PxR78GVqydhIBP/AFIMBgyfw35L/xD0k2pR/brBJeE+Lb",
+            "vs_id": "99"
+          },
+          "inner": null
+        }
+      ],
+      "events": [
+        {
+          "type": "use_feegrant",
+          "attrs": {
+            "granter": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+            "grantee": "verana1qeu3ccurfvr94j8dxv5z35r5d6x2dsy4p0zac4"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "update_feegrant",
+          "attrs": {
+            "granter": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+            "grantee": "verana1qeu3ccurfvr94j8dxv5z35r5d6x2dsy4p0zac4"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+            "amount": "135000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "135000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536",
+            "amount": "135000uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "135000uvna",
+            "fee_payer": "verana1pnxmcuxqvumfe6ktv40v2vm3z0zckluupzxu3uuq0f7t07w6xuwsrn2536"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}

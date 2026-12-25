@@ -1,0 +1,23 @@
+import { defineModule } from '../../core/types'
+import { CREDENTIAL_SCHEMA } from './entities'
+import { seedCs, seedCsRows } from './genesis'
+import { archiveCredentialSchema, createCredentialSchema, updateCredentialSchema } from './handlers'
+import { CS_PARAMS_ENTITY, csUpdateParams } from './params'
+
+const handlers = {
+  'cs/update_module_parameters': csUpdateParams,
+  'cs/create_credential_schema': createCredentialSchema,
+  'cs/update_credential_schema': updateCredentialSchema,
+  'cs/archive_credential_schema': archiveCredentialSchema,
+}
+
+export default defineModule({
+  name: 'cs',
+  entities: [CS_PARAMS_ENTITY, CREDENTIAL_SCHEMA],
+  handlers,
+  skips: [],
+  seed: seedCs,
+  seedEffects: seedCsRows,
+  seedAfter: [],
+  ticks: [],
+})

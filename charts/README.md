@@ -25,21 +25,37 @@ This Helm chart deploys **Verana Indexer** application with a StatefulSet, suppo
 | Parameter                      | Description                                 | Default       |
 | ------------------------------ | ------------------------------------------- | ------------- |
 | `name`                         | Application name                            | `idx`    |
-| `namespace`                    | Kubernetes namespace                        | `default`     |
 | `replicas`                     | Number of indexer pods                      | `1`           |
-| `domain`                       | Domain for ingress hosts                    | `example.com` |
+| `global.domain`                | Domain for ingress hosts                    | `testnet.verana.network` |
 
 ### Ports
 
 | Parameter     | Description                              | Default |
 | ------------- | ---------------------------------------- | ------- |
-| `apiPort`   | Port for public API | `3001`  |
+| `apiPort`   | Port of the API (`PORT`): HTTP and the WebSockets `/v5/indexer/subscribe` and `/v5/verifiable-trust/subscribe` | `3001`  |
 
 ### Indexer Configuration
 
 | Parameter                  | Description                                      | Default                          |
 | -------------------------- | ------------------------------------------------ | -------------------------------- |
+| `nodeOptions`              | `NODE_OPTIONS` of the indexer container (heap about 75% of the memory limit) | `--max-old-space-size=3072 --max-semi-space-size=64` |
 | `extraEnv`                 | Additional environment variables for indexer     | `[]`                            |
+
+### Chain
+
+The indexer reads one chain through a node. Without `chain.rpc` the image falls back to the `CHAIN_RPC` default of its `.env.example`, `https://rpc.testnet.verana.network/`, and syncs that network.
+
+| Parameter            | Description                                                                 | Default |
+| -------------------- | --------------------------------------------------------------------------- | ------- |
+| `chain.rpc`          | CometBFT RPC of the node (`CHAIN_RPC`)                                      | `""`    |
+| `chain.previousRpc`  | RPC of the node of the chain before an exported genesis (`PREVIOUS_CHAIN_RPC`) | `""` |
+| `chain.genesisFile`  | Genesis file in the container, read instead of the node's genesis (`GENESIS_FILE`) | `""` |
+| `chain.vprId`        | `vpr_id` when the genesis carries none (`VPR_ID`)                           | `""`    |
+| `chain.restUrl`      | REST of the node, for the chain-proxied fields (`NODE_REST_URL`)            | `""`    |
+| `chain.restUrls`     | JSON object of earlier chain ids to their REST URLs (`NODE_REST_URLS`)      | `""`    |
+| `chain.blockIntervalMs` | Expected block interval in milliseconds, announced to clients (`BLOCK_INTERVAL_MS`) | `6000` |
+
+The node must hold every block and its results from the genesis height: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`, and not a state-sync start. The chain-proxied fields of past blocks also need the state of those blocks (`pruning = "nothing"`, an archive node). Any other indexer setting (`API_*`, `WS_*`, `APPLY_*`, `NODE_POLL_INTERVAL_MS`, ...) goes through `extraEnv`; the root README lists them.
 
 ### Database Configuration (Optional)
 
@@ -99,9 +115,7 @@ redis:
     key: password
 ```
 
-With `enabled: false` the chart creates no sidecar, PVC or Service port for that component, and the reindex Job connects to the same external host. TLS connections (`rediss://`, PostgreSQL `sslmode`) are not supported by the indexer.
-
-On a fresh start and on reindex the indexer runs `FLUSHDB` on its Redis DB, so an external Redis must give it a logical DB (`redis.db`) that no other application uses.
+With `enabled: false` the chart creates no sidecar, PVC or Service port for that component. TLS connections (`rediss://`, PostgreSQL `sslmode`) are not supported by the indexer.
 
 ### Persistent Storage
 
@@ -167,10 +181,10 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 
 | Parameter                   | Description                    | Default |
 | --------------------------- | ------------------------------ | ------- |
-| `resources.requests.cpu`    | Minimum reserved CPU           | `100m`  |
-| `resources.requests.memory` | Minimum reserved memory        | `256Mi` |
-| `resources.limits.cpu`      | Maximum allowed CPU            | `500m`  |
-| `resources.limits.memory`   | Maximum allowed memory         | `512Mi` |
+| `resources.requests.cpu`    | Minimum reserved CPU           | `250m`  |
+| `resources.requests.memory` | Minimum reserved memory        | `512Mi` |
+| `resources.limits.cpu`      | Maximum allowed CPU            | `2`     |
+| `resources.limits.memory`   | Maximum allowed memory         | `4Gi`   |
 
 #### PostgreSQL (optional)
 
@@ -178,9 +192,9 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 
 | Parameter                                  | Description              | Default |
 | ------------------------------------------ | ------------------------ | ------- |
-| `database.resources.requests.cpu`          | Minimum reserved CPU     | `150m`  |
+| `database.resources.requests.cpu`          | Minimum reserved CPU     | `100m`  |
 | `database.resources.requests.memory`       | Minimum reserved memory  | `256Mi` |
-| `database.resources.limits.cpu`            | Maximum allowed CPU      | `400m`  |
+| `database.resources.limits.cpu`            | Maximum allowed CPU      | `500m`  |
 | `database.resources.limits.memory`         | Maximum allowed memory   | `512Mi` |
 
 #### Redis (optional)
@@ -199,93 +213,15 @@ Configurable CPU/Memory requests and limits for Verana Indexer container and, if
 ```bash
 helm upgrade --install idx ./verana-indexer-chart \
   -n your-namespace \
-  --set resources.requests.cpu=100m \
-  --set resources.requests.memory=256Mi \
-  --set resources.limits.cpu=500m \
-  --set resources.limits.memory=512Mi
+  --set resources.requests.cpu=250m \
+  --set resources.requests.memory=512Mi \
+  --set resources.limits.cpu=2 \
+  --set resources.limits.memory=4Gi
 ```
 
 ## Storage sizing
 
-The indexer keeps the full chain history and never prunes. Growth comes almost entirely
-from block production; transactions and business objects are marginal at current volumes.
-
-Measured with this indexer on verana-node v0.10.2 (3 validators, 5-6s block time):
-
-| What | Cost |
-| ---- | ---- |
-| Block, even empty | ~3.1 KiB |
-| Transaction | ~20-25 KiB |
-| Business object (ecosystem, credential schema, participant, corporation, DID) | ~1-3 KiB |
-
-That is **~1.4 GiB/month** of steady growth, plus **~3.1 GiB per million blocks** the
-chain has already produced when the indexer first syncs (it always indexes from block 1;
-testnet at ~4.9M blocks needs ~15 GiB up front).
-
-The `20Gi` default fits roughly the first year of a fresh chain. For longer lifetimes or
-older chains, expand the PVC over time: Kubernetes can grow a PVC in place but never
-shrink it.
-
-`DB_STORAGE_MAX_MB` (via `extraEnv`) makes the indexer stop crawling when the database
-exceeds that size; set it below the PVC size (e.g. `17408` for 20Gi), since the image
-default of `20480` equals the full volume.
-
-## Reindexing
-
-When you need to re-process all blocks from the beginning (e.g., after schema changes or data fixes), use the built-in reindex support instead of manually changing commands.
-
-### How it works
-
-1. A **pre-upgrade Helm hook Job** runs `pnpm reindex:prepare`, which:
-   - Empties every table that is rebuilt from blocks (transactions, events, module tables) and restarts their ID sequences
-   - Resets all service checkpoints to 0
-   - Leaves the schema unchanged and runs no migrations
-   - Preserves the `block` table (blocks are NOT re-fetched from RPC)
-2. The Job connects to the DB via the K8s Service name (not localhost)
-3. After the Job succeeds, the StatefulSet rolls out normally
-4. `pnpm start` picks up from the reset checkpoints and re-processes all blocks
-
-### Configuration
-
-| Parameter                          | Description                              | Default |
-| ---------------------------------- | ---------------------------------------- | ------- |
-| `reindex.enabled`                  | Enable the pre-upgrade reindex Job       | `false` |
-| `reindex.resources.requests.cpu`   | CPU request for the Job                  | `100m`  |
-| `reindex.resources.requests.memory`| Memory request for the Job               | `256Mi` |
-| `reindex.resources.limits.cpu`     | CPU limit for the Job                    | `500m`  |
-| `reindex.resources.limits.memory`  | Memory limit for the Job                 | `512Mi` |
-| `reindex.backoffLimit`             | Number of retries before marking failed  | `3`     |
-| `reindex.activeDeadlineSeconds`    | Timeout for the Job                      | `600`   |
-
-### Usage
-
-**Trigger a reindex:**
-
-```bash
-helm upgrade --set reindex.enabled=true <release> <chart> -n <namespace>
-```
-
-**After the upgrade completes, disable reindex for future upgrades:**
-
-```bash
-helm upgrade --set reindex.enabled=false <release> <chart> -n <namespace>
-```
-
-> **Important:** If you leave `reindex.enabled=true`, every subsequent `helm upgrade` will re-run the reindex Job. Always set it back to `false` after the reindex completes.
-
-### Local development
-
-For local development (outside K8s), you can still use the original commands:
-
-```bash
-# Full reindex with auto-restart (local dev)
-pnpm reindex:dev
-
-# Or just the DB reset step (no service startup)
-pnpm reindex:prepare:dev
-```
-
----
+The indexer keeps the full history and never prunes: every block with its transactions, every version of every entity, and an activity item for every change. The database grows with block production and with chain activity, so size `database.storage.size` from the chain you index and watch the volume after the first sync. Kubernetes can grow a PVC in place but never shrink it, so start modest and expand.
 
 ## Usage
 

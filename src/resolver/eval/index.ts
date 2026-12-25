@@ -1,0 +1,5 @@
+export { issuerAuthorization } from './authorization'
+export { Evaluator } from './evaluator'
+export { matchesQuery, normaliseWords } from './query'
+export { createResolver, credentialsOf, Resolver, resolve } from './resolve'
+export type * from './types'

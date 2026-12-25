@@ -1,0 +1,96 @@
+module	type	network	origins	source_msgs	closes	entities_affected	owner_milestone	status	spec_line
+ac	start_onboarding		TX,PROPOSAL	/verana.ac.v1.MsgStartOnboarding	/verana.ac.v1.MsgStartOnboarding	ACCREDITATION,PARTICIPATION_TRUST_DEPOSIT	M5a1	pending	1224
+ac	renew_onboarding		TX,PROPOSAL	/verana.ac.v1.MsgRenewOnboarding	/verana.ac.v1.MsgRenewOnboarding	ACCREDITATION	M5a1	pending	1225
+ac	validate_onboarding		TX,PROPOSAL	/verana.ac.v1.MsgValidateOnboarding	/verana.ac.v1.MsgValidateOnboarding	ACCREDITATION	M5a1	pending	1226
+ac	withdraw_onboarding_request		TX,PROPOSAL	/verana.ac.v1.MsgWithdrawOnboardingRequest	/verana.ac.v1.MsgWithdrawOnboardingRequest	ACCREDITATION,PARTICIPATION_TRUST_DEPOSIT	M5a1	pending	1227
+ac	create_root_accreditation		TX,PROPOSAL	/verana.ac.v1.MsgCreateRootAccreditation	/verana.ac.v1.MsgCreateRootAccreditation	ACCREDITATION,CREDENTIAL_SCHEMA,PARTICIPATION_TRUST_DEPOSIT	M5a1	pending	1228
+ac	self_create_accreditation		TX,PROPOSAL	/verana.ac.v1.MsgSelfCreateAccreditation	/verana.ac.v1.MsgSelfCreateAccreditation	ACCREDITATION,PARTICIPATION_TRUST_DEPOSIT	M5a1	pending	1229
+ac	set_accreditation_effective_until		TX,PROPOSAL	/verana.ac.v1.MsgSetAccreditationEffectiveUntil	/verana.ac.v1.MsgSetAccreditationEffectiveUntil	ACCREDITATION	M5a1	pending	1230
+ac	revoke_accreditation		TX,PROPOSAL	/verana.ac.v1.MsgRevokeAccreditation,/verana.ac.v1.MsgSlashParticipationTrustDeposit	/verana.ac.v1.MsgRevokeAccreditation	ACCREDITATION,PARTICIPATION_TRUST_DEPOSIT,CREDENTIAL_SCHEMA	M5a1	pending	1231
+ac	slash_participation_trust_deposit		TX,PROPOSAL	/verana.ac.v1.MsgSlashParticipationTrustDeposit	/verana.ac.v1.MsgSlashParticipationTrustDeposit	PARTICIPATION_TRUST_DEPOSIT,TRUST_DEPOSIT,ECOSYSTEM_BAR	M5a2	pending	1232
+ac	set_participation_exclusion		TX,PROPOSAL	/verana.ac.v1.MsgSetParticipationExclusion	/verana.ac.v1.MsgSetParticipationExclusion	PARTICIPATION_TRUST_DEPOSIT,ECOSYSTEM_BAR	M5a2	pending	1233
+ac	trigger_resolver		TX,PROPOSAL	/verana.ac.v1.MsgTriggerResolver	/verana.ac.v1.MsgTriggerResolver	VERIFIABLE_SERVICE	M5a1	pending	1234
+ac	credential_issuance		TX	/verana.ac.v1.MsgRecordCredentialIssuance	/verana.ac.v1.MsgRecordCredentialIssuance	EXCHANGE_RECORD,DIGEST	M6	pending	1235
+ac	credential_presentation		TX	/verana.ac.v1.MsgRecordCredentialPresentation	/verana.ac.v1.MsgRecordCredentialPresentation	EXCHANGE_RECORD	M6	pending	1236
+ac	expire_accreditation		END_BLOCK			ACCREDITATION,PARTICIPATION_TRUST_DEPOSIT,CREDENTIAL_SCHEMA	M5a1	pending	1237
+ac	expire_accreditation_skipped		END_BLOCK			ACCREDITATION	M5a1	pending	1238
+ac	update_accreditation_module_parameters		PROPOSAL	/verana.ac.v1.MsgUpdateParams	/verana.ac.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1239
+co	create_corporation		TX,PROPOSAL	/verana.co.v1.MsgCreateCorporation	/verana.co.v1.MsgCreateCorporation	CORPORATION,VERIFIABLE_SERVICE,GOVERNANCE_FRAMEWORK_VERSION,GOVERNANCE_FRAMEWORK_DOCUMENT,GROUP	M2	pending	1247
+co	update_corporation		TX,PROPOSAL	/verana.co.v1.MsgUpdateCorporation	/verana.co.v1.MsgUpdateCorporation	CORPORATION	M2	pending	1248
+co	set_sponsor		PROPOSAL	/verana.co.v1.MsgSetSponsor	/verana.co.v1.MsgSetSponsor	CORPORATION	M4	pending	1249
+cs	create_credential_schema		TX,PROPOSAL	/verana.cs.v1.MsgCreateCredentialSchema	/verana.cs.v1.MsgCreateCredentialSchema	CREDENTIAL_SCHEMA	M3a	pending	1257
+cs	update_credential_schema		TX,PROPOSAL	/verana.cs.v1.MsgUpdateCredentialSchema	/verana.cs.v1.MsgUpdateCredentialSchema	CREDENTIAL_SCHEMA	M3a	pending	1258
+cs	archive_credential_schema		TX,PROPOSAL	/verana.cs.v1.MsgArchiveCredentialSchema	/verana.cs.v1.MsgArchiveCredentialSchema	CREDENTIAL_SCHEMA	M3a	pending	1259
+cs	update_module_parameters		PROPOSAL	/verana.cs.v1.MsgUpdateParams	/verana.cs.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1260
+de	grant_delegate_authorization		TX,PROPOSAL	/verana.de.v1.MsgGrantDelegateAuthorization	/verana.de.v1.MsgGrantDelegateAuthorization	DELEGATE_AUTHORIZATION	M4	pending	1266
+de	revoke_delegate_authorization		TX,PROPOSAL	/verana.de.v1.MsgRevokeDelegateAuthorization	/verana.de.v1.MsgRevokeDelegateAuthorization	DELEGATE_AUTHORIZATION	M4	pending	1267
+de	grant_fee_allowance		TX,PROPOSAL	/verana.de.v1.MsgGrantDelegateAuthorization,/verana.vs.v1.MsgRegisterVerifiableService,/verana.vs.v1.MsgUpdateVerifiableService,/verana.co.v1.MsgCreateCorporation		FEE_GRANT	M4	pending	1268
+de	revoke_fee_allowance		TX,PROPOSAL	/verana.de.v1.MsgGrantDelegateAuthorization,/verana.vs.v1.MsgRegisterVerifiableService,/verana.vs.v1.MsgUpdateVerifiableService,/verana.co.v1.MsgCreateCorporation,/verana.de.v1.MsgRevokeDelegateAuthorization		FEE_GRANT	M4	pending	1269
+de	set_vs_account_authorization		TX,PROPOSAL	/verana.vs.v1.MsgRegisterVerifiableService,/verana.vs.v1.MsgUpdateVerifiableService,/verana.co.v1.MsgCreateCorporation		VERIFIABLE_SERVICE	M4	pending	1270
+de	revoke_vs_account_authorization		TX,PROPOSAL	/verana.vs.v1.MsgUpdateVerifiableService		VERIFIABLE_SERVICE	M4	pending	1271
+de	grant_sponsorship		PROPOSAL	/verana.de.v1.MsgGrantSponsorship	/verana.de.v1.MsgGrantSponsorship	SPONSORSHIP	M4	pending	1272
+de	revoke_sponsorship		TX,PROPOSAL	/verana.de.v1.MsgRevokeSponsorship	/verana.de.v1.MsgRevokeSponsorship	SPONSORSHIP,CORPORATION	M4	pending	1273
+de	sponsor_could_not_pay		TX,PROPOSAL	/verana.vs.v1.MsgRegisterVerifiableService,/verana.ec.v1.MsgCreateEcosystem,/verana.ac.v1.MsgStartOnboarding,/verana.ac.v1.MsgRenewOnboarding,/verana.ac.v1.MsgRecordCredentialIssuance,/verana.ac.v1.MsgRecordCredentialPresentation,/verana.td.v1.MsgRepaySlash		SPONSOR_FAILURE	M4	pending	1274
+di	store_digest		TX,PROPOSAL	/verana.di.v1.MsgStoreDigest	/verana.di.v1.MsgStoreDigest	DIGEST	M6	pending	1282
+di	revoke_digest		TX,PROPOSAL	/verana.di.v1.MsgRevokeDigest	/verana.di.v1.MsgRevokeDigest	DIGEST	M6	pending	1283
+di	expire_digest		TX,PROPOSAL,END_BLOCK	/verana.di.v1.MsgStoreDigest,/verana.ac.v1.MsgRecordCredentialIssuance		DIGEST	M6	pending	1284
+di	expire_digest_skipped		END_BLOCK			DIGEST	M6	pending	1285
+ds	close_epoch		END_BLOCK			EPOCH	M6	pending	1291
+ds	pay_validator		END_BLOCK			EPOCH,VALIDATOR	M6	pending	1292
+ds	update_module_parameters		PROPOSAL	/verana.ds.v1.MsgUpdateParams	/verana.ds.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1293
+ec	create_ecosystem		TX,PROPOSAL	/verana.ec.v1.MsgCreateEcosystem	/verana.ec.v1.MsgCreateEcosystem	ECOSYSTEM,GOVERNANCE_FRAMEWORK_VERSION,GOVERNANCE_FRAMEWORK_DOCUMENT	M3a	pending	1301
+ec	update_ecosystem		TX,PROPOSAL	/verana.ec.v1.MsgUpdateEcosystem	/verana.ec.v1.MsgUpdateEcosystem	ECOSYSTEM,ecosystem_vs_history	M3a	pending	1302
+ec	archive_ecosystem		TX,PROPOSAL	/verana.ec.v1.MsgArchiveEcosystem	/verana.ec.v1.MsgArchiveEcosystem	ECOSYSTEM	M3a	pending	1303
+gf	add_governance_framework_document		TX,PROPOSAL	/verana.gf.v1.MsgAddGovernanceFrameworkDocument	/verana.gf.v1.MsgAddGovernanceFrameworkDocument	GOVERNANCE_FRAMEWORK_VERSION,GOVERNANCE_FRAMEWORK_DOCUMENT,NETWORK_GOVERNANCE	M3b	pending	1311
+gf	increase_active_governance_framework_version		TX,PROPOSAL	/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion	/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion	GOVERNANCE_FRAMEWORK_VERSION,CORPORATION,ECOSYSTEM	M3b	pending	1312
+gf	increase_active_governance_framework_version	true	PROPOSAL	/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion	/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion	GOVERNANCE_FRAMEWORK_VERSION,NETWORK_GOVERNANCE	M3b	pending	1313
+gf	accept_governance_framework_version		TX,PROPOSAL	/verana.gf.v1.MsgAcceptGovernanceFrameworkVersion	/verana.gf.v1.MsgAcceptGovernanceFrameworkVersion	CORPORATION,ECOSYSTEM_ACCEPTANCE	M3b	pending	1314
+gf	accept_corporation_governance_framework		TX,PROPOSAL	/verana.gf.v1.MsgAcceptCorporationGovernanceFramework	/verana.gf.v1.MsgAcceptCorporationGovernanceFramework	DELEGATE_AUTHORIZATION	M4	pending	1315
+gf	update_module_parameters		PROPOSAL	/verana.gf.v1.MsgUpdateParams	/verana.gf.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1316
+poa	add_validator		PROPOSAL	/verana.poa.v1.MsgAddValidator	/verana.poa.v1.MsgAddValidator	VALIDATOR	M2	pending	1322
+poa	remove_validator		TX,PROPOSAL	/verana.poa.v1.MsgRemoveValidator,/verana.poa.v1.MsgSelfRemoveValidator	/verana.poa.v1.MsgRemoveValidator,/verana.poa.v1.MsgSelfRemoveValidator	VALIDATOR	M2	pending	1323
+td	mint_trust_units		TX,PROPOSAL	/verana.ac.v1.MsgValidateOnboarding,/verana.ac.v1.MsgRecordCredentialIssuance,/verana.ac.v1.MsgRecordCredentialPresentation		TRUST_DEPOSIT,PARTICIPATION_TRUST_DEPOSIT	M5a2	pending	1329
+td	slash_trust_deposit		PROPOSAL	/verana.td.v1.MsgSlashTrustDeposit	/verana.td.v1.MsgSlashTrustDeposit	TRUST_DEPOSIT	M5a2	pending	1330
+td	repay_slash		TX,PROPOSAL	/verana.td.v1.MsgRepaySlash	/verana.td.v1.MsgRepaySlash	TRUST_DEPOSIT,PARTICIPATION_TRUST_DEPOSIT,ECOSYSTEM_BAR	M5a2	pending	1331
+td	set_corporation_exclusion		PROPOSAL	/verana.td.v1.MsgSetCorporationExclusion	/verana.td.v1.MsgSetCorporationExclusion	TRUST_DEPOSIT	M5a2	pending	1332
+td	close_epoch		END_BLOCK			EPOCH,MODULE_PARAMS	M5a2	pending	1333
+td	update_module_parameters		PROPOSAL	/verana.td.v1.MsgUpdateParams	/verana.td.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1334
+vs	register_verifiable_service		TX,PROPOSAL	/verana.vs.v1.MsgRegisterVerifiableService	/verana.vs.v1.MsgRegisterVerifiableService	VERIFIABLE_SERVICE,vid_history	M2	pending	1342
+vs	update_verifiable_service		TX,PROPOSAL	/verana.vs.v1.MsgUpdateVerifiableService	/verana.vs.v1.MsgUpdateVerifiableService	VERIFIABLE_SERVICE	M2	pending	1343
+vs	rotate_verifiable_identifier		PROPOSAL	/verana.vs.v1.MsgRotateVerifiableIdentifier	/verana.vs.v1.MsgRotateVerifiableIdentifier	VERIFIABLE_SERVICE,vid_history	M2	pending	1344
+vs	update_module_parameters		PROPOSAL	/verana.vs.v1.MsgUpdateParams	/verana.vs.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1345
+xr	create_exchange_rate		PROPOSAL	/verana.xr.v1.MsgCreateExchangeRate	/verana.xr.v1.MsgCreateExchangeRate	EXCHANGE_RATE	M3a	pending	1351
+xr	update_exchange_rate		TX,PROPOSAL	/verana.xr.v1.MsgUpdateExchangeRate	/verana.xr.v1.MsgUpdateExchangeRate	EXCHANGE_RATE	M3a	pending	1352
+xr	set_exchange_rate_state		PROPOSAL	/verana.xr.v1.MsgSetExchangeRateState	/verana.xr.v1.MsgSetExchangeRateState	EXCHANGE_RATE	M3a	pending	1353
+xr	grant_exchange_rate_authorization		PROPOSAL	/verana.xr.v1.MsgGrantExchangeRateAuthorization	/verana.xr.v1.MsgGrantExchangeRateAuthorization	EXCHANGE_RATE_AUTHORIZATION	M3a	pending	1354
+xr	revoke_exchange_rate_authorization		PROPOSAL	/verana.xr.v1.MsgRevokeExchangeRateAuthorization	/verana.xr.v1.MsgRevokeExchangeRateAuthorization	EXCHANGE_RATE_AUTHORIZATION	M3a	pending	1355
+xr	update_module_parameters		PROPOSAL	/verana.xr.v1.MsgUpdateParams	/verana.xr.v1.MsgUpdateParams	MODULE_PARAMS	M1a	pending	1356
+xr	(none)		END_BLOCK			EXCHANGE_RATE	M3a	pending	1357
+sdk	message		TX,PROPOSAL,END_BLOCK				M1a	pending	1367
+sdk	cosmos.group.v1.EventCreateGroup		TX,PROPOSAL			GROUP	M2	pending	1368
+sdk	cosmos.group.v1.EventCreateGroupPolicy		TX,PROPOSAL			GROUP	M2	pending	1368
+sdk	cosmos.group.v1.EventUpdateGroup		TX,PROPOSAL			GROUP	M2	pending	1368
+sdk	cosmos.group.v1.EventUpdateGroupPolicy		TX,PROPOSAL			GROUP	M2	pending	1368
+sdk	cosmos.group.v1.EventLeaveGroup		TX,PROPOSAL			GROUP	M2	pending	1368
+sdk	cosmos.group.v1.EventSubmitProposal		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1368
+sdk	cosmos.group.v1.EventVote		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1368
+sdk	cosmos.group.v1.EventWithdrawProposal		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1368
+sdk	cosmos.group.v1.EventExec		TX,PROPOSAL			GROUP_PROPOSAL	M2	pending	1368
+sdk	cosmos.group.v1.EventProposalPruned		TX,PROPOSAL,END_BLOCK			GROUP_PROPOSAL	M2	pending	1368
+sdk	cosmos.group.v1.EventTallyError		TX,PROPOSAL,END_BLOCK			GROUP_PROPOSAL	M2	pending	1368
+sdk	set_feegrant		TX,PROPOSAL			FEE_GRANT	M4	pending	1369
+sdk	revoke_feegrant		TX,PROPOSAL			FEE_GRANT	M4	pending	1369
+sdk	use_feegrant		TX			FEE_GRANT	M4	pending	1369
+sdk	update_feegrant		TX			FEE_GRANT	M4	pending	1369
+sdk	tx		TX				M4	pending	1370
+sdk	transfer		TX,PROPOSAL,END_BLOCK				M5a1	skip	1371
+sdk	coin_spent		TX,PROPOSAL,END_BLOCK				M5a1	skip	1371
+sdk	coin_received		TX,PROPOSAL,END_BLOCK				M5a1	skip	1371
+sdk	burn		TX,END_BLOCK				M6	skip	1371
+sdk	create_validator		TX,PROPOSAL			VALIDATOR	M2	pending	1372
+sdk	complete_unbonding		END_BLOCK			VALIDATOR	M2	pending	1372
+sdk	slash		END_BLOCK			VALIDATOR	M2	pending	1373
+sdk	cosmos.authz.v1beta1.EventGrant		skip				M1a	skip	
+sdk	prune_feegrant		skip				M4	skip	
+poa	hold_validator_record		END_BLOCK			VALIDATOR	M2	pending	-
+poa	release_validator_record		END_BLOCK			VALIDATOR	M2	pending	-

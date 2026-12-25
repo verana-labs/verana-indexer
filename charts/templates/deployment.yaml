@@ -172,8 +172,6 @@ spec:
                 value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: CACHER
                 value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
-              - name: QUEUE_JOB_REDIS
-                value: {{ include "indexer.redisUrl" (list . .Values.redis.host) | quote }}
               - name: SERVICEDIR
                 value: dist/src/services
               - name: SERVICES
@@ -200,18 +198,40 @@ spec:
                 value: {{ .Values.database.port | default 5432 | quote }}
               - name: POSTGRES_DB
                 value: {{ .Values.database.db }}
-              - name: USE_HEIGHT_SYNC_CS
-                value: "true"
-              - name: USE_HEIGHT_SYNC_TR
-                value: "true"
-              - name: USE_HEIGHT_SYNC_TD
-                value: "true"
               - name: CORS_ENABLED
                 value: {{ .Values.cors.enabled | quote }}
               - name: CORS_ORIGINS
                 value: {{ .Values.cors.origins | quote }}
               - name: CORS_METHODS
                 value: {{ .Values.cors.methods | quote }}
+              - name: PORT
+                value: {{ .Values.apiPort | quote }}
+{{- with .Values.chain.rpc }}
+              - name: CHAIN_RPC
+                value: {{ . | quote }}
+{{- end }}
+{{- with .Values.chain.previousRpc }}
+              - name: PREVIOUS_CHAIN_RPC
+                value: {{ . | quote }}
+{{- end }}
+{{- with .Values.chain.genesisFile }}
+              - name: GENESIS_FILE
+                value: {{ . | quote }}
+{{- end }}
+{{- with .Values.chain.vprId }}
+              - name: VPR_ID
+                value: {{ . | quote }}
+{{- end }}
+{{- with .Values.chain.restUrl }}
+              - name: NODE_REST_URL
+                value: {{ . | quote }}
+{{- end }}
+{{- with .Values.chain.restUrls }}
+              - name: NODE_REST_URLS
+                value: {{ . | quote }}
+{{- end }}
+              - name: BLOCK_INTERVAL_MS
+                value: {{ .Values.chain.blockIntervalMs | quote }}
 {{- with .Values.extraEnv }}
 {{- toYaml . | nindent 14 }}
 {{- end }}

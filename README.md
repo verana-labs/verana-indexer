@@ -1,673 +1,174 @@
 # Verana Indexer
 
-The **Verana Indexer** is a specialized blockchain indexing service built on the [Horoscope V2](https://github.com/aura-nw/horoscope-v2/) framework, designed **exclusively** for the **Verana** decentralized trust ecosystem.
+The **Verana Indexer** indexes a Verana (VPR) chain from its genesis and serves its state, with its history, over HTTP and WebSocket APIs for wallets, applications and other services. It implements the Indexer v5 specification ([verana-labs/verana-spec](https://github.com/verana-labs/verana-spec), `v5/verana-indexer`).
 
-It not only indexes blocks, transactions, and accounts from Cosmos SDK-based blockchains, but also plays a **critical role** in the **Verifiable Trust** architecture by enabling **verifiable credential verification** and **trust resolution** for services and agents on the Verana network.
+The Verifiable Trust resolver (Resolve, List Changes, List Indexed DIDs, List Presented Credentials and their WebSocket) and the TRQP endpoint are part of this version.
 
-## Purpose & Scope
+## What it indexes
 
-While Horoscope V2 provides the base crawling and indexing capabilities, the Verana Indexer’s scope is broader:
+For every block from the genesis height the indexer reads the block and its results from a CometBFT node, decodes the messages and events and applies them, in block order, to PostgreSQL:
 
-- **Verana-Exclusive Integration** – Adapted to Verana’s governance, ecosystems, credential schemas, and participants.
-- **Trust Resolution Support** – Integrates with the Trust Resolver to validate credentials and return concise Proof-of-Trust results.
-- **Indexed trust state** – Exposes ecosystems, schemas, participants, and deposits via HTTP APIs for wallets and applications.
-- **Off-chain Enriched Index** – Bridges minimal on-chain records with rich off-chain metadata for high-performance queries.
+- the state of every VPR module at every height: corporations, groups and the council, governance frameworks, ecosystems, credential schemas, verifiable services, accreditations, participants and delegations, digests, trust deposits, exchange rates and records, distribution, and the module parameters;
+- an activity item for every change of an entity, with its history, and the events the specification names;
+- statistics, and a snapshot of the indexer state.
 
-## Overview Architecture
+State is versioned by block height, so every Get and List method answers for a past height. A genesis is seeded before the first block, for a first genesis and an exported one alike; an exported genesis starts a new segment of the same index.
 
-Indexer consists of multiple services.
-All services are small Node applications written in Typescript, built with [Moleculerjs](https://moleculer.services/) framework using [Moleculer TS base](https://github.com/aura-nw/moleculer-ts-base).
-The crawler servires utilize [Bull](https://github.com/OptimalBits/bull) for efficient queue management of crawling jobs.
+## Overview
 
-An overview of the architecture is shown below:
+Two Moleculer services on Node.js, written in TypeScript, backed by PostgreSQL and Redis:
 
-```mermaid
-flowchart LR
-    subgraph EXT["External"]
-        CLIENTS["REST Clients"]
-        BLOCKCHAIN["Verana Blockchain"]
-    end
+- `applier` (`src/services/core`) – reads blocks from the node (`src/core/fetch`), splits and applies them through the module handlers (`src/core`, `src/modules`) and follows the chain tip
+- `api` (`src/services/api`, `src/api`) – the read API: `/v5/<module>/...` routes, `/v5/verifiable-trust/*`, `/v5/trqp/*`, `/v5/indexer/*` (status, version, block height, params, events, changes, history, snapshot) and the WebSockets `/v5/indexer/subscribe` and `/v5/verifiable-trust/subscribe`. A few fields are read from the node's REST at the height asked (see Node requirements)
+- `src/migrations` – the schema, a baseline migration and four that follow; `src/scripts/migrate-if-needed.ts` runs them
+- `src/gen` – message codecs generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves
 
-    subgraph INDEXER["Verana Indexer"]
-        API["API Gateway"]
-        CRAWLERS["Crawler Services<br/>(block, tx, account, etc.)"]
-        PROCESSORS["Verana Processors<br/>(EC, CS, Participant, TD)"]
-        DB_SERVICES["Database Services<br/>(Query APIs)"]
-    end
+## Node requirements
 
-    subgraph INFRA["Infrastructure"]
-        REDIS["Redis<br/>Transporter | Cache | Queues"]
-        POSTGRES["PostgreSQL"]
-    end
+The indexer reads, for every block from the genesis `initial_height`, the block and its block results. The node it reads MUST hold both: `min-retain-blocks = 0` in `app.toml` and `discard_abci_responses = false` in the `[storage]` section of `config.toml`. A node started from a state-sync snapshot holds no earlier block and cannot serve a sync from genesis. Queries of current state cannot replace the blocks: an entry the chain deleted, and the attributes of past events, exist only there.
 
-    CLIENTS -->|HTTP| API
-    BLOCKCHAIN -->|RPC/LCD| CRAWLERS
-    BLOCKCHAIN -->|RPC/LCD| PROCESSORS
-    
-    API -.->|Moleculer Broker| DB_SERVICES
-    DB_SERVICES -->|Query| POSTGRES
-    
-    CRAWLERS -->|Create Jobs| REDIS
-    PROCESSORS -->|Create Jobs| REDIS
-    REDIS -->|Process Jobs| CRAWLERS
-    REDIS -->|Process Jobs| PROCESSORS
-    
-    CRAWLERS -->|Write| POSTGRES
-    PROCESSORS -->|Write| POSTGRES
+The fields the indexer proxies from the node for past blocks need the state of those blocks too, so the node behind `NODE_REST_URL` must be an archive node (`pruning = "nothing"`).
 
-    style API fill:#2196F3,stroke:#1976D2,stroke-width:3px,color:#fff
-    style POSTGRES fill:#4CAF50,stroke:#388E3C,stroke-width:3px,color:#fff
-    style REDIS fill:#F44336,stroke:#D32F2F,stroke-width:3px,color:#fff
-    style BLOCKCHAIN fill:#FF9800,stroke:#F57C00,stroke-width:3px,color:#fff
-    style CRAWLERS fill:#9C27B0,stroke:#7B1FA2,stroke-width:2px,color:#fff
-    style PROCESSORS fill:#00BCD4,stroke:#0097A7,stroke-width:2px,color:#fff
-    style DB_SERVICES fill:#607D8B,stroke:#455A64,stroke-width:2px,color:#fff
-```
+Endpoints used:
 
-**Architecture Overview:**
+| Endpoint | Use |
+| -------- | --- |
+| CometBFT RPC `status` | chain id, latest and earliest height |
+| CometBFT RPC `genesis`, `genesis_chunked` | the genesis document, unless `GENESIS_FILE` is set |
+| CometBFT RPC `block`, `block_results` | every block and its results, in HTTP batches |
+| Node REST `/cosmos/base/tendermint/v1beta1/node_info`, `/blocks/latest` | node version and height for the status routes |
+| Node REST `/ac/v1/beneficiaries`, `/de/v1/authz/get`, `/de/v1/sponsorship/get`, `/vs/v1/get`, `/poa/v1/council`, `/td/v1/params`, `/cosmos/feegrant/v1beta1/allowance/{granter}/{grantee}` | chain-proxied fields, queried at the height of the request (`x-cosmos-block-height`) |
 
-All services are **Moleculer microservices** that communicate via the **Moleculer broker** (using Redis as transporter). The system operates in two main flows:
-
-1. **Crawling Flow**: Crawler services fetch data from the blockchain, create jobs in Redis queues, and workers process these jobs to write indexed data to PostgreSQL.
-
-2. **API Flow**: REST clients call the API Gateway, which routes requests to database services via the Moleculer broker. Database services query PostgreSQL and return results.
-
-**Redis serves three purposes:**
-- **Transporter**: Enables Moleculer service-to-service communication
-- **Cache**: Provides caching layer for frequently accessed data
-- **Job Queues**: Stores and manages crawling jobs using Bull/BullMQ
-
-All services are stateless and can be scaled horizontally.
-
-## Services
-
-A list of services is shown below:
-
-- [**crawl-account**](./docs/services/crawl-account/crawl-account.md): get account auth and its balances
-- [**crawl-block**](./docs/services/crawl-block/crawl-block.md): get block from network and insert to DB
-- [**crawl-transaction**](./docs/services/crawl-transaction/crawl-tx.md): get transaction in a block and decode to readable
-- [**crawl-proposal**](./docs/services/crawl-proposal/crawl-proposal.md): get proposal and its status
-- [**crawl-validator**](./docs/services/crawl-validator/crawl-validator.md): get validator and their power event, signing info
-- [**crawl-genesis**](./docs/services/crawl-genesis/crawl-genesis.md): get state from genesis chunk
-- [**crawl-ec**](./docs/services/crawl-ec/crawl-ec.md): Crawl Ecosystem, governance frameworks, and track version changes.
-- [**crawl-cs**](./docs/services/crawl-cs//crawl-cs.md): Crawl all credential schema–related transactions and update their state in the database.
-- [**crawl-cs height-sync refactor**](./docs/services/crawl-cs/cs-height-sync.md): Height-based Credential Schema synchronization path (ledger-backed CS sync).
-- [**crawl-pp**](./docs/services/crawl-pp/crawl-pp.md): Crawl all participants related to Ecosystem and Credential Schema transactions, and synchronize their current state in the database.
-- [**crawl-pp height-sync refactor**](./docs/services/crawl-pp/crawl-pp.md#participant-height-sync-refactor): Height-based Participant synchronization path (ledger-backed Participant sync with runtime verification).
-- [**crawl-td**](./docs/services/crawl-td/crawl-td.md):This service is responsible for crawling and indexing all Trust Deposit states in the database to keep the data up to date.
-- [**handle-vote**](./docs/services/handle-vote/handle-vote.md): parse vote message
-
-## Database schema
-
-You can view detail database schema [here](./docs/database_schema.md)
+The REST endpoints are optional: without `NODE_REST_URL` the proxied fields are left out.
 
 ## Setup
 
-This setup guide is for **local development** and connecting to the **Verana testnet**. For production deployments or other networks, adjust the configuration accordingly.
-
-### 1) Install dependencies
+Requires Node 22 or newer, pnpm 10 and Docker (for PostgreSQL and Redis in development).
 
 ```bash
 pnpm i
-```
-
-### 2) Create your environment file
-
-```bash
 cp .env.example .env
-# then open .env and fill in the required values
-```
-
-### 3) Start infrastructure (PostgreSQL, Redis)
-
-```bash
 pnpm run docker:dev
 ```
 
-This will start the PostgreSQL and Redis containers in the background.
+`pnpm run docker:dev` starts PostgreSQL and Redis with Docker, runs the migrations and starts both services with hot reload. Make sure the ports are free. `pnpm run up`, `stop` and `down` manage only the `psql` and `redis` services of `docker/docker-compose.yml`.
 
-> **Note:** Make sure the required ports aren't already in use on your machine.
+Set `CHAIN_RPC` in `.env` to the RPC of the node to index; without it the default of `.env.example` applies, the Verana testnet RPC.
+
+Production:
+
+```bash
+pnpm run build && pnpm run migrate && pnpm start
+```
+
+Docker image and stack:
+
+```bash
+docker build -f docker/Dockerfile -t verana-indexer:dev .
+docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
+```
+
+`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC` (or `RPC_ENDPOINT`, which wins over the compose default), `NODE_REST_URL`, `PREVIOUS_CHAIN_RPC` and `VPR_ID` can be set in the environment of the compose command; `docker.env` sets no `CHAIN_RPC`, so that an explicit `RPC_ENDPOINT` is not shadowed. The Helm chart is in `charts/` (see `charts/README.md`).
+
+To replay recordings of a chain into an empty database: `pnpm exec tsx src/scripts/replay_cli.ts <recording.jsonl.gz>...`.
 
 ## Configuration
 
-### Environment Variables
-
-The application is configured through environment variables. See `.env.example` for a complete list.
-
-#### Mandatory Environment Variables
-
-These must be configured for the indexer to function:
-
-**Network Configuration:**
-- `CHAIN_ID` - The Verana chain ID (e.g., `vna-testnet-1`)
-- `RPC_ENDPOINT` - Blockchain RPC endpoint URL (e.g., `https://rpc.testnet.verana.network/`)
-- `LCD_ENDPOINT` - Blockchain LCD/REST API endpoint URL (e.g., `https://api.testnet.verana.network`)
-
-**Database Configuration:**
-- `POSTGRES_HOST` - PostgreSQL host address
-- `POSTGRES_PORT` - PostgreSQL port (default: `5432`)
-- `POSTGRES_USER` - PostgreSQL username
-- `POSTGRES_PASSWORD` - PostgreSQL password
-- `POSTGRES_DB` - PostgreSQL database name
-
-**Redis Configuration:**
-- `TRANSPORTER` - Redis connection string for Moleculer transporter (e.g., `redis://127.0.0.1:6379`)
-- `CACHER` - Redis connection string for caching (e.g., `redis://127.0.0.1:6379`)
-- `QUEUE_JOB_REDIS` - Redis connection string for job queues (e.g., `redis://127.0.0.1:6379`)
-
-#### Important Optional Variables
-
-These have sensible defaults but may need adjustment for specific deployments:
-
-- `MOLECULER_NAMESPACE` - Namespace for service isolation (default: `verana-indexer`)
-- `REDIS_DB_NUMBER` - Redis database number (default: `20`)
-- `PORT` - API Gateway port (default: `3001`)
-- `LOGLEVEL` - Logging level (default: `info`)
-- `NODE_ENV` - Environment mode: `development` or `production`
-- `SKIP_UNKNOWN_MESSAGES` - Set to `true` to allow indexer to continue processing unknown message types (test/debug mode only)
-
-#### Advanced Configuration
-
-Beyond the required variables, the indexer lets you fine‑tune most runtime behaviors through environment variables (see `.env.example`). The most commonly used groups are listed below.
-
-**Service bootstrap & migrations**
-- `SERVICEDIR` / `SERVICES` – Control which compiled service files Moleculer loads (`dist/src/services/**/*.service.js` in production, `src/services/**/*.service.ts` in development).
-- `MIGRATION_MODE` – Set to `lightweight` to force knex to use minimal pool sizes and longer acquire timeouts. The `src/scripts/migrate-if-needed.ts` script enforces this automatically so migrations can succeed on slow startup storage.
-
-**Extra network context**
-- `EVM_JSON_RPC` / `EVM_CHAIN_ID` – Optional EVM endpoint and chain ID that some services use when they need an EVM-compatible RPC.
-- `REDIS_DB_NUMBER` – Alternate Redis logical database when you need to isolate queues/caches.
-- `MOLECULER_NAMESPACE` – Overrides the default service namespace so multiple indexers can share the same Redis.
-
-**Safety & Validation**
-- `SKIP_UNKNOWN_MESSAGES` – Set to `true` to disable indexer stopping on unknown message types (use only for testing/debugging)
-
-**Database tuning**
-- `POSTGRES_POOL_MAX` – Upper bound for knex pool size. Increase for higher concurrency, decrease to protect light instances.
-- `POSTGRES_STATEMENT_TIMEOUT` – Milliseconds before PostgreSQL cancels long-running statements.
-- `POSTGRES_QUERY_TIMEOUT` / `DB_QUERY_TIMEOUT_MS` – Query timeout controls used by knex/helpers (`DB_QUERY_TIMEOUT_MS` takes precedence in helper logic).
-- `POSTGRES_CONNECTION_TIMEOUT` – Overrides the connection wait timeout (defaults to 60s unless `MIGRATION_MODE=lightweight` bumps it to 120s).
-- `POSTGRES_POOL_ACQUIRE_TIMEOUT`, `POSTGRES_POOL_CREATE_TIMEOUT`, `POSTGRES_POOL_DESTROY_TIMEOUT` – Knex/tarn pool timeout tuning.
-- `POSTGRES_DB_TEST` – Separate database name used when `NODE_ENV=test`.
-
-**Moleculer runtime**
-- `TRANSPORTER`, `CACHER`, `QUEUE_JOB_REDIS` – Independent Redis connection strings for service bus, cache, and Bull/BullMQ queues.
-- `SERIALIZER`, `LOGLEVEL`, `NAMESPACE`, `NODEID`, `DEFAULT_PREFIX` – Standard Moleculer knobs for serialization format, log verbosity, logical namespace, node ID prefix, and queue prefixes.
-- `REQUEST_TIMEOUT`, `RETRYPOLICY`, `RETRIES`, `RETRYDELAY`, `RETRYMAXDELAY`, `RETRYFACTOR`, `MAXCALLLEVEL` – Configure broker call behavior and retry policies.
-- `HEARTBEATINTERVAL`, `HEARTBEATTIMEOUT`, `CTXPARAMSCLONING`, `TRACKING_ENABLED`, `TRACKINGSHUTDOWNTIME`, `BALANCER_ENABLED`, `STRATEGY`, `PREFERLOCAL` – Fine-grained cluster controls (heartbeat cadence, context cloning, request tracking, load-balancer preferences).
-
-**Resiliency limits**
-- `BREAKER_ENABLED`, `BREAKERTHRESHOLD`, `BREAKERMINREQCOUNT`, `WINDOWTIME`, `HALFOPENTIME` – Circuit breaker thresholds for unstable dependencies.
-- `BULKHEAD_ENABLED`, `CONCURRENCY`, `MAXQUEUESIZE` – Bulkhead configuration that caps concurrent calls per action.
-- `RATE_LIMIT`, `RATE_LIMIT_WINDOW` – Moleculer rate limiter caps per action.
-
-**Observability**
-- `LOGGERTYPE`, `LOGGERCOLORS`, `LOGGERMODULECOLORS`, `LOGGERFORMATTER`, `LOGGERAUTOPADDING` – Fine grain logger output formatting.
-- `METRICS_ENABLED`, `METRICS_TYPE`, `METRICS_PORT`, `METRICS_PATH` – Control Prometheus/Console metrics exposure.
-- `TRACING_ENABLED`, `TRACING_TYPE`, `TRACING_ZIPKIN_URL`, `TRACING_COLORS`, `TRACING_WIDTH`, `TRACING_GUAGEWIDTH` – Trace exporters (Console/Zipkin) and formatting.
-
-**Height Sync Mode (CS & Ecosystem)**
-- `USE_HEIGHT_SYNC_CS` – Set to `true` (recommended/default in `.env.example`) to enable ledger-backed Credential Schema (CS) synchronization by block height. When `false`, the indexer uses the legacy CS message-processor path.
-- `USE_HEIGHT_SYNC_TR` – Set to `true` to enable the Ecosystem (EC) height-sync reconciliation path. When `true`, EC message handlers will reconcile their state against the authoritative ledger `/verana/ec/v1/get/{id}` response at the processed block height and then compute indexer-only aggregates (participants, stats, ecosystem/network counters). When `false` or unset, the indexer uses the legacy EC message-processor logic only.
-- See `docs/services/crawl-cs/cs-height-sync.md` for the CS flow, routing, and verification logs. A corresponding EC height-sync document can be added under `docs/services/crawl-ec/` following the same structure.
-
-**Participant (PP) Height-Sync Refactor**
-- `USE_HEIGHT_SYNC_PARTICIPANT` – Set to `true` (recommended/default in `.env.example`) to enable ledger-backed Participant synchronization by block height. When `false`, the indexer uses the legacy message-by-message Participant processor path.
-- Runtime verification is enabled in this mode:
-  - immediate compare at processed block height
-  - rolling multi-height verification window (3 heights)
-- See `docs/services/crawl-pp/crawl-pp.md` for flow and verification details.
-
-**Trust Deposit (TD) Height-Sync Refactor**
-- `USE_HEIGHT_SYNC_TD` – Set to `true` (recommended/default in `.env.example`) to enable ledger-backed Trust Deposit synchronization by block height (GET `/verana/td/v1/get/{id}` with `x-cosmos-block-height`). When unset or `false`, the indexer uses the legacy event/message processor path.
-- See `docs/services/crawl-td/td-height-sync.md` for flow, supported messages, and module layout.
-
-**Content gateways**
-- `IPFS_GATEWAY`, `REQUEST_IPFS_TIMEOUT`, `MAX_CONTENT_LENGTH_BYTE`, `MAX_BODY_LENGTH_BYTE`, `S3_GATEWAY` – Timeouts and size caps used when fetching off-chain artifacts from IPFS/S3 during DID or credential syncing.
-
-**Miscellaneous**
-- `ADD_INTER_NAMESPACE_MIDDLEWARE`, `VALIDATOR_ENABLED` – Feature flags for cross-namespace middleware and validator logic.
-- `DB_STORAGE_MAX_MB`, `NODE_MEMORY_CRITICAL_MB`, `NODE_MEMORY_RESUME_MB` – Health guard thresholds for DB growth and crawler memory pressure.
-
-Refer to the [Moleculer configuration reference](https://moleculer.services/docs/0.14/configuration.html) if you need to drill into any of these settings.
-
-### Crawl Performance Optimization
-
-Recent crawler tuning introduced a **bounded, multiplier-based speed scaling layer** to improve reindex throughput without changing crawler architecture or removing memory protections.
-
-This refactor was required because static crawl timings and conservative batch/concurrency defaults made reindexing slower than necessary on healthy systems, while fully unbounded scaling would create instability (DB pressure, RPC saturation, heap spikes).
-
-#### Design Goals
-
-- Make **reindex mode** materially faster than the previous defaults
-- Keep **fresh mode** conservative and stable
-- Preserve memory safety for a **4GB Node.js heap**
-- Prevent runaway scaling (no unbounded multipliers, no infinite math)
-- Keep behavior predictable under load by using hard caps
-
-#### Multiplier-Based Scaling (Bounded)
-
-Crawler speed helpers now scale three dimensions using a mode-aware multiplier:
-
-- **Delay** (`applySpeedToDelay`) -> lower delay as multiplier increases
-- **Batch size** (`applySpeedToBatchSize`) -> larger batches as multiplier increases
-- **Concurrency** (`getRecommendedConcurrency`) -> more parallel workers/chunks where supported
-
-Scaling is intentionally **bounded**:
-
-- Inputs are sanitized (invalid/non-finite values fall back to safe defaults)
-- Results are clamped with mode-specific caps
-- Reindex uses a direct scaling path (`base / multiplier`, `base * multiplier`) with bounded limits
-
-This keeps tuning aggressive enough for reindexing while avoiding unstable configurations such as accidental `1000x` amplification.
-
-#### Fresh vs Reindex Modes
-
-**Fresh mode (initial/live-safe mode)**
-- Prioritizes stability and predictable load
-- Uses a conservative effective multiplier cap (currently `10x`)
-- Keeps existing service behavior and pacing intentionally conservative
-
-**Reindex mode (historical catch-up/rebuild mode)**
-- Uses a more aggressive direct-scaling multiplier path
-- Applies higher caps for delay reduction, batch size, and concurrency
-- Still respects memory guards and health-based throttling when the system is degraded/critical
-
-#### Effective Caps (Current Defaults)
-
-**Fresh mode caps**
-- Effective multiplier cap: `10`
-- Max batch size: `600`
-- Max concurrency: `40`
-- Minimum delay: `5ms`
-
-**Reindex mode caps**
-- Effective multiplier cap: `80`
-- Max batch size: `1000`
-- Max concurrency: `60`
-- Minimum delay: `1ms`
-
-These are **hard caps** in the helper layer and are used to prevent runaway scheduling and memory pressure.
-
-#### Delay Reduction Logic
-
-Delay is reduced using bounded division:
-
-- `adjustedDelay = floor(baseDelay / effectiveMultiplier)`
-- Then clamped to a mode-specific minimum (`5ms` fresh, `1ms` reindex`)
-
-This keeps reindex behavior close to a simple aggressive model while preventing zero/negative scheduling intervals.
-
-#### Memory Safety (4GB Heap Safe)
-
-The optimization is designed to remain **bounded** and work with existing safety controls for a **4GB-class heap**:
-
-- Hard caps for concurrency and batch size
-- Existing heap/memory guards in crawler loops
-- Health-based throttling when system health is `degraded` or `critical`
-- No architectural changes such as `worker_threads`
-- No full-dataset `Promise.all(...)` introduced by the refactor
-
-In practice, reindex speed is increased when the system is healthy, but the crawler can still slow itself down when memory or DB pressure rises.
-
-#### Why Bounded Scaling (Instead of Unbounded “Fast Mode”)
-
-Unbounded scaling is unsafe in production because crawler throughput is limited by more than CPU:
-
-- RPC provider latency and rate limits
-- PostgreSQL connection pool and statement timeouts
-- Heap growth during decode/insert pipelines
-- Queue scheduling overhead
-
-A bounded scaling model gives a predictable tuning envelope and reduces the risk of oscillation, OOM conditions, and cascading retries.
-
-#### Environment Variable Configuration
-
-The multiplier layer is controlled with environment variables:
-
-- `CRAWL_SPEED_MULTIPLIER`
-  - Base multiplier for **fresh mode**
-  - Parsed as a positive number and capped in parsing (current parser max for fresh path input: `20`)
-  - Effective result is still capped by fresh-mode limits
-
-- `CRAWL_SPEED_MULTIPLIER_REINDEX`
-  - Base multiplier for **reindex mode**
-  - Used to scale reindex delay/batch/concurrency more aggressively
-  - Parsed as a positive number and capped in parsing (current parser max: `100`)
-  - Effective result is still capped by reindex-mode limits
-
-**Recommended configuration approach (production):**
-
-1. Start with defaults (no env override)
-2. Increase `CRAWL_SPEED_MULTIPLIER_REINDEX` gradually
-3. Monitor heap usage, DB connection usage, and statement timeouts
-4. Keep `CRAWL_SPEED_MULTIPLIER` conservative for fresh mode
-
-**Important notes**
-- These variables influence helper-based scaling, but some services may also apply health-aware throttling.
-- Setting very large values does not produce proportional speedups due to hard caps and safety guards.
-- Avoid setting values to non-numeric strings.
-- Reindex uses direct multiplier scaling with bounded caps; monitor heap/DB/RPC telemetry after changes.
-
-### Chain Configuration (`config.json`)
-
-The `src/config.json` file contains chain-specific and job-specific configuration:
-
-**Chain Information:**
-- `chainName` - Chain identifier
-- `networkPrefixAddress`, `consensusPrefixAddress`, `validatorPrefixAddress` - Address prefixes
-- `networkDenom` - Native denomination (e.g., `uvna`)
-
-**Crawling Job Configuration:**
-Each service has its own configuration section (e.g., `crawlBlock`, `crawlTransaction`, etc.) that controls:
-- Crawling intervals and timing
-- Batch sizes and chunk sizes
-- Retry policies
-- Start blocks for initial sync
-
-**What to modify for different deployments:**
-- Chain-specific settings (prefixes, denomination) if deploying to a different Verana network variant
-- Crawling job intervals and batch sizes based on network performance and requirements
-- Start blocks if you need to reindex from a specific block height
-
-For most Verana deployments, the default configuration should work without modification.
-
-## Deployment Configuration
-
-The Verana Indexer is designed specifically for the Verana blockchain. For different Verana network deployments (e.g., testnet vs mainnet), you typically only need to adjust:
-
-1. **Environment Variables** - Update network endpoints (`RPC_ENDPOINT`, `LCD_ENDPOINT`, `CHAIN_ID`) and database credentials
-2. **Chain Settings in `config.json`** - If the network uses different address prefixes or denomination, update:
-   - `networkPrefixAddress`
-   - `consensusPrefixAddress`
-   - `validatorPrefixAddress`
-   - `networkDenom`
-
-The crawling job configurations in `config.json` (intervals, batch sizes, etc.) are usually fine with defaults, but can be tuned based on network performance requirements.
-
-## Reindexing
-
-When transaction or module data needs to be rebuilt while preserving block data, you can use the reindexing script.
-
-### Quick Commands
-
-**Development:**
-```bash
-pnpm run reindex:dev
-```
-
-**Production:**
-```bash
-pnpm run reindex
-```
-
-### What It Does
-
-The reindexing script:
-- Preserves the block data, the checkpoint tables and the migration records
-- Empties every other table and restarts its ID sequence from 1 (no table is dropped, the schema does not change)
-- Resets the checkpoints and sets `crawl:block` to the highest block, in the same database transaction
-- Backs up and removes `genesis.json` for re-fetch
-
-### Memory Optimization
-
-Both scripts use optimized Node.js flags:
-
-```json
-{
-  "start": "node --max-old-space-size=8192 --max-semi-space-size=256 --expose-gc ...",
-  "dev": "NODE_OPTIONS=\"--import=tsx --max-old-space-size=8192 --expose-gc\" ..."
-}
-```
-
-### Process Flow
-
-1. **Connect to database** (waits up to 60s)
-2. **Reset data** (empties every table that is rebuilt from blocks, restarts the IDs from 1, and resets the checkpoints with crawl:block at the highest block)
-3. **Handle genesis** (backup and remove genesis.json)
-
-### After Reindexing
-
-The indexer will:
-- Start from highest block in database
-- Skip fetching existing blocks from RPC
-- Process all blocks through module processors
-- Only fetch NEW blocks from RPC
-
-**Example:**
-- Database has blocks 0-100,000
-- Reindex sets checkpoint to 100,000
-- Block crawler fetches 100,001+ from RPC
-- Module processors handle 0-100,000 from database
-
-### Important Notes
-
- **Always backup your database before running reindexing**
-
-The script will:
-1. Empty all transaction and event tables
-2. Empty all module tables
-3. Reset the checkpoints (sets crawl:block to highest block)
-
-**For detailed documentation, see [REINDEX.md](./REINDEX.md)**
-
-### Full Documentation
-
-For detailed information about the reindexing process, architecture, and troubleshooting, see:
-- [Reindexing Architecture Documentation](./docs/reindexing-architecture.md)
-
-## Verifiable Trust Resolve API (HTTP)
-
-The Verana Indexer exposes the Verifiable Trust resolver following the `IDX-VT-QRY-1` spec.
-
-**Endpoint:** `POST /v4/verifiable-trust/resolve`
-
-### Selectors (opt-in sections)
-
-Set in the JSON request body; each section is omitted unless its selector is provided:
-
-- `corporation` (boolean) — the Corporation whose `did` equals the resolved DID (`id`, `policyAddress`, `deposit`, slash history, active CGF).
-- `participations` (boolean | `{ states[] }`) — Credential Schemas the DID participates in. Defaults to `ACTIVE`; filter via `states` (`ACTIVE`, `FUTURE`, `INACTIVE`, `EXPIRED`, `REVOKED`, `SLASHED`, `REPAID`).
-- `ecsCredentials` (boolean) — ECS credentials extracted from the DID's linked-VPs, with `credentialSubject` claims, `validFrom`/`validUntil`.
-- `services` (boolean) — non-`LinkedVerifiablePresentation` service entries from the DID Document.
-- `presentations` (boolean | `{ unresolvableCredentialIds, invalidCredentialIds }`) — per-VP credential summaries.
-- `ecosystems` (boolean | `{ includeArchived, credentialSchemas }`) — aggregate metrics for the Ecosystems the DID controls.
-
-### Example request
+Everything is set through environment variables. `.env.example` lists them all with their defaults. A `.env` file in the working directory is read first, then `.env.example` fills any gap, so a value set in `.env.example` is the default of every run.
+
+**Chain**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `CHAIN_RPC` | CometBFT RPC of the node; `RPC_ENDPOINT` is used when it is not set | `https://rpc.testnet.verana.network/` (`.env.example`) |
+| `PREVIOUS_CHAIN_RPC` | RPC of the node of the chain before an exported genesis, read once up to its last block | none |
+| `GENESIS_FILE` | genesis file read instead of the node's genesis | none |
+| `VPR_ID` | `vpr_id` when the genesis carries none | the chain id of the first segment |
+| `NODE_REST_URL` | REST of the node for the chain-proxied fields | none |
+| `NODE_REST_URLS` | JSON object of earlier chain ids to their REST URLs | none |
+| `PROXY_CONCURRENCY` | node calls of the API in flight at once, a whole number of at least 1 | `32` |
+| `BLOCK_INTERVAL_MS` | expected block interval of the chain, announced as `block_interval_ms`; subscribers take twice it as the liveness timeout and the status route takes three times it (at least 30 s) as the heartbeat age limit | `6000` |
+| `NODE_POLL_INTERVAL_MS` | how often the applier reads the node for a new block, and the wait of the API's fallback poll and of the subscription retries | `1000` |
+| `APPLY_COMMIT_BLOCKS`, `APPLY_COMMIT_MS` | a commit closes after this many blocks or milliseconds | `500`, `2000` |
+| `PREFETCH_BYTES` | bytes of fetched blocks held ahead of the applier | `67108864` |
+| `PARTITION_STEP` | block height range of one partition of the block tables; fixed once the tables exist | `1000000` |
+
+**Resolver**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `ECS_WHITELIST` | Entries of the WL-ECS list, comma or space separated, each `ID@TIME`: a decimal id of the indexed VPR (not a DID) and the time the operator listed it (`dateTimeStamp`, a value with no offset is UTC). An entry with no time or an invalid one is void, as is one whose Ecosystem does not exist or was created after the time. An item whose id is not an id stops the start; each change of the entries is kept as a version that is in force from the next block, and the ids in force are shown by Get Indexer Status | empty |
+| `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses; a public network must leave it off | `false` |
+| `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | fetches in flight at once, and per host | `32`, `4` |
+
+**API**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `PORT` | HTTP and WebSocket port | `3001` |
+| `API_REQUEST_TIMEOUT_MS` | per-request deadline; past it the answer is 503 | `10000` |
+| `API_RETRY_AFTER_SECONDS` | `Retry-After` of a 503 | `5` |
+| `API_MAX_BODY_BYTES` | POST bodies larger than this are 413 | `8388608` |
+| `API_READ_POOL_MAX` | connections of the read pool of the API, one per request in flight | `32` |
+| `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` | a subscriber whose send buffer stays over the byte limit for the window is closed with 1011 | `8388608`, `10000` |
+| `WS_MAX_MESSAGE_BYTES` | WebSocket frames larger than this close the connection with 1009 | `8388608` |
+| `WS_MAX_CONNECTIONS` | subscription connections; new peers over the limit are closed with 1013 | `10000` |
+| `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` | CORS answered by the gateway; set `CORS_ENABLED=false` when a proxy in front adds the headers | `true`, `*`, `GET,POST,OPTIONS` |
+
+**Database and Redis**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | the database | `localhost`, none, none, none, `verana_testnet1` |
+| `POSTGRES_POOL_MAX` | pool of the services | `100` |
+| `POSTGRES_STATEMENT_TIMEOUT`, `POSTGRES_QUERY_TIMEOUT` | milliseconds | `600000` |
+| `POSTGRES_CONNECTION_TIMEOUT`, `POSTGRES_POOL_ACQUIRE_TIMEOUT`, `POSTGRES_POOL_CREATE_TIMEOUT`, `POSTGRES_POOL_DESTROY_TIMEOUT` | pool timeouts, milliseconds | `60000`, `60000`, `30000`, `5000` |
+| `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS` | idle-in-transaction timeout of a connection | `30000` |
+| `DB_QUERY_TIMEOUT_MS`, `HEAVY_BROKER_CALL_TIMEOUT_MS` | timeouts of heavy queries and calls | `120000`, `600000` |
+| `MIGRATION_MODE=lightweight` | minimal pool sizes; `src/scripts/migrate-if-needed.ts` sets it | unset |
+| `TRANSPORTER`, `CACHER` | Redis URLs of the service bus and the cache, e.g. `redis://127.0.0.1:6379` | none |
+
+**Runtime and logging**
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `NODE_ENV` | `production`, `development` or `test` | none |
+| `SERVICEDIR`, `SERVICES` | service files Moleculer loads (`dist/src/services` and `**/*.service.js` in production, `src/services/` and `**/*.service.ts` in development) | none |
+| `NAMESPACE`, `NODEID` | Moleculer namespace and node id prefix; give each indexer on a shared Redis its own namespace | none |
+| `LOGLEVEL`, `LOGGERTYPE`, `LOGGERCOLORS`, `LOGGERMODULECOLORS`, `LOGGERFORMATTER`, `LOGGERAUTOPADDING` | console logging | `info`, `Console`, `true`, `false`, `full`, `false` |
+| `LOG_TO_CONSOLE`, `LOG_TO_FILE`, `LOG_FILE_PATH`, `LOG_DIR`, `ERROR_LOG_FILE` | log capture of `src/scripts/global-log-capture.mjs` | `true`, `false`, `logs/errors.log` |
+| `METRICS_ENABLED`, `METRICS_TYPE`, `METRICS_PORT`, `METRICS_PATH` | Moleculer metrics (`.env.example` turns them off) | `1`, `Prometheus`, `3030`, `/metrics` |
+| `TRACING_ENABLED`, `TRACING_TYPE`, `TRACING_ZIPKIN_URL`, `TRACING_COLORS`, `TRACING_WIDTH`, `TRACING_GUAGEWIDTH` | Moleculer tracing | `false`, `Console`, `http://zipkin:9411`, `true`, `100`, `40` |
+| `GITHUB_RUN_NUMBER`, `BUILD_NUMBER`, `CI_PIPELINE_IID` | the first one set is the build number of the version string | none |
+| `SERIALIZER`, `REQUEST_TIMEOUT`, `RETRYPOLICY`, `RETRIES`, `RETRYDELAY`, `RETRYMAXDELAY`, `RETRYFACTOR`, `MAXCALLLEVEL`, `HEARTBEATINTERVAL`, `HEARTBEATTIMEOUT`, `CTXPARAMSCLONING`, `TRACKING_ENABLED`, `TRACKINGSHUTDOWNTIME`, `BALANCER_ENABLED`, `STRATEGY`, `PREFERLOCAL`, `BREAKER_ENABLED`, `BREAKERTHRESHOLD`, `BREAKERMINREQCOUNT`, `WINDOWTIME`, `HALFOPENTIME`, `BULKHEAD_ENABLED`, `CONCURRENCY`, `MAXQUEUESIZE` | Moleculer broker settings, see the [configuration reference](https://moleculer.services/docs/0.14/configuration.html) | see `.env.example` |
+
+The test suites read `POSTGRES_DB_TEST`, `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD`, `TEST_DB_NAME` and `TEST_REDIS_URL`.
+
+## Tests
+
+Jest runs four projects with one worker:
 
 ```bash
-curl -X POST http://localhost:3001/v4/verifiable-trust/resolve \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "did": "did:webvh:Qm...:dm.chatbot.demos.2060.io",
-    "corporation": true,
-    "ecsCredentials": true,
-    "services": true,
-    "participations": { "states": ["ACTIVE"] },
-    "presentations": true,
-    "ecosystems": true
-  }'
+pnpm run test:unit     # no database
+pnpm run test:db       # needs PostgreSQL
+pnpm run test:spec     # the specification, over recorded chains and the API, needs PostgreSQL
+pnpm run test:replay   # replays of recordings of a real chain
 ```
 
-### Example response (trimmed)
+The `db` and `spec` projects connect through `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASSWORD` and `TEST_DB_NAME`; unset values fall back to `localhost` and the `POSTGRES_*` settings, with `POSTGRES_DB_TEST` as the database. The database is created when it is missing. When any of `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME` or `TEST_DB_USER` is set, the database counts as externally configured: no Docker service is started and the suite fails fast if PostgreSQL is unreachable. When none is set and PostgreSQL is unreachable, the suite starts `psql` (and `redis`, unless `TEST_REDIS_URL` is set) from `docker/docker-compose.yml`, and refuses if a container with the same fixed name belongs to another compose project.
 
-```json
-{
-  "did": "did:webvh:Qm...:dm.chatbot.demos.2060.io",
-  "trusted": true,
-  "evaluatedAtTime": "2026-06-16T19:25:04.222Z",
-  "evaluatedAtBlock": 2254,
-  "expiresAtTime": "2026-06-16T20:25:04.222Z",
-  "corporationId": 3,
-  "corporation": { "id": 3, "policyAddress": "verana1...", "deposit": "0uvna", "cgf": { "version": 1, "documents": [], "activeSince": "2026-06-16T16:18:08.593Z" } },
-  "participations": [],
-  "ecosystems": [ { "id": 3, "corporationId": 3, "archived": false, "egf": { "version": 1, "documents": [] }, "issuedCredentials": 0, "verifiedCredentials": 0 } ],
-  "ecsCredentials": [ { "ecsSchema": "ServiceCredential", "ecsSchemaVersion": "", "credentialSchemaId": 0, "issuerParticipantId": 0, "ecosystemId": 0, "participantId": 0, "validFrom": "2026-06-16T19:25:04.222Z", "validUntil": "2026-06-17T19:25:04.222Z", "credentialSubject": { "id": "did:webvh:Qm...", "name": "Chatbot Agent", "type": "VerifiableService" } } ],
-  "presentations": [ { "id": "https://.../vp.json", "serviceId": "did:webvh:Qm...#whois", "vtcCredentials": [] } ],
-  "services": [ { "id": "did:webvh:Qm...#did-communication", "type": "did-communication", "serviceEndpoint": "wss://dm.chatbot.demos.2060.io" } ]
-}
-```
+CI (`.github/workflows/test.yml`) runs the projects in parallel jobs, each with its own PostgreSQL and Redis: `unit`, `db` in 3 shards, `spec` in 10 and `replay` in 8 (`jest --selectProjects <project> --shard=<i>/<n>`). A job checks that every `*.spec.ts` file belongs to a project, and the `test` job passes only when every shard does. When a project grows, raise its shard count in the matrix.
 
-The full request/response contract is published in [`docs/api/openapi.json`](./docs/api/openapi.json) (`ResolutionResponse`) and the normative JSON Schemas under [`docs/api/schemas/v4/vt/`](./docs/api/schemas/v4/vt/).
-
-### ECS ecosystem allowlist (optional)
-
-The allowlist implements [WL-ECS]: it *restricts* which Ecosystems may define an Essential Credential
-Schema. It is not a switch that turns the trust evaluation on — the resolver answers every request
-without it — but leaving it empty weakens what the answer means.
-
-Left empty — the default — the allowlist is not enforced and **any** Ecosystem qualifies, so a
-credential counts as an ECS whenever its schema matches one of the five ECS v4 reference digests.
-Filled in, a credential whose schema belongs to an Ecosystem outside the list stops counting as an
-ECS and degrades to a regular Verifiable Trust Credential.
-
-> **Set it on any deployment whose `trusted` verdict is consumed by third parties.** Those five
-> reference digests are public and fixed, so an unlisted Ecosystem can publish a byte-identical
-> Credential Schema, authorise itself as its issuer, anchor the `digestJCS`, and issue itself the
-> ECS-SERVICE and ECS-ORG credentials the evaluation looks for. With no allowlist the resolver has
-> nothing to reject that with, and answers `trusted: true`. The barrier is the on-chain deposit, not
-> cryptography. [WL-ECS] places this obligation on Verifiable Services and User Agents rather than on
-> indexers, so it is not a conformance requirement here — but this indexer publishes the verdict they
-> would otherwise compute themselves.
-
-Set it through the environment variable `ECS_ECOSYSTEM_DIDS` — in `.env` for a local run, or in
-`docker/docker.env` for the container, which is the only env file the compose stack loads:
+## Checks
 
 ```bash
-ECS_ECOSYSTEM_DIDS=did:webvh:Qm...:ecs-ecosystem.example.network
-# several Ecosystems, comma-separated:
-ECS_ECOSYSTEM_DIDS=did:webvh:Qm...:a.example.network,did:webvh:Qm...:b.example.network
+pnpm run check-types
+pnpm run check-format
+pnpm run build
 ```
 
-The values are the DIDs of the Ecosystems themselves, not their numeric ids. Each one is paired with
-every configured Verifiable Public Registry, which is derived from `CHAIN_ID`.
+## Deployment
 
-`src/config.json` carries the same setting under `resolver.ecsEcosystems`, but that file is compiled
-into the build and is not exposed as a deployment surface — treat it as the source default. It ships
-empty, so the environment variable is what takes effect. Note the precedence if you ever change it:
-**a non-empty `resolver.ecsEcosystems` silently overrides `ECS_ECOSYSTEM_DIDS`.**
+The Docker image is built from `docker/Dockerfile`; the Helm chart is in `charts/` (see `charts/README.md`). For a different network set `CHAIN_RPC`, `NODE_REST_URL` and the database credentials.
 
-Two consequences worth knowing before enabling it:
-
-- **It requires the embedded registry adapter.** Resolving which Ecosystem created a schema is a
-  registry lookup, so combining a non-empty allowlist with `resolver.useEmbeddedRegistryAdapter: false`
-  leaves every DID untrusted: each credential is reported under `failedCredentials` with
-  `ecsEcosystems requires a registry adapter to resolve the Ecosystem that created a schema`.
-- **It changes the shape of `presentations`, not just the verdict.** ECS credentials are reported under
-  `ecsCredentials` and excluded from `presentations[].vtcCredentials`. Once the allowlist is enforced,
-  ECS-shaped credentials from unlisted Ecosystems are no longer treated as ECS and therefore start
-  appearing in `vtcCredentials`.
-
-## Real-Time Event API (WebSocket)
-
-The Verana Indexer streams persisted indexer events over a **WebSocket** following the `IDX-INDEXER-SUB-1` spec.
-The client opens the socket, sends a JSON `subscribe` control message, and then receives one
-`block` envelope per processed block. HTTP replay for catch-up lives at `GET /verana/indexer/v1/events`.
-
-**WebSocket URL:** `ws://localhost:3001/v4/indexer/subscribe` (use a WebSocket client, not a plain HTTP GET).
-
-### Connect / `ready`
-
-Immediately after the upgrade, before any `subscribe`, the server sends a `ready` message. `block`
-is the height of the **next** block it will deliver (`lastProcessedBlock + 1`); use `block - 1` as the
-catch-up cursor. `blockIntervalMs` is the expected block interval (treat `2 ×` it as the liveness timeout).
-
-```json
-{ "type": "ready", "block": 123457, "blockTime": "2025-01-15T10:30:00Z", "blockIntervalMs": 6000 }
-```
-
-### Subscribe control message
-
-The first control message MUST be a `subscribe`. Both filters are optional:
-
-```json
-{ "action": "subscribe", "dids": ["did:web:agent.example"], "corporationId": 42 }
-```
-
-- **`dids[]`** — union of DIDs: delivers events for any resource whose primary DID is in the list
-  (`Corporation.did`, `Ecosystem.did`, `Participant.did`), plus one-hop validator-tree matches.
-- **`corporationId`** — delivers every event owned by that Corporation (its entities + one-hop validator match).
-- **Both present** → **intersection** (events matching both). **Both absent** → **wildcard** (every event).
-
-Send `{ "action": "unsubscribe" }` (or close the socket) to stop. A new `subscribe` replaces the active filter.
-
-### Block message (server → client)
-
-One `block` envelope is sent **per processed block**, in strictly increasing `block` order. `events[]` is
-empty when nothing matches — an empty envelope still acts as a per-block **heartbeat** for gap detection.
-Each entry is an `IndexerTransactionEvent`, ordered by `(payload.tx_index, payload.message_index)`.
-
-```json
-{
-  "type": "block",
-  "block": 123457,
-  "blockTime": "2025-01-15T10:31:00Z",
-  "events": [
-    {
-      "type": "indexer-event",
-      "event_type": "StartParticipantOP",
-      "did": "did:web:agent.example",
-      "block_height": 123457,
-      "tx_hash": "A1B2C3",
-      "timestamp": "2025-01-15T10:31:00Z",
-      "payload": {
-        "module": "participant",
-        "action": "StartParticipantOP",
-        "message_type": "/verana.pp.v1.MsgStartParticipantOP",
-        "tx_index": 0,
-        "message_index": 0,
-        "sender": "verana1...",
-        "related_dids": ["did:web:agent.example"],
-        "entity_type": "Participant",
-        "corporation_id": 42,
-        "related_corporation_ids": []
-      }
-    }
-  ]
-}
-```
-
-### Catch-up / replay (HTTP)
-
-The stream does not deliver history on connect. Bootstrap (or resume after a gap) by replaying persisted
-events over HTTP, then connect the WebSocket and `subscribe`:
-
-```bash
-curl "http://localhost:3001/verana/indexer/v1/events?did=did:web:agent.example&after_block_height=123456&limit=100"
-```
-
-### Client examples
-
-**Quick check with `wscat`:**
-
-```bash
-# wildcard (every event + heartbeats)
-npx wscat -c ws://localhost:3001/v4/indexer/subscribe -x '{"action":"subscribe"}'
-
-# filter by DID(s)
-npx wscat -c ws://localhost:3001/v4/indexer/subscribe -x '{"action":"subscribe","dids":["did:web:agent.example"]}'
-```
-
-**DID-scoped listener + replay:**
-
-```javascript
-const did = 'did:web:agent.example';
-let lastSeenBlockHeight = 0;
-const ws = new WebSocket('wss://idx.testnet.verana.network/v4/indexer/subscribe');
-
-ws.onmessage = async (event) => {
-  const data = JSON.parse(event.data);
-
-  if (data.type === 'ready') {
-    await fetch(`/verana/indexer/v1/events?did=${encodeURIComponent(did)}&after_block_height=${lastSeenBlockHeight}`);
-    ws.send(JSON.stringify({ action: 'subscribe', dids: [did] }));
-  }
-
-  if (data.type === 'block') {
-    for (const ev of data.events) {
-      console.log(ev.event_type, ev.block_height, ev.payload);
-    }
-    lastSeenBlockHeight = Math.max(lastSeenBlockHeight, data.block);
-  }
-};
-```
+A node upgrade that adds an event to one of the twelve VPR modules needs an indexer release that handles it first. An event of those modules that this release does not know stops crawling at its block: Get Indexer Status shows `is_crawling` false, `stopped_reason` `fail-stop` and `last_error` `block <height>: unknown event <module>/<type>`, the API keeps answering, and a restart stops at the same block. The way forward is a release that handles the event.

@@ -1,0 +1,138 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 101,
+  "timeNs": "101000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000065",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "0000000000000000000000000000000000000000000000000000000000018A88",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "201633",
+      "gasUsed": "122550",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/cosmos.group.v1.MsgVote",
+          "value": {
+            "proposal_id": "12",
+            "voter": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86",
+            "option": 1,
+            "exec": 1
+          },
+          "inner": null
+        }
+      ],
+      "events": [
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86",
+            "amount": "50409uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "50409uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86",
+            "amount": "50409uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "50409uvna",
+            "fee_payer": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/cosmos.group.v1.MsgVote",
+            "sender": "verana1w57y0ghutmlqzg3cm50u2kqtxp7rh99klmdf86"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventVote",
+          "attrs": {
+            "proposal_id": "\"12\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "grant_delegate_authorization",
+          "attrs": {
+            "corporation_id": "12",
+            "delegate": "verana1xfy6ws49ythlsjprymhygjvay4g64ukuc6uncs",
+            "msg": "{\"corporation\":\"verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7\",\"signer\":\"verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7\",\"grantee\":\"verana1xfy6ws49ythlsjprymhygjvay4g64ukuc6uncs\",\"msg_types\":[\"MSG_TYPE_REGISTER_VERIFIABLE_SERVICE\",\"MSG_TYPE_UPDATE_VERIFIABLE_SERVICE\"],\"expiration\":null,\"authz_spend_limit\":[],\"authz_spend_limit_period\":null,\"feegrant_spend_limit\":[],\"feegrant_spend_limit_period\":null}"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "de"
+        },
+        {
+          "type": "cosmos.group.v1.EventProposalPruned",
+          "attrs": {
+            "proposal_id": "\"12\"",
+            "status": "\"PROPOSAL_STATUS_ACCEPTED\"",
+            "tally_result": "{\"yes_count\":\"2\",\"abstain_count\":\"0\",\"no_count\":\"0\",\"no_with_veto_count\":\"0\"}"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventExec",
+          "attrs": {
+            "logs": "\"\"",
+            "proposal_id": "\"12\"",
+            "result": "\"PROPOSAL_EXECUTOR_RESULT_SUCCESS\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}
