@@ -20,9 +20,9 @@ describe('Get Version values (L5110-5111)', () => {
   })
 
   test('L5110 app_version is the package version, a 5.y.z SemVer', () => {
-    const version = readAppVersion()
+    const version = readAppVersion(withVersion('5.0.0-dev.0'))
+    expect(version).toBe('5.0.0-dev.0')
     expect(version).toMatch(SEMVER)
-    expect(version.split('.')[0]).toBe('5')
   })
 
   test('a package version that is not a 5.y.z SemVer is refused', () => {

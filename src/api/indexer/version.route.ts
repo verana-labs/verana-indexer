@@ -8,12 +8,22 @@ export const SPEC_VERSION = '5.0.0-draft.1'
 
 let appVersion: string | null = null
 
-export function readAppVersion(cwd: string = process.cwd()): string {
-  const version = (JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8')) as { version?: unknown }).version
+export function asAppVersion(version: unknown): string {
   if (typeof version !== 'string' || !/^5\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-    throw new Error(`package.json version "${String(version)}" is not a 5.y.z SemVer`)
+    throw new Error(`version "${String(version)}" is not a 5.y.z SemVer`)
   }
   return version
+}
+
+export function readAppVersion(cwd: string = process.cwd()): string {
+  return asAppVersion(
+    (JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8')) as { version?: unknown }).version
+  )
+}
+
+function packageVersion(): string {
+  appVersion ??= readAppVersion()
+  return appVersion
 }
 
 export default defineRoute({
@@ -22,10 +32,10 @@ export default defineRoute({
   atBlockHeight: false,
   echoBlockHeight: false,
   handler: async (ctx) => {
-    appVersion ??= readAppVersion()
+    const version = ctx.config.appVersion === undefined ? packageVersion() : asAppVersion(ctx.config.appVersion)
     const info = (await asChainProxy(ctx.proxy)?.node.nodeInfo()) ?? null
     return {
-      app_version: appVersion,
+      app_version: version,
       spec_version: SPEC_VERSION,
       environment: {
         network: {

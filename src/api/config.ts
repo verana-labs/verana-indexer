@@ -19,6 +19,8 @@ export interface ApiConfig {
   stateCacheMs: number
   // connections of the read pool
   readPoolMax: number
+  // served as app_version; the package version when not set
+  appVersion?: string
   cors: CorsSettings | undefined
   ws: WsConfig
 }

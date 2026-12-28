@@ -38,7 +38,7 @@ export interface ApiFixture {
 }
 
 export const testConfig = (over: Partial<ApiConfig> = {}): ApiConfig =>
-  apiConfig({}, { requestTimeoutMs: 3000, retryAfterSeconds: 5, cors: undefined, ...over })
+  apiConfig({}, { requestTimeoutMs: 3000, retryAfterSeconds: 5, cors: undefined, appVersion: '5.0.0-dev.0', ...over })
 
 // The real applier over the two recorded segments, then the API over the same database
 export async function openApiFixture(

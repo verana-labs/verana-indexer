@@ -1,6 +1,6 @@
 import type { ChainProxy } from '../core/proxy'
 import type { Db, Logger } from '../core/types'
-import { apiConfig } from './config'
+import { type ApiConfig, apiConfig } from './config'
 import { loadRoutes } from './framework/registry'
 import { createChainProxy, warmEarliest } from './proxy'
 import { type ApiServer, createApiServer } from './server'
@@ -16,6 +16,7 @@ export async function startApi(opts: {
   port: number
   host?: string
   env?: NodeJS.ProcessEnv
+  config?: Partial<ApiConfig>
   log?: Logger
 }): Promise<StartedApi> {
   const env = opts.env ?? process.env
@@ -23,7 +24,7 @@ export async function startApi(opts: {
     db: opts.db,
     routes: await loadRoutes(),
     proxyFor: (state) => createChainProxy(state, env),
-    config: apiConfig(env),
+    config: apiConfig(env, opts.config),
     log: opts.log,
   })
   const port = await api.listen(opts.port, opts.host)

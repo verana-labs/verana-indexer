@@ -122,6 +122,7 @@ describe('the API builds its chain proxy from the node configuration', () => {
       port: 0,
       host: '127.0.0.1',
       env: { NODE_REST_URL: node.url },
+      config: { appVersion: '5.0.0-dev.0' },
     })
     try {
       const res = await fetch(`http://127.0.0.1:${started.port}/v5/indexer/version`)

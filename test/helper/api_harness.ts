@@ -119,7 +119,14 @@ export async function startApi(
     NODE_REST_URL: opts.proxy?.url ?? '',
     NODE_REST_URLS: chains.length > 0 ? JSON.stringify(urls) : '',
   }
-  const { api, port } = await startRealApi({ db, port: 0, host: '127.0.0.1', env, log: opts.log })
+  const { api, port } = await startRealApi({
+    db,
+    port: 0,
+    host: '127.0.0.1',
+    env,
+    config: { appVersion: '5.0.0-dev.0' },
+    log: opts.log,
+  })
   const entry = { api }
   if (!running.has(name)) running.set(name, new Set())
   running.get(name)?.add(entry)

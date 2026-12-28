@@ -58,6 +58,11 @@ describe('Get Version (L5095-5120)', () => {
     expect(n.calls).toEqual([{ url: `${BASE}/cosmos/base/tendermint/v1beta1/node_info`, height: undefined }])
   })
 
+  test('a version that is not 5.y.z is not served: 500', async () => {
+    f = await openIndexerFixture({ config: { appVersion: '3.2.0' } })
+    expectProblem(await f.get(URL), 500)
+  })
+
   test('A13 the environment is a nested object, not dotted names', async () => {
     f = await openIndexerFixture({ proxy: proxyOf(() => json(NODE_INFO)).proxy })
     const body = (await f.get(URL)).json
