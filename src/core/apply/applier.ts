@@ -12,7 +12,7 @@ import { historyCompleteAt } from '../genesis/kind'
 import { loadGenesis, type ParsedGenesis, parseGenesis } from '../genesis/loader'
 import { ContinuityError, continuityFailures, sameGenesis } from '../genesis/restart'
 import { compareAll, seedAll, storeGenesisProposals } from '../genesis/seed'
-import { resolveVprId } from '../genesis/vpr_id'
+import { resolveVprId, vprIdOfAppState } from '../genesis/vpr_id'
 import { EntityMetricWriter } from '../metrics/metric_writer'
 import { type Registry, topologicalOrder } from '../registry'
 import { corporationOf } from '../store/policy_map'
@@ -48,8 +48,6 @@ export interface ApplierOptions {
   // node of the earlier chain, to finish it before a restart
   previousSource?: BlockSource
   genesisFile?: string
-  // configured VPR_ID
-  vprId?: string
   commitBlocks?: number
   commitMs?: number
   partitionStep?: number
@@ -117,6 +115,8 @@ export class BlockError extends Error {
 }
 
 const noLog: Logger = { debug() {}, info() {}, warn() {}, error() {} }
+// phase 2 evaluates credentials between its statements, which can take longer than a transaction may be idle
+const NO_IDLE_LIMIT = 'SET LOCAL idle_in_transaction_session_timeout = 0'
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export class Applier {
@@ -356,6 +356,7 @@ export class Applier {
     const prepared = phase2 ? await phase2.prepare(height) : undefined
     const trx = await this.begin()
     try {
+      await trx.raw(NO_IDLE_LIMIT)
       await phase2?.commit(trx, height, prepared)
       await trx('indexer_state')
         .where('id', 1)
@@ -387,7 +388,7 @@ export class Applier {
     this.pending = null
     const current = this.current
     if (current === null) {
-      const vprId = resolveVprId(genesis.appState, this.opts.vprId, genesis.chainId)
+      const vprId = resolveVprId(genesis.appState, genesis.chainId)
       this.pending = { genesis, vprId, previous: null }
       return
     }
@@ -395,8 +396,8 @@ export class Applier {
     if (this.segments.some((s) => sameGenesis(s, genesis))) {
       throw new ContinuityError(['the node serves the genesis of an earlier segment'])
     }
-    const stored = this.state.vprId ?? this.segments[0].vprId ?? this.segments[0].chainId
-    const vprId = resolveVprId(genesis.appState, this.opts.vprId, stored)
+    // an export carries vpr_id: without it the genesis does not continue the indexed VPR
+    const vprId = vprIdOfAppState(genesis.appState) ?? ''
 
     // the earlier chain is finished up to its last block, else the index is separate
     if (this.opts.previousSource && this.state.processedHeight < genesis.initialHeight - 1) {
@@ -542,6 +543,11 @@ export class Applier {
     try {
       await run.rows.flush(run.trx, this.step)
       await run.skips.flush(run.trx)
+      if (run.streams.length > 0) {
+        await run.trx.raw(NO_IDLE_LIMIT)
+        await this.opts.phase2?.recordStream?.(run.trx, run.streams)
+      }
+      // after the stream, so that the heartbeat does not wait for this row meanwhile
       await run
         .trx('indexer_state')
         .where('id', 1)
@@ -557,7 +563,6 @@ export class Applier {
           heartbeat_at_ns: processedAt(this.now()),
           ...runningStatus,
         })
-      if (run.streams.length > 0) await this.opts.phase2?.recordStream?.(run.trx, run.streams)
       await run.trx.commit()
       await run.trx.executionPromise
     } catch (error) {

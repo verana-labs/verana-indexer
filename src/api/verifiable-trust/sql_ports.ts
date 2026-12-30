@@ -6,11 +6,11 @@ import { toRowNumber } from '../../core/types'
 import { openState } from '../../resolver/state'
 import { inForce, type StatePoint } from '../../resolver/state/loader'
 import { readBlockPairs, sqlView } from '../../resolver/stream'
-import { ecsWhitelistAt } from '../../resolver/whitelist'
+import { versionStartsAt } from '../../resolver/whitelist'
 import { readApiState } from '../framework/state'
 import { changedBlocks, issuerHeights, issuerReached } from './changes_sql'
 import { didRows } from './dids_sql'
-import { live, presentsAt, presentsLateral } from './selection_sql'
+import { live, presentsAmong, presentsLateral } from './selection_sql'
 import type { SelectionReads, VtPorts, VtView } from './types'
 
 type Row = Record<string, unknown>
@@ -58,7 +58,13 @@ export class SqlSelectionReads implements SelectionReads {
     if (schemaIds.length === 0) return []
     const h = 'CAST(:height AS int8)'
     const size = Math.max(1, Math.floor(limit))
-    const bindings = { height: String(this.point.height), after, schemas: pgArray(schemaIds) }
+    const t = 'CAST(:time AS int8)'
+    const bindings = {
+      height: String(this.point.height),
+      time: String(this.point.timeNs),
+      after,
+      schemas: pgArray(schemaIds),
+    }
     const entries = (rows: Row[]) => rows.map((r) => ({ vsId: String(r.entry_id), did: String(r.vid) }))
     // the first entries after the cursor, each tested for presenting: when they fill the page, or are all there are,
     // that is the page
@@ -70,7 +76,7 @@ export class SqlSelectionReads implements SelectionReads {
            WHERE ${live('s', h)} AND (CAST(:after AS int8) IS NULL OR s.entry_id > CAST(:after AS int8))
            ORDER BY s.entry_id LIMIT ${window})
          SELECT w.entry_id, w.vid, (SELECT count(*) FROM w) AS n FROM w
-         CROSS JOIN LATERAL ${presentsLateral('w.vid', h)} x
+         CROSS JOIN LATERAL ${presentsLateral('w.vid', h, t)} x
          ORDER BY w.entry_id LIMIT ${size}`,
         bindings
       )) as { rows: Row[] }
@@ -81,7 +87,7 @@ export class SqlSelectionReads implements SelectionReads {
     const { rows } = await this.db.raw(
       `SELECT s.entry_id, s.vid FROM verifiable_service_v s
        WHERE ${live('s', h)} AND (CAST(:after AS int8) IS NULL OR s.entry_id > CAST(:after AS int8))
-         AND ${presentsAt('s.vid', h)}
+         AND ${presentsAmong('s.vid', h, t)}
        ORDER BY s.entry_id LIMIT ${size}`,
       bindings
     )
@@ -147,9 +153,10 @@ export function sqlPorts(db: Db): VtPorts {
         | undefined
       return row?.next == null ? null : toRowNumber(row.next)
     },
-    async ecsFromHeight(height) {
-      const version = await ecsWhitelistAt(db, height)
-      return version?.fromHeight ?? (await readApiState(db)).segments[0].initialHeight
+    async ecsFromHeights(heights) {
+      const starts = await versionStartsAt(db, heights)
+      const first = starts.includes(null) ? (await readApiState(db)).segments[0].initialHeight : 0
+      return starts.map((h) => h ?? first)
     },
     async timeOf(height) {
       const t = await blockTimeNs(db, height)

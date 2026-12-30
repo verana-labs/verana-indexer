@@ -54,6 +54,7 @@ const VPR_CLOSES: Record<string, Closing> = {
   '/verana.co.v1.MsgCreateCorporation': c('co/create_corporation'),
   '/verana.co.v1.MsgUpdateCorporation': c('co/update_corporation', k('vs_id', 'vs_id')),
   '/verana.co.v1.MsgSetSponsor': c('co/set_sponsor'),
+  '/verana.co.v1.MsgUpdateParams': c('co/update_module_parameters'),
 
   '/verana.cs.v1.MsgCreateCredentialSchema': c('cs/create_credential_schema'),
   '/verana.cs.v1.MsgUpdateCredentialSchema': c('cs/update_credential_schema', idOf('schema_id')),
@@ -71,14 +72,18 @@ const VPR_CLOSES: Record<string, Closing> = {
     k('sponsored_corporation_id', 'sponsored_corporation_id')
   ),
 
+  '/verana.de.v1.MsgUpdateParams': c('de/update_module_parameters'),
+
   '/verana.di.v1.MsgStoreDigest': c('di/store_digest', k('digest', 'digest')),
   '/verana.di.v1.MsgRevokeDigest': c('di/revoke_digest', k('digest', 'digest')),
+  '/verana.di.v1.MsgUpdateParams': c('di/update_module_parameters'),
 
   '/verana.ds.v1.MsgUpdateParams': c('ds/update_module_parameters'),
 
   '/verana.ec.v1.MsgCreateEcosystem': c('ec/create_ecosystem'),
   '/verana.ec.v1.MsgUpdateEcosystem': c('ec/update_ecosystem', idOf('ecosystem_id'), k('vs_id', 'vs_id')),
   '/verana.ec.v1.MsgArchiveEcosystem': c('ec/archive_ecosystem', idOf('ecosystem_id')),
+  '/verana.ec.v1.MsgUpdateParams': c('ec/update_module_parameters'),
 
   '/verana.gf.v1.MsgAddGovernanceFrameworkDocument': c('gf/add_governance_framework_document'),
   '/verana.gf.v1.MsgIncreaseActiveGovernanceFrameworkVersion': c('gf/increase_active_governance_framework_version'),
@@ -105,6 +110,7 @@ const VPR_CLOSES: Record<string, Closing> = {
 
   '/verana.xr.v1.MsgCreateExchangeRate': c('xr/create_exchange_rate'),
   '/verana.xr.v1.MsgUpdateExchangeRate': c('xr/update_exchange_rate', idOf('xr_id')),
+  '/verana.xr.v1.MsgRescaleExchangeRate': c('xr/rescale_exchange_rate', idOf('xr_id')),
   '/verana.xr.v1.MsgSetExchangeRateState': c('xr/set_exchange_rate_state', idOf('xr_id')),
   '/verana.xr.v1.MsgGrantExchangeRateAuthorization': c(
     'xr/grant_exchange_rate_authorization',
@@ -118,9 +124,6 @@ const VPR_CLOSES: Record<string, Closing> = {
   ),
   '/verana.xr.v1.MsgUpdateParams': c('xr/update_module_parameters'),
 }
-
-// Verana messages that emit no event: the node refuses them whatever the signer
-export const NO_EVENT_MSGS: readonly string[] = ['/verana.co.v1.MsgUpdateParams', '/verana.ec.v1.MsgUpdateParams']
 
 // Messages that emit no event of any module: an inner one leaves no trace in the events of its message
 export const EVENTLESS_MSGS: readonly string[] = ['/cosmos.slashing.v1beta1.MsgUnjail']

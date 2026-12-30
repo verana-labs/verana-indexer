@@ -30,6 +30,8 @@ const rate = (id: number, over: Record<string, unknown> = {}) => ({
   quote_asset: 'uvna',
   rate: '1670000',
   rate_scale: 6,
+  anchor_rate: '1600000',
+  anchor_epoch: '3',
   validity_duration: '60s',
   expires: iso(at(1000)),
   state: true,
@@ -45,6 +47,7 @@ const auth = (xrId: number, feeder: string, over: Record<string, unknown> = {}) 
   ...over,
 })
 const app = (rates: unknown[], auths: unknown[]) => ({
+  gf: { network_governance: { vpr_id: 'test' } },
   xr: {
     params: { twap_window: '3600s' },
     exchange_rates: rates,
@@ -109,6 +112,8 @@ describe('X11 X12 genesis seeding', () => {
       quote_asset: 'uvna',
       rate: '1670000',
       rate_scale: 6,
+      anchor_rate: '1600000',
+      anchor_epoch: '3',
       validity_duration: '60s',
       expires: iso(at(1000)),
       state: true,

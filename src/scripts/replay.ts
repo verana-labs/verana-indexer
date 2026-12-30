@@ -9,7 +9,6 @@ export interface ReplayOptions {
   registry: Registry
   // gzip JSONL recordings, one segment each, in chain order
   files: string[]
-  vprId?: string
   commitBlocks?: number
   commitMs?: number
   log?: Logger
@@ -23,7 +22,6 @@ export async function replayRecordings(opts: ReplayOptions): Promise<RunResult[]
       db: opts.db,
       registry: opts.registry,
       source: new RecordingSource(file),
-      vprId: opts.vprId,
       commitBlocks: opts.commitBlocks,
       commitMs: opts.commitMs,
       follow: false,

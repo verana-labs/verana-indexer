@@ -5,25 +5,26 @@
 // source: verana/co/v1/params.proto
 
 /* eslint-disable */
+import Long from "long";
 import _m0 from "protobufjs/minimal";
 
 export const protobufPackage = "verana.co.v1";
 
-/**
- * Params defines the parameters for the x/co module.
- * The module has no parameters at this time; the message is kept for forward
- * compatibility so that parameters the council adds later can land without proto
- * migrations.
- */
+/** Params holds the Corporation group of GlobalVariables. */
 export interface Params {
+  /** creation fee of a Corporation entry, in minor units of the main fiat currency */
+  corporationCreationFee: string;
 }
 
 function createBaseParams(): Params {
-  return {};
+  return { corporationCreationFee: "0" };
 }
 
 export const Params = {
-  encode(_: Params, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+  encode(message: Params, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.corporationCreationFee !== "0") {
+      writer.uint32(8).uint64(message.corporationCreationFee);
+    }
     return writer;
   },
 
@@ -34,6 +35,13 @@ export const Params = {
     while (reader.pos < end) {
       const tag = reader.uint32();
       switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.corporationCreationFee = longToString(reader.uint64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -43,20 +51,28 @@ export const Params = {
     return message;
   },
 
-  fromJSON(_: any): Params {
-    return {};
+  fromJSON(object: any): Params {
+    return {
+      corporationCreationFee: isSet(object.corporationCreationFee)
+        ? globalThis.String(object.corporationCreationFee)
+        : "0",
+    };
   },
 
-  toJSON(_: Params): unknown {
+  toJSON(message: Params): unknown {
     const obj: any = {};
+    if (message.corporationCreationFee !== "0") {
+      obj.corporationCreationFee = message.corporationCreationFee;
+    }
     return obj;
   },
 
   create<I extends Exact<DeepPartial<Params>, I>>(base?: I): Params {
     return Params.fromPartial(base ?? ({} as any));
   },
-  fromPartial<I extends Exact<DeepPartial<Params>, I>>(_: I): Params {
+  fromPartial<I extends Exact<DeepPartial<Params>, I>>(object: I): Params {
     const message = createBaseParams();
+    message.corporationCreationFee = object.corporationCreationFee ?? "0";
     return message;
   },
 };
@@ -72,3 +88,16 @@ export type DeepPartial<T> = T extends Builtin ? T
 type KeysOfUnion<T> = T extends T ? keyof T : never;
 export type Exact<P, I extends P> = P extends Builtin ? P
   : P & { [K in keyof P]: Exact<P[K], I[K]> } & { [K in Exclude<keyof I, KeysOfUnion<P>>]: never };
+
+function longToString(long: Long) {
+  return long.toString();
+}
+
+if (_m0.util.Long !== Long) {
+  _m0.util.Long = Long as any;
+  _m0.configure();
+}
+
+function isSet(value: any): boolean {
+  return value !== null && value !== undefined;
+}

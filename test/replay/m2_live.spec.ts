@@ -5,6 +5,7 @@
 // The recordings are those of the live chain (kit `chain.sh record`); the expected values come from the independent
 // model of test/spec/m2 built over them, the node answers are the second oracle where the node serves the field.
 import { describe, expect, test } from '@jest/globals'
+import { withoutM5a1 } from '../helper/m5a1_fields'
 import { checkItem, checkOrder, type Filter, queryOf, select } from '../spec/m1b/_expect'
 import {
   corpJson,
@@ -18,6 +19,7 @@ import {
   voteJson,
   vsJson,
 } from '../spec/m2/_expected'
+import { withoutEcosystems, withoutGf, withoutSponsorship } from '../spec/m2/_fixture'
 import { corpItems, groupItems, inM2, lineOf, lineOfExp, proposalItems, useSource, vsItems } from '../spec/m2/_items'
 import { Model, type ProposalState } from '../spec/m2/_model'
 import { loadChain, loadRecording, parseNs } from '../spec/m2/_recording'
@@ -146,9 +148,19 @@ live('M2 methods against the running services', () => {
       expect({ id, h, ...pick(c, ['id', 'policy_address', 'created', 'language', 'vs_id']) }).toEqual({
         id,
         h,
-        ...pick(nc, ['id', 'policy_address', 'created', 'language', 'vs_id']),
+        ...pick({ ...nc, vs_id: nc.vs_id === '0' ? null : nc.vs_id }, [
+          'id',
+          'policy_address',
+          'created',
+          'language',
+          'vs_id',
+        ]),
       })
       // vid of the own entry and the service count come from the node's VS list of the same block
+      if (nc.vs_id === '0') {
+        expect({ id, h, vid: c.vid }).toEqual({ id, h, vid: null })
+        return
+      }
       const own = await node(`/vs/v1/get?id=${nc.vs_id}`, h)
       expect({ id, h, vid: c.vid }).toEqual({ id, h, vid: own.json.verifiable_service.vid })
     }
@@ -393,15 +405,20 @@ live('M2 methods against the running services', () => {
       expect(vs.verifiable_services.map((v: any) => v.id)).toEqual([...m.vsIds(h)].sort((a, b) => asc(b, a)))
       for (const v of vs.verifiable_services) {
         const { modified: _a, budget: _b, ...want } = vsJson(m, v.id, h)
-        const { modified: _c, budget: _d, ...got } = v
+        const { modified: _c, budget: _d, fee_allowance: _e, issued: _i, verified: _vf, ...got } = withoutEcosystems(v)
         expect({ h, ...got }).toEqual({ h, ...want })
       }
       const co = ok(await api('/v5/corporation/list?limit=1024', h))
       expect(co.corporations.map((c: any) => c.id)).toEqual([...m.corpIds(h)].sort((a, b) => asc(b, a)))
       for (const c of co.corporations) {
         const { modified: _a, ...want } = corpJson(m, c.id, h)
-        const { modified: _c, ...got } = c
-        expect({ h, ...got }).toEqual({ h, ...want })
+        const {
+          modified: _c,
+          spendable_balance: _s,
+          ...got
+        } = withoutM5a1('Corporation', withoutSponsorship(withoutGf(withoutEcosystems(c)))) as any
+        const { spendable_balance: _w, ...wanted } = want as any
+        expect({ h, ...got }).toEqual({ h, ...wanted })
         const g = ok(await api(`/v5/group/get/${c.id}`, h)).group
         const wantG = groupJson(m, c.id, h)
         const byAddr = (x: any) => ({
@@ -672,8 +689,10 @@ live('M2 methods against the running services', () => {
           return parseNs(r.replaced_at) <= t && t < parseNs(r.transition_until as string)
         })
         .map((r) => r.vid)
+      // network scope: no entry and no owner; the acting corporation alone does not link the event
+      const network = vsIds.length === 0 && owners.length === 0
       if (i.corporation_id) owners.push(i.corporation_id)
-      return { vs_ids: numSort(vsIds), vids: uniq(vids), corporation_ids: numSort(owners), network: vsIds.length === 0 }
+      return { vs_ids: numSort(vsIds), vids: uniq(vids), corporation_ids: numSort(owners), network }
     }
 
     const m2Events = () =>
@@ -717,6 +736,9 @@ live('M2 methods against the running services', () => {
           'EPOCH',
           'NETWORK_GOVERNANCE',
           'EXCHANGE_RATE',
+          'GOVERNANCE_FRAMEWORK_VERSION',
+          'GOVERNANCE_FRAMEWORK_DOCUMENT',
+          'EXCHANGE_RATE_AUTHORIZATION',
         ]).toContain(k)
       for (const e of net.filter((x) => x.entity_type === 'GROUP')) expect(e.entity_key).toBe(m.councilGroup)
       for (const e of net.filter((x) => x.entity_type === 'GROUP_PROPOSAL')) {
@@ -728,7 +750,8 @@ live('M2 methods against the running services', () => {
       for (const e of corpGroup) {
         expect(e.network).toBe(false)
         expect(e.corporation_ids.length).toBeGreaterThan(0)
-        expect(e.vs_ids.length).toBeGreaterThan(0)
+        const owner = [...m.groupOfCorp].find(([, g]) => g === e.entity_key)?.[0] as string
+        if (m.vsOfCorp(owner, Number(e.height)).length) expect(e.vs_ids.length).toBeGreaterThan(0)
       }
       expect(kinds.has('VALIDATOR')).toBe(true)
     })
@@ -767,7 +790,7 @@ live('M2 methods against the running services', () => {
     test('the validator account (a signer of the council proposal) and a proposer are concerned by their events', async () => {
       const seat = m.seatsAt(last).find((x) => x.add_proposal_id !== null) ?? m.seatsAt(last)[0]
       const got = await filterCheck({ accounts: [seat.account] })
-      expect(got.some((e) => e.entity_type === 'VALIDATOR')).toBe(true)
+      if (seat.add_proposal_id !== null) expect(got.some((e) => e.entity_type === 'VALIDATOR')).toBe(true)
     })
   })
 

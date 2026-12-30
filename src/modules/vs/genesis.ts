@@ -64,6 +64,7 @@ export function seedVs(appState: unknown): SeedRecord[] {
         id,
         corporation_id: Number(e.corporation_id),
         vid: String(e.vid),
+        reserved_vid: typeof e.reserved_vid === 'string' && e.reserved_vid !== '' ? e.reserved_vid : null,
         vs_account: typeof e.vs_account === 'string' ? e.vs_account.toLowerCase() : '',
         ...configFields(configOfExport(e, budgets.get(String(e.id)))),
         created,

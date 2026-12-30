@@ -36,7 +36,7 @@ jest.setTimeout(480_000)
 const FEEDER_A = 'verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4'
 const FEEDER_B = makeAccount(3)
 const FEEDER_C = makeAccount(4)
-const VPR = 'vna-idx5-2'
+const VPR = 'vna-idx5-1'
 const GENESIS_LAST = 919
 const LAST = 961
 // rate 1 expires inside the segment: blocks 919-940 are before, 941 (19:47:09.24) is the first at or after
@@ -330,7 +330,7 @@ describe('exchange rate authorizations from the genesis (X11, X21)', () => {
   const model = (h: number): any[] => w.authRowsAt(h).map((a) => authJson(w, a, h))
   const strip = (a: any) => ({ ...a, id: undefined })
 
-  it('three rows with the fields as seeded: min_interval "0s" when absent, expiration in whole seconds', async () => {
+  it('three rows with the fields as seeded: min_interval "0s" when absent, as the node stores it, expiration in whole seconds', async () => {
     const rows = await list('sort=id')
     expect(rows.length).toBe(3)
     expect(rows.map((r) => [r.xr_id, r.feeder])).toEqual([
@@ -338,7 +338,7 @@ describe('exchange rate authorizations from the genesis (X11, X21)', () => {
       ['1', FEEDER_B],
       ['2', FEEDER_C],
     ])
-    expect(rows.map((r) => r.min_interval)).toEqual(['0s', '0s', '0s'])
+    expect(rows.map((r) => r.min_interval)).toEqual(['1s', '0s', '0s'])
     expect(rows[2].expiration).toBe('2100-01-01T00:00:00Z')
     expect(rows.map((r) => r.max_deviation_bps)).toEqual([1000, 0, 500])
     expect(
@@ -413,7 +413,7 @@ describe('the model of the edited recording agrees with the literals (offline)',
     expect(rateJson(w, '1', 940).expired).toBe(false)
     expect(rateJson(w, '1', 941).usable).toBe(false)
     expect(rateJson(w, '2', GENESIS_LAST)).toMatchObject({ expired: true, usable: false })
-    expect(w.authRowsAt(LAST).map((a) => a.min_interval)).toEqual(['0s', '0s', '0s'])
+    expect(w.authRowsAt(LAST).map((a) => a.min_interval)).toEqual(['1s', '0s', '0s'])
     expect(w.ecoAt('3', LAST)?.archived_at).toBeNull()
   })
 })

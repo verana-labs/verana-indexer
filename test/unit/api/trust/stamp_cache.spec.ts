@@ -16,9 +16,10 @@ interface At {
   whitelist?: number
 }
 
-const ctxAt = (config: object, at: At): RouteCtx =>
+const ctxAt = (config: object, at: At, signal = new AbortController().signal): RouteCtx =>
   ({
     config,
+    signal,
     height: at.height,
     view: { current: at.current ?? false, segment: { seq: at.segment ?? 0 } },
     db: { whitelist: at.whitelist ?? 0 },
@@ -74,6 +75,31 @@ describe('stamp cache', () => {
       release()
       await Promise.all([a, b])
       expect([...log].sort()).toEqual(['5:0:1', '5:0:2', '5:0:3'])
+    } finally {
+      overrideOpenResolver(null)
+    }
+  })
+
+  test('a passed deadline starts no further batch', async () => {
+    const config = { retryAfterSeconds: 7 }
+    const log: string[] = []
+    const stop = new AbortController()
+    let release: () => void = () => undefined
+    evaluator(
+      log,
+      new Promise<void>((resolve) => {
+        release = resolve
+      })
+    )
+    try {
+      const ids = Array.from({ length: 1025 }, (_, i) => String(i + 1))
+      const run = derivedOf(ctxAt(config, { height: 5 }, stop.signal), ids)
+      const failed = expect(run).rejects.toMatchObject({ status: 503 })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      stop.abort()
+      release()
+      await failed
+      expect(log).toHaveLength(512)
     } finally {
       overrideOpenResolver(null)
     }

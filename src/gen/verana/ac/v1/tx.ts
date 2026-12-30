@@ -269,7 +269,13 @@ export interface MsgRecordCredentialIssuance {
   /** credential_digest is the raw digest, 48 (sha384) or 64 (sha512) bytes. */
   credentialDigest: Uint8Array;
   /** credential_valid_until is set under REVOCABLE_DIGEST only. Whole seconds: a value with a fraction of a second is refused. */
-  credentialValidUntil?: Timestamp | undefined;
+  credentialValidUntil?:
+    | Timestamp
+    | undefined;
+  /** max_trust_fees_set says whether max_trust_fees is given; when false max_trust_fees must be 0 and no limit applies. */
+  maxTrustFeesSet: boolean;
+  /** max_trust_fees is the most accepted as the sum of the discounted trust fees, in the schema's pricing asset. */
+  maxTrustFees: string;
 }
 
 export interface MsgRecordCredentialIssuanceResponse {
@@ -293,6 +299,10 @@ export interface MsgRecordCredentialPresentation {
   vuaIssuerAccreditationId: string;
   /** presentation_digest is the raw digest, 48 (sha384) or 64 (sha512) bytes. */
   presentationDigest: Uint8Array;
+  /** max_trust_fees_set says whether max_trust_fees is given; when false max_trust_fees must be 0 and no limit applies. */
+  maxTrustFeesSet: boolean;
+  /** max_trust_fees is the most accepted as the sum of the discounted trust fees, in the schema's pricing asset. */
+  maxTrustFees: string;
 }
 
 export interface MsgRecordCredentialPresentationResponse {
@@ -2540,6 +2550,8 @@ function createBaseMsgRecordCredentialIssuance(): MsgRecordCredentialIssuance {
     vuaIssuerAccreditationId: "0",
     credentialDigest: new Uint8Array(0),
     credentialValidUntil: undefined,
+    maxTrustFeesSet: false,
+    maxTrustFees: "0",
   };
 }
 
@@ -2571,6 +2583,12 @@ export const MsgRecordCredentialIssuance = {
     }
     if (message.credentialValidUntil !== undefined) {
       Timestamp.encode(message.credentialValidUntil, writer.uint32(74).fork()).ldelim();
+    }
+    if (message.maxTrustFeesSet !== false) {
+      writer.uint32(80).bool(message.maxTrustFeesSet);
+    }
+    if (message.maxTrustFees !== "0") {
+      writer.uint32(88).uint64(message.maxTrustFees);
     }
     return writer;
   },
@@ -2645,6 +2663,20 @@ export const MsgRecordCredentialIssuance = {
 
           message.credentialValidUntil = Timestamp.decode(reader, reader.uint32());
           continue;
+        case 10:
+          if (tag !== 80) {
+            break;
+          }
+
+          message.maxTrustFeesSet = reader.bool();
+          continue;
+        case 11:
+          if (tag !== 88) {
+            break;
+          }
+
+          message.maxTrustFees = longToString(reader.uint64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2671,6 +2703,8 @@ export const MsgRecordCredentialIssuance = {
       credentialValidUntil: isSet(object.credentialValidUntil)
         ? fromJsonTimestamp(object.credentialValidUntil)
         : undefined,
+      maxTrustFeesSet: isSet(object.maxTrustFeesSet) ? globalThis.Boolean(object.maxTrustFeesSet) : false,
+      maxTrustFees: isSet(object.maxTrustFees) ? globalThis.String(object.maxTrustFees) : "0",
     };
   },
 
@@ -2703,6 +2737,12 @@ export const MsgRecordCredentialIssuance = {
     if (message.credentialValidUntil !== undefined) {
       obj.credentialValidUntil = message.credentialValidUntil;
     }
+    if (message.maxTrustFeesSet !== false) {
+      obj.maxTrustFeesSet = message.maxTrustFeesSet;
+    }
+    if (message.maxTrustFees !== "0") {
+      obj.maxTrustFees = message.maxTrustFees;
+    }
     return obj;
   },
 
@@ -2722,6 +2762,8 @@ export const MsgRecordCredentialIssuance = {
     message.credentialValidUntil = (object.credentialValidUntil !== undefined && object.credentialValidUntil !== null)
       ? Timestamp.fromPartial(object.credentialValidUntil)
       : undefined;
+    message.maxTrustFeesSet = object.maxTrustFeesSet ?? false;
+    message.maxTrustFees = object.maxTrustFees ?? "0";
     return message;
   },
 };
@@ -2785,6 +2827,8 @@ function createBaseMsgRecordCredentialPresentation(): MsgRecordCredentialPresent
     issuerVsId: "0",
     vuaIssuerAccreditationId: "0",
     presentationDigest: new Uint8Array(0),
+    maxTrustFeesSet: false,
+    maxTrustFees: "0",
   };
 }
 
@@ -2819,6 +2863,12 @@ export const MsgRecordCredentialPresentation = {
     }
     if (message.presentationDigest.length !== 0) {
       writer.uint32(82).bytes(message.presentationDigest);
+    }
+    if (message.maxTrustFeesSet !== false) {
+      writer.uint32(88).bool(message.maxTrustFeesSet);
+    }
+    if (message.maxTrustFees !== "0") {
+      writer.uint32(96).uint64(message.maxTrustFees);
     }
     return writer;
   },
@@ -2900,6 +2950,20 @@ export const MsgRecordCredentialPresentation = {
 
           message.presentationDigest = reader.bytes();
           continue;
+        case 11:
+          if (tag !== 88) {
+            break;
+          }
+
+          message.maxTrustFeesSet = reader.bool();
+          continue;
+        case 12:
+          if (tag !== 96) {
+            break;
+          }
+
+          message.maxTrustFees = longToString(reader.uint64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -2929,6 +2993,8 @@ export const MsgRecordCredentialPresentation = {
       presentationDigest: isSet(object.presentationDigest)
         ? bytesFromBase64(object.presentationDigest)
         : new Uint8Array(0),
+      maxTrustFeesSet: isSet(object.maxTrustFeesSet) ? globalThis.Boolean(object.maxTrustFeesSet) : false,
+      maxTrustFees: isSet(object.maxTrustFees) ? globalThis.String(object.maxTrustFees) : "0",
     };
   },
 
@@ -2964,6 +3030,12 @@ export const MsgRecordCredentialPresentation = {
     if (message.presentationDigest.length !== 0) {
       obj.presentationDigest = base64FromBytes(message.presentationDigest);
     }
+    if (message.maxTrustFeesSet !== false) {
+      obj.maxTrustFeesSet = message.maxTrustFeesSet;
+    }
+    if (message.maxTrustFees !== "0") {
+      obj.maxTrustFees = message.maxTrustFees;
+    }
     return obj;
   },
 
@@ -2984,6 +3056,8 @@ export const MsgRecordCredentialPresentation = {
     message.issuerVsId = object.issuerVsId ?? "0";
     message.vuaIssuerAccreditationId = object.vuaIssuerAccreditationId ?? "0";
     message.presentationDigest = object.presentationDigest ?? new Uint8Array(0);
+    message.maxTrustFeesSet = object.maxTrustFeesSet ?? false;
+    message.maxTrustFees = object.maxTrustFees ?? "0";
     return message;
   },
 };

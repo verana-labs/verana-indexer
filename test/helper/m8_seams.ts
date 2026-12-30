@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 // Seams of the M8 spec suite for the evaluator: the State of a test point is read through a StateReader
 import { parseTimeNs } from '../../src/core/decode/time'
 import {
@@ -32,6 +33,20 @@ import type {
 } from '../spec/m8/_contract'
 import { documentOf, identityOf, instantNs, modelDigest, schemaTextOf, timeAt } from '../spec/m8/_world'
 
+export interface ModelKey {
+  verificationMethod: string
+  key: string
+  expires?: string | null
+  revoked?: string | null
+}
+export const keyOfModel = (k: ModelKey) => ({
+  verificationMethod: k.verificationMethod,
+  digestSri: modelDigest(k.key),
+  expires: k.expires ?? null,
+  revoked: k.revoked ?? null,
+})
+
+export const digestSriOf = (s: string): string => `sha384-${createHash('sha384').update(s).digest('base64')}`
 const ns = (iso: string | null): bigint | null => (iso === null ? null : parseTimeNs(iso))
 // Test digests are opaque strings; the evaluator reads base64
 const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
@@ -124,12 +139,10 @@ export function readerOf(p: EvalPoint): StateReader {
     error?: string | null
     verificationMethod: string | null
     key: string | null
-    keys?: { verificationMethod: string; key: string }[]
+    keys?: ModelKey[]
   }) => ({
     ok: x.ok,
-    ...(x.keys
-      ? { keys: x.keys.map((k) => ({ verificationMethod: k.verificationMethod, digestSri: modelDigest(k.key) })) }
-      : {}),
+    ...(x.keys ? { keys: x.keys.map(keyOfModel) } : {}),
     ...(x.error === undefined ? {} : { error: x.error }),
     verificationMethod: x.verificationMethod,
     digestSri: x.key === null ? null : modelDigest(x.key),
@@ -233,6 +246,11 @@ export function readerOf(p: EvalPoint): StateReader {
         const from = row.listedFrom[schema.ecosystemId]
         if (from === undefined || from > H) continue
         const used = proof(r.proof)
+        const methods =
+          used.keys ??
+          (used.verificationMethod && used.digestSri
+            ? [{ verificationMethod: used.verificationMethod, digestSri: used.digestSri, expires: null, revoked: null }]
+            : [])
         out.push({
           url: r.url,
           schemaId: schema.id,
@@ -241,12 +259,17 @@ export function readerOf(p: EvalPoint): StateReader {
           proofFailure:
             r.proof.ok === true
               ? null
-              : r.proof.error === 'DID_DOCUMENT_NOT_FETCHED'
-                ? 'DID_DOCUMENT_NOT_FETCHED'
+              : r.proof.error === 'DID_DOCUMENT_NOT_FETCHED' || r.proof.error === 'DID_METHOD_NOT_ALLOWED'
+                ? r.proof.error
                 : 'VTJSC_SIGNATURE_INVALID',
-          verificationMethod:
-            r.proof.ok === true && used.verificationMethod && used.digestSri
-              ? { id: used.verificationMethod, digestSri: used.digestSri }
+          verificationMethods:
+            r.proof.ok === true && methods.length > 0
+              ? methods.map((k) => ({
+                  id: k.verificationMethod,
+                  digestSri: k.digestSri,
+                  expires: k.expires,
+                  revoked: k.revoked,
+                }))
               : null,
           error: null,
         })
@@ -260,7 +283,12 @@ export function readerOf(p: EvalPoint): StateReader {
         did,
         didDocumentFetchedAtBlock: e.didDocumentFetchedAtBlock,
         didDocumentError: e.didDocumentError as FetchError | null,
-        keys: e.keys.map((k) => ({ id: k, digestSri: modelDigest(k) })),
+        keys: e.keys.map((k) => ({
+          id: k,
+          digestSri: modelDigest(k),
+          expires: e.keyDates?.[k]?.expires ?? null,
+          revoked: e.keyDates?.[k]?.revoked ?? null,
+        })),
         services: e.services,
         presentations: e.presentations.map((x) => ({
           serviceId: x.serviceId,
@@ -268,16 +296,26 @@ export function readerOf(p: EvalPoint): StateReader {
           fetched: x.fetched,
           ...fetchOf(p.clock, e, x),
           signatureValid: x.signatureValid,
+          proofKeys:
+            x.fetched && x.signatureValid === true
+              ? (x.proofKeys ?? [{ verificationMethod: `${did}#k1`, key: `${did}#k1` }]).map(keyOfModel)
+              : null,
           error: x.error as FetchError | null,
           credentialKeys: x.credentialKeys.map((k) => {
             const c = e.credentials.find((v) => v.key === k)
             return c ? identityOf(c) : k
           }),
-          credentialIds: x.signatureValid === true ? presentedIds(e, x) : [],
-          notYetValid: (x.notYetValid ?? []).map((n) => ({ id: n.id, validFrom: ns(n.validFrom) as bigint })),
+          credentialIds: x.fetched ? presentedIds(e, x) : [],
+          notYetValid: (x.notYetValid ?? []).map((n) => ({
+            id: n.id,
+            digestSri: digestSriOf(n.id ?? ''),
+            validFrom: ns(n.validFrom) as bigint,
+            vtjscUrl: n.vtjscUrl ?? null,
+          })),
         })),
         credentials: e.credentials.map((c) => ({
           key: identityOf(c),
+          digestSri: digestSriOf(identityOf(c)),
           id: c.id,
           container: c.container,
           issuerDid: c.issuerDid,
@@ -295,6 +333,9 @@ export function readerOf(p: EvalPoint): StateReader {
           unlisted: c.unlisted ?? null,
         })),
       }
+    },
+    async conformance() {
+      return null
     },
     async anchorings(digest) {
       return s.anchorings

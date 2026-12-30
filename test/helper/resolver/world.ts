@@ -100,7 +100,7 @@ export class World {
   // The transport against this server: every name public, the socket local, the test CA
   fetchFn(timeoutMs?: number): FetchFn {
     const opts = publicNames({}, timeoutMs === undefined ? {} : { timeoutMs })
-    return (url) => fetchResource(url, opts)
+    return (url, limits) => fetchResource(url, { ...opts, ...limits })
   }
 }
 

@@ -142,20 +142,9 @@ export function availableFeeSpend(grant: any, t: bigint): Coin[] | null {
   return null
 }
 
-// available_spend of a delegate authorization or a sponsorship (L3539, L3688)
-export function availableSpend(
-  spend: Coin[],
-  period: string | null,
-  remaining: Coin[] | null,
-  expiration: string | null,
-  t: bigint
-): Coin[] | null {
-  if (spend.length === 0) return null
-  if (period !== null) {
-    if (expiration === null) return null
-    if (parseNs(expiration) <= t) return spend
-  }
-  return remaining
+// available_spend of a delegate authorization or a sponsorship: the node resets a finished cycle (L3741, L3889)
+export function availableSpend(spend: Coin[], remaining: Coin[] | null): Coin[] | null {
+  return spend.length === 0 ? null : remaining
 }
 
 export const secondsOf = (period: string): number => Number(durationNs(period) / NS)

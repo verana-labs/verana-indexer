@@ -45,7 +45,7 @@ describe('Subscribe Changes', () => {
       head: async () => ({ height: head, timeNs: BigInt(head) * 1_000_000_000n }),
       firstHeight: async () => 1,
       timeOf: async (h: number) => BigInt(h) * 1_000_000_000n,
-      ecsFromHeight: async () => 1,
+      ecsFromHeights: async (heights: readonly number[]) => heights.map(() => 1),
       envelopesAt: async () => {
         await hold
         return []
@@ -105,7 +105,7 @@ describe('Subscribe Changes', () => {
       head: async () => ({ height: head, timeNs: BigInt(head) * 1_000_000_000n }),
       firstHeight: async () => 1,
       timeOf: async (h: number) => BigInt(h) * 1_000_000_000n,
-      ecsFromHeight: async () => 1,
+      ecsFromHeights: async (heights: readonly number[]) => heights.map(() => 1),
       envelopesAt: async () => {
         await during()
         return []
@@ -161,7 +161,7 @@ describe('Subscribe Changes', () => {
       head: async () => ({ height: head, timeNs: BigInt(head) * 1_000_000_000n }),
       firstHeight: async () => 1,
       timeOf: async (h: number) => BigInt(h) * 1_000_000_000n,
-      ecsFromHeight: async () => 1,
+      ecsFromHeights: async (heights: readonly number[]) => heights.map(() => 1),
       envelopesAt: async () => [entry],
       viewAt: async () => {
         await during()
@@ -229,7 +229,7 @@ describe('Subscribe Changes delivery', () => {
       head: async () => ({ height: head, timeNs: BigInt(head) * 1_000_000_000n }),
       firstHeight: async () => 1,
       timeOf: async (h: number) => BigInt(h) * 1_000_000_000n,
-      ecsFromHeight: async () => 1,
+      ecsFromHeights: async (heights: readonly number[]) => heights.map(() => 1),
       envelopesAt: async () => [entry],
       viewAt: async () => view,
     } as unknown as VtPorts

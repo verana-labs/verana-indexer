@@ -119,6 +119,8 @@ describe('model: the state at 918 is the exported genesis of the second segment 
         json_schema_digest_sri: _g,
         ecs_kind: _e,
         root_accreditation_ids: _r,
+        // indexer-computed, the export holds none
+        creation_fee: _f,
         ...stored
       } = m as any
       const { root_accreditation_ids: _x, ...exported } = s
@@ -137,6 +139,8 @@ describe('model: the state at 918 is the exported genesis of the second segment 
         quote_asset: m.quote_asset,
         rate: m.rate,
         rate_scale: m.rate_scale,
+        anchor_rate: m.anchor_rate,
+        anchor_epoch: m.anchor_epoch,
         validity_duration: m.validity_duration,
         expires: m.expires,
         state: m.state,
@@ -174,11 +178,10 @@ describe('model: derived values', () => {
     }
   })
 
-  it('the second segment alone re-ids every schema with its own chain id (S10, ruling A1)', () => {
+  it('the second segment alone keeps every $id: its genesis carries the vpr_id (L5749)', () => {
     const g = worldGenesis()
-    expect(g.schemaAt('1', 919)?.json_schema_id).toBe('vpr:verana:vna-idx5-2:cs:1')
-    expect(g.schemaAt('1', 919)?.json_schema).not.toBe(w.schemaAt('1', 919)?.json_schema)
-    // the digest drops $id, so it is the same in both
+    expect(g.schemaAt('1', 919)?.json_schema_id).toBe('vpr:verana:vna-idx5-1:cs:1')
+    expect(g.schemaAt('1', 919)?.json_schema).toBe(w.schemaAt('1', 919)?.json_schema)
     expect(g.schemaAt('1', 919)?.json_schema_digest_sri).toBe(w.schemaAt('1', 919)?.json_schema_digest_sri)
   })
 

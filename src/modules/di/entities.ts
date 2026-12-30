@@ -71,6 +71,10 @@ export const DIGEST: EntityDef = {
       nullable: true,
       source: 'corporation of the msg corporation of revoke_digest',
     }),
+    stored('creation_fee', 'jsonb', encoders.json, {
+      nullable: true,
+      source: 'store_digest creation_fee; null for an issuance or genesis row',
+    }),
     derived('id', 'entry id of the row'),
     derived('vid', 'vid of vs_id at the response block'),
     derived('corporation_id', 'owner of vs_id'),

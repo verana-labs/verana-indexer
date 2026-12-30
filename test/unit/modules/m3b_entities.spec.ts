@@ -87,9 +87,9 @@ describe('M3b entity definitions', () => {
       expect(field(GOVERNANCE_FRAMEWORK_VERSION, name)?.kind).toBe('derived')
   })
 
-  test('A2 the per-version deadline is a column no item carries', () => {
+  test('A2 the per-version deadline is a stored column its items carry', () => {
     expect(field(GOVERNANCE_FRAMEWORK_VERSION, 'acceptance_deadline')).toMatchObject({ kind: 'stored', nullable: true })
-    expect(GOVERNANCE_FRAMEWORK_VERSION.hidden).toEqual(['acceptance_deadline'])
+    expect(GOVERNANCE_FRAMEWORK_VERSION.hidden ?? []).not.toContain('acceptance_deadline')
   })
 
   test('G2 a document keeps its first spelling of the language and sets modified only on an add', () => {
@@ -101,6 +101,7 @@ describe('M3b entity definitions', () => {
       'url',
       'digest_sri',
       'modified',
+      'creation_fee',
     ])
     expect(field(GOVERNANCE_FRAMEWORK_DOCUMENT, 'modified')).toMatchObject({ kind: 'stored', nullable: true })
     expect(field(GOVERNANCE_FRAMEWORK_DOCUMENT, 'modified')?.encode(1764597200n * SEC + 5n)).toBe(

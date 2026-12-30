@@ -67,13 +67,13 @@ describe('CS-QRY-3 the body (A28, L2452-2456)', () => {
     }
   })
 
-  it('the second segment alone serves the genesis transform: re-id with its own vpr id, canonical, byte exact', async () => {
+  it('the second segment alone serves the genesis transform: the $id of its vpr_id, canonical, byte exact', async () => {
     for (const id of ['1', '19', '60']) {
       const res = await js(id, 919, gx)
       expect(res.status).toBe(200)
       const text = res.bytes.toString('utf8')
       expect(text).toBe(gx.w.schemaAt(id, 919)?.json_schema)
-      expect(JSON.parse(text).$id).toBe(jsonSchemaId('vna-idx5-2', id))
+      expect(JSON.parse(text).$id).toBe(jsonSchemaId('vna-idx5-1', id))
       expect(jcsOfText(text)).toBe(text)
     }
   })

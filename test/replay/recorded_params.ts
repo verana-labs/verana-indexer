@@ -5,7 +5,7 @@ import { createGunzip } from 'node:zlib'
 // Independent reader: module params as the recording itself shows them, from raw JSON only (no indexer code)
 export type Params = Record<string, unknown>
 
-const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']
 const EVENT: Record<string, string> = { ac: 'update_accreditation_module_parameters' }
 
 interface Update {

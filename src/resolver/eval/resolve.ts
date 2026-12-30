@@ -13,7 +13,7 @@ import type {
   EvalContext,
   Failure,
   PairRef,
-  ProofOutcome,
+  ProofKey,
   ResolvedNames,
   ResolveOutcome,
   ResolveRequest,
@@ -21,7 +21,7 @@ import type {
   VerificationMethodRef,
   VtjscListing,
 } from './types'
-import { clampNs, compareIds, isoClampedOrNull, isoOf, isoOrNull } from './util'
+import { clampNs, compareIds, isoClampedOrNull, isoOf, isoOrNull, signedAt, usedKeys } from './util'
 
 type Json = Record<string, unknown>
 
@@ -33,7 +33,7 @@ const vtjscJson = (r: VtjscListing): Json => ({
   digestSriMatches: r.digestSriMatches,
   issuer: r.issuer,
   proofFailure: r.proofFailure,
-  verificationMethod: r.verificationMethod,
+  verificationMethods: r.verificationMethods,
   error: r.error,
 })
 
@@ -47,13 +47,13 @@ const exclusionJson = (e: Exclusion): Json => ({
   accreditationId: e.accreditationId,
 })
 
-// The verification method a verified proof used; null for a proof that did not verify
-const verifiedMethod = (p: ProofOutcome): VerificationMethodRef | null => {
-  const first =
-    p.keys?.[0] ??
-    (p.verificationMethod && p.digestSri ? { verificationMethod: p.verificationMethod, digestSri: p.digestSri } : null)
-  return p.ok === true && first ? { id: first.verificationMethod, digestSri: first.digestSri } : null
-}
+// The verification methods of a proof set, in the order of the proofs
+const methodJson = (k: ProofKey): VerificationMethodRef => ({
+  id: k.verificationMethod,
+  digestSri: k.digestSri,
+  expires: k.expires,
+  revoked: k.revoked,
+})
 
 export class Resolver {
   readonly cx: EvalCx
@@ -135,7 +135,12 @@ export class Resolver {
         didDocumentFetchedAtBlock: fetchedAt === null || fetchedAt === undefined ? null : String(fetchedAt),
         didDocumentError: pe.local.material?.didDocumentError ?? null,
         ecsWhitelist: [...cx.ctx.ecsWhitelist],
-        verificationMethods: (pe.local.material?.keys ?? []).map((k) => ({ id: k.id, digestSri: k.digestSri })),
+        verificationMethods: (pe.local.material?.keys ?? []).map(({ id, digestSri, expires, revoked }) => ({
+          id,
+          digestSri,
+          expires,
+          revoked,
+        })),
         vtjscs: (await cx.vtjscsOf(req.did)).map(vtjscJson),
       }
     }
@@ -179,23 +184,29 @@ export class Resolver {
   presentationsJson(pe: PairEval): Json[] {
     const m = pe.local.material
     if (!m) return []
-    return m.presentations.map((p) => ({
-      presentedBy: pe.ref.did,
-      serviceId: p.serviceId,
-      endpoint: p.endpoint,
-      fetched: p.fetched,
-      fetchedAtBlock: p.fetchedAtBlock === null ? null : String(p.fetchedAtBlock),
-      fetchedAtTime: isoOrNull(p.fetchedAtTime),
-      signatureValid: p.signatureValid,
-      credentialIds: p.credentialIds,
-      notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFrom: isoOf(clampNs(n.validFrom)) })),
-      error: p.error,
-    }))
+    return m.presentations.map((p) => {
+      const signed = signedAt(p, this.cx.time)
+      return {
+        presentedBy: pe.ref.did,
+        serviceId: p.serviceId,
+        endpoint: p.endpoint,
+        fetched: p.fetched,
+        fetchedAtBlock: p.fetchedAtBlock === null ? null : String(p.fetchedAtBlock),
+        fetchedAtTime: isoOrNull(p.fetchedAtTime),
+        signatureValid: p.signatureValid === null ? null : signed,
+        verificationMethods: p.proofKeys?.map(methodJson) ?? null,
+        credentialIds: p.credentialIds,
+        notYetValid: signed
+          ? p.notYetValid.map((n) => ({ id: n.id, digestSri: n.digestSri, validFrom: isoOf(clampNs(n.validFrom)) }))
+          : [],
+        error: p.error,
+      }
+    })
   }
 
   async credentialJson(r: CredResult, req: Pick<ResolveRequest, 'credentialClaims' | 'evidence'>): Promise<Json> {
     const l = r.local
-    const out: Json = { id: l.cred.id }
+    const out: Json = { id: l.cred.id, digestSri: l.cred.digestSri }
     if (r.presentedBy) out.presentedBy = r.presentedBy
     out.schemaId = l.schema?.id ?? null
     out.ecosystemId = l.schema?.ecosystemId ?? null
@@ -214,6 +225,9 @@ export class Resolver {
     out.expiresAtTime = isoOrNull(l.expiresAt)
     out.trusted = r.trusted
     out.failure = failureJson(r.failure)
+    out.ownFailure = failureJson(l.ownFailure)
+    out.ownEnds = l.ownEnds.map((e) => ({ atTime: isoOf(e.atTime), rule: e.rule, code: e.code }))
+    out.ownNamed = l.ownNamed
     if (req.credentialClaims) out.claims = verbatim(l.cred.claims)
     if (req.evidence) out.evidence = await this.credentialEvidence(r)
     return out
@@ -228,11 +242,12 @@ export class Resolver {
     const d = l.digestRow
     return {
       linkedVps: (material?.presentations ?? [])
-        .filter((p) => p.credentialKeys.includes(c.key))
+        .filter((p) => signedAt(p, this.cx.time) && p.credentialKeys.includes(c.key))
         .map((p) => ({ serviceId: p.serviceId, endpoint: p.endpoint })),
       format: l.schema?.credentialFormat ?? 'CREDENTIAL_FORMAT_W3C_JSONLD',
       vtjscUrl: c.vtjscUrl,
-      verificationMethod: verifiedMethod(c.proof),
+      ownSchemaId: l.notChecked ? null : c.vtjscSchemaId,
+      verificationMethods: c.proof.ok === true && !l.notChecked ? usedKeys(c.proof).map(methodJson) : null,
       credentialAnchoring: l.schema?.credentialAnchoring ?? null,
       subject:
         l.subject.did === null

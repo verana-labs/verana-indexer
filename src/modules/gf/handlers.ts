@@ -1,5 +1,6 @@
 import { writeEntity } from '../../core/activity/write_entity'
 import { attrOf, msgField } from '../../core/batch/msg_fields'
+import { optionalNativeCoin } from '../../core/encode/event_values'
 import type { Fields, Handler, HandlerCtx } from '../../core/types'
 import { messageOf, required, requiredId, requiredTime } from '../_attrs'
 import { wholeSecondsNs } from '../_values'
@@ -65,6 +66,7 @@ export const addDocument: Handler = async (ctx) => {
         url,
         digest_sri: digest,
         modified: block.timeNs,
+        creation_fee: optionalNativeCoin(event.attrs.creation_fee),
       }
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_DOCUMENT, gfdId, String(gfdId), fields)
 

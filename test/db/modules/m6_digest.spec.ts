@@ -6,7 +6,18 @@ import { anchorDigest } from '../../../src/modules/di/anchor'
 import { digestUnit } from '../../../src/modules/di/digest'
 import { DIGEST } from '../../../src/modules/di/entities'
 import { diExpiry } from '../../../src/modules/di/expiry'
-import { blk, emptyBlocks, genesisDoc, isoOf, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
+import {
+  blk,
+  emptyBlocks,
+  exportDoc,
+  genesisDoc,
+  isoOf,
+  MemorySource,
+  SEC,
+  T0,
+  tx,
+  vev,
+} from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { FX_DEFS, items, makeApplier, openStepDb } from '../core/apply/helpers'
 import type { TestDb } from '../core/harness'
@@ -215,6 +226,63 @@ describe('store_digest', () => {
       ['7', 'expire_digest', D],
       ['7', 'store_digest', D],
     ])
+  })
+})
+
+describe('the creation fee of a digest', () => {
+  const coin = (amount: string) => ({ denom: 'uvna', amount })
+  const again = (extra: Record<string, string>) =>
+    tx(
+      [
+        di('expire_digest', { digest: D, vs_id: '7', expires: iso(5) }),
+        di('store_digest', { digest: D, vs_id: '7', now: iso(7), expires: iso(60), ...extra }),
+      ],
+      {},
+      [msg('/verana.di.v1.MsgStoreDigest', { corporation: CORPORATION, digest: D })]
+    )
+
+  test.each(['250', '0'])('the store_digest that creates the row gives its fee, %s', async (fee) => {
+    const blocks = emptyBlocks(1, 4, T0)
+    blocks[1] = blk(2, at(1), { txs: [store(1, 50, { creation_fee: fee })] })
+    await run(blocks)
+    expect((await live(1)).creation_fee).toEqual(coin(fee))
+    expect((await diItems())[0]).toMatchObject({ changes: { creation_fee: coin(fee) } })
+  })
+
+  test('a row that replaces an ended one takes the fee of its own store_digest', async () => {
+    const blocks = emptyBlocks(1, 10, T0)
+    blocks[1] = blk(2, at(1), { txs: [store(1, 5, { creation_fee: '250' })] })
+    blocks[6] = blk(7, at(7), { txs: [again({ creation_fee: '9' })] })
+    await run(blocks)
+    expect((await live(1)).creation_fee).toEqual(coin('250'))
+    expect((await live(2)).creation_fee).toEqual(coin('9'))
+  })
+
+  test('a row an issuance creates has none, also in place of a stored one', async () => {
+    const blocks = emptyBlocks(1, 10, T0)
+    blocks[1] = blk(2, at(1), { txs: [store(1, 5, { creation_fee: '250' })] })
+    blocks[5] = blk(6, at(6), {
+      txs: [tx([..._issuance(6, 60).events, di('expire_digest', { digest: D, vs_id: '7', expires: iso(5) })])],
+    })
+    await run(blocks)
+    expect((await live(2)).source).toBe('CREDENTIAL_ISSUANCE')
+    expect((await live(2)).creation_fee).toBeNull()
+  })
+
+  test('a first genesis gives no fee, a restart keeps the one the indexer holds', async () => {
+    const entry = { digest: D2, vs_id: '7', schema_id: '0', created: iso(-100), revoked: null, expires: iso(500) }
+    await run(emptyBlocks(1, 9, T0), { di: { digests: [entry] } })
+    expect((await live(1)).creation_fee).toBeNull()
+    await t
+      .db('digest_v')
+      .where({ entry_id: 1 })
+      .update({ creation_fee: JSON.stringify(coin('7')) })
+    const source = new MemorySource(
+      exportDoc('test-2', 10, at(60), { di: { digests: [{ ...entry, revoked: iso(-5) }] } }),
+      emptyBlocks(10, 2, at(61), 'test-2')
+    )
+    expect((await makeApplier(t, source, { registry: registry() }).run()).error).toBeNull()
+    expect(await live(1)).toMatchObject({ revoked: at(-5).toString(), creation_fee: coin('7') })
   })
 })
 
@@ -491,7 +559,7 @@ describe('genesis', () => {
     await run(emptyBlocks(1, 9, T0), first)
     const before = (await diItems()).length
     const again = exported([entry({ expires: iso(500) })])
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
     const result = await makeApplier(t, source, { registry: registry() }).run()
     expect(result.error).toBeNull()
     const added = (await diItems()).slice(before)
@@ -511,7 +579,7 @@ describe('genesis', () => {
   test('D16 a restart that changes a live row rewrites it with a GENESIS item', async () => {
     await run(emptyBlocks(1, 9, T0), exported([entry({ expires: iso(500) })]))
     const again = exported([entry({ expires: iso(500), revoked: iso(-5) })])
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), again), emptyBlocks(10, 2, at(61), 'test-2'))
     await makeApplier(t, source, { registry: registry() }).run()
     expect(await live(1)).toMatchObject({ revoked: at(-5).toString(), revoked_height: '10' })
     const last = (await diItems()).at(-1) as Record<string, unknown>
@@ -524,7 +592,7 @@ describe('genesis', () => {
     await run(emptyBlocks(1, 39, T0), first)
     expect(await live(1)).toMatchObject({ deleted: true, end_reason: 'EXPIRED' })
     const source = new MemorySource(
-      genesisDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])),
+      exportDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])),
       emptyBlocks(40, 2, at(51), 'test-2')
     )
     await makeApplier(t, source, { registry: registry() }).run()
@@ -539,7 +607,7 @@ describe('genesis', () => {
     await run(emptyBlocks(1, 39, T0), exported([entry({ expires: iso(20) })]))
     const blocks = emptyBlocks(40, 2, at(51), 'test-2')
     blocks[0] = blk(40, at(51), { endBlock: [expire(20)] }, 'test-2')
-    const source = new MemorySource(genesisDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])), blocks)
+    const source = new MemorySource(exportDoc('test-2', 40, at(50), exported([entry({ expires: iso(20) })])), blocks)
     const result = await makeApplier(t, source, { registry: registry() }).run()
     expect(result.error).toBeNull()
     expect(await live(1)).toMatchObject({ source: 'GENESIS', deleted: true, end_reason: 'EXPIRED', swept_height: null })

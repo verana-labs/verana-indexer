@@ -30,12 +30,12 @@ const UINT = { type: 'string', pattern: '^(0|[1-9][0-9]*)$' }
 const NUMBER = { type: 'integer' }
 const TYPES: Record<string, Record<string, Record<string, unknown>>> = {
   VsParams: {
-    vs_registration_deposit: UINT,
-    ecosystem_creation_deposit: UINT,
+    vs_creation_fee: UINT,
     vid_rotation_max_transition: DURATION,
-    vs_account_fee_period: DURATION,
+    vs_max_published_credentials: { anyOf: [NUMBER, { type: 'null' }] },
+    vs_max_document_size: { anyOf: [NUMBER, { type: 'null' }] },
   },
-  CsParams: { credential_schema_schema_max_size: UINT },
+  CsParams: { credential_schema_creation_fee: UINT, credential_schema_schema_max_size: UINT },
   AcParams: { accreditation_max_entries_per_participation: NUMBER },
   TdParams: {
     trust_deposit_rate: DEC,
@@ -154,13 +154,13 @@ describe('encodings of the params responses (E5 E7 E11)', () => {
     expect(cs.credential_schema_schema_max_size).toBe('8192')
     expect(cs.credential_schema_presentation_validity_period_max_days).toBe(3650)
     expect((await fx.get(PATHS.ac)).json.params.accreditation_max_entries_per_participation).toBe(8)
-    expect((await fx.get(PATHS.vs, { 'at-block-height': '37' })).json.params.vs_registration_deposit).toBe('5')
+    expect((await fx.get(PATHS.vs, { 'at-block-height': '37' })).json.params.vs_creation_fee).toBe('5')
   })
 
   test('a message with keys changes only the named parameter (vs at 37)', async () => {
     const before = (await fx.get(PATHS.vs, { 'at-block-height': '36' })).json.params
     const after = (await fx.get(PATHS.vs, { 'at-block-height': '37' })).json.params
-    expect(before.vs_registration_deposit).toBe('0')
-    expect({ ...after, vs_registration_deposit: '0' }).toEqual(before)
+    expect(before.vs_creation_fee).toBe('0')
+    expect({ ...after, vs_creation_fee: '0' }).toEqual(before)
   })
 })

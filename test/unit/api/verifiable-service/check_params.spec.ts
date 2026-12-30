@@ -50,7 +50,7 @@ describe('the parameters each message takes', () => {
     ['validate onboarding', base('MSG_TYPE_VALIDATE_ONBOARDING', { id: 2n }), 200],
     ['validate onboarding without id', base('MSG_TYPE_VALIDATE_ONBOARDING'), 400],
     ['store digest', base('MSG_TYPE_STORE_DIGEST'), 200],
-    ['store digest with a digest', base('MSG_TYPE_STORE_DIGEST', { digest: 'AAAA' }), 400],
+    ['store digest with a digest', base('MSG_TYPE_STORE_DIGEST', { digest: 'AAAA' }), 200],
     ['revoke digest', base('MSG_TYPE_REVOKE_DIGEST', { digest: 'AAAA', accreditation_id: 3n }), 200],
     ['revoke digest without digest', base('MSG_TYPE_REVOKE_DIGEST'), 400],
     ['trigger resolver', base('MSG_TYPE_TRIGGER_RESOLVER'), 200],

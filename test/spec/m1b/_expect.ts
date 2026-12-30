@@ -66,7 +66,7 @@ export const OWN_HISTORY = [
 
 export const SERVED_HERE = ENTITY_TYPES.filter((t) => !OWN_HISTORY.includes(t))
 
-export const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+export const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']
 
 export const BECH32_CHARS = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 

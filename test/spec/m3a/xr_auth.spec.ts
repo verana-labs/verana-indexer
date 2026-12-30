@@ -43,7 +43,7 @@ describe('XR-QRY-4 response (L4696-4708)', () => {
       xr_id: '1',
       feeder: FEEDER,
       expiration: '2100-01-01T00:00:00Z',
-      min_interval: '0s',
+      min_interval: '1s',
       max_deviation_bps: 1000,
       expired: false,
       granted_height: '1',

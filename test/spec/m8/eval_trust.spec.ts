@@ -106,11 +106,15 @@ describe('EVAL-9: failure codes of the DID', () => {
     })
   })
 
-  it('a DID with no stored evaluation (any method but did:web) has no document in force', async () => {
+  it('a DID of a method outside VT-SIG-1 with no stored evaluation fails DID_METHOD_NOT_ALLOWED', async () => {
     const s = baseline()
     s.services.push(mkService('5', '2', 'did:example:abc'))
     const r = await resolved(point(s), { did: 'did:example:abc' })
-    expect(r).toMatchObject({ vsId: '5', trusted: false, failure: { code: 'DID_DOCUMENT_NOT_FETCHED' } })
+    expect(r).toMatchObject({
+      vsId: '5',
+      trusted: false,
+      failure: { rule: 'VS-REQ-1', code: 'DID_METHOD_NOT_ALLOWED' },
+    })
     expect(r.credentials).toEqual([])
     const withEvidence = await resolved(point(s), { did: 'did:example:abc', evidence: true })
     expect(withEvidence.evidence).toMatchObject({

@@ -40,7 +40,7 @@ export interface MsgUpdateParams {
   params?:
     | Params
     | undefined;
-  /** keys names the parameters to update; the module owns none, so any key aborts. */
+  /** keys names the parameters to update, by their field name in params. */
   keys: string[];
 }
 
@@ -75,7 +75,11 @@ export interface MsgCreateCorporation {
   docUrl: string;
   /** doc_digest_sri is the digest_sri of the v1 CGF document. */
   docDigestSri: string;
-  /** vid is the identifier registered as the Corporation's VerifiableService entry. */
+  /**
+   * vid is the identifier registered as the Corporation's VerifiableService
+   * entry; empty registers none, and then vs_account and every vs_account_*
+   * field must be empty.
+   */
   vid: string;
   /** vs_account is the account the service signs with; empty for none. */
   vsAccount: string;
@@ -103,6 +107,7 @@ export interface MsgCreateCorporation {
 export interface MsgCreateCorporationResponse {
   corporationId: string;
   policyAddress: string;
+  /** vs_id is the registered entry; 0 when no vid was given. */
   vsId: string;
 }
 

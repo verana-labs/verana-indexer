@@ -22,14 +22,7 @@ const exported = () => ({
   co: { corporations: [] },
 })
 
-// the location of vpr_id in app_state is not fixed by the spec: carry it where a module could place it
-const withVpr = (id: string) => ({
-  ...first(),
-  vpr_id: id,
-  gf: { vpr_id: id, params: { vpr_id: id } },
-  co: { vpr_id: id, corporations: [] },
-  cs: { vpr_id: id, params: { vpr_id: id } },
-})
+const withVpr = (id: string) => ({ ...first(), gf: { network_governance: { vpr_id: id } } })
 
 describe('genesis kind (L5479)', () => {
   test('L5479 a td app_state that carries network_gas_price_native is an exported genesis', () => {
@@ -66,33 +59,36 @@ describe('genesis kind (L5479)', () => {
   })
 })
 
-describe('vpr_id (L5477, D11)', () => {
-  test('L5477 the vpr_id of the app_state is used whatever the chain id or the configuration', () => {
-    expect(under.resolveVprId(withVpr('verana-main'), undefined, 'vna-1')).toBe('verana-main')
-    expect(under.resolveVprId(withVpr('verana-main'), 'configured', 'vna-1')).toBe('verana-main')
+describe('vpr_id (L5749)', () => {
+  test('L5749 the vpr_id of the app_state is used whatever the chain id', () => {
+    expect(under.resolveVprId(withVpr('verana-main'), 'vna-1')).toBe('verana-main')
   })
 
-  test('L5477 an exported genesis carries the vpr_id unchanged under a new chain id', () => {
-    const a = under.resolveVprId(withVpr('verana-main'), undefined, 'vna-1')
-    const b = under.resolveVprId({ ...withVpr('verana-main'), td: exported().td }, undefined, 'vna-1')
+  test('L5749 an exported genesis carries the vpr_id unchanged under a new chain id', () => {
+    const exportedState = { ...withVpr('verana-main'), td: exported().td }
 
-    expect(b).toBe(a)
+    expect(under.resolveVprId(exportedState, 'vna-2')).toBe('verana-main')
   })
 
-  test('D11 (ruling) without vpr_id in the app_state the configured value is used', () => {
-    expect(under.resolveVprId(first(), 'my-vpr', 'vna-1')).toBe('my-vpr')
+  test('L5749 the vpr_id is read from gf.network_governance only', () => {
+    const state = { ...first(), vpr_id: 'x', gf: { vpr_id: 'x', params: { vpr_id: 'x' } } }
+
+    expect(under.resolveVprId(state, 'vna-1')).toBe('vna')
   })
 
-  test('D11 (ruling) without vpr_id and without configuration the chain id of the first segment is used', () => {
-    expect(under.resolveVprId(first(), undefined, 'vna-1')).toBe('vna-1')
+  test.each([
+    ['vna-1', 'vna'],
+    ['vna-idx5-1', 'vna-idx5'],
+    ['vna-12', 'vna'],
+    ['vna-01', 'vna-01'],
+    ['vna-0', 'vna-0'],
+    ['vna', 'vna'],
+  ])('a first genesis without vpr_id takes the chain id %s without its -<n> ending, as the node does', (chainId, id) => {
+    expect(under.resolveVprId(first(), chainId)).toBe(id)
   })
 
-  test('D11 (ruling) an empty configured value counts as none', () => {
-    expect(under.resolveVprId(first(), '', 'vna-1')).toBe('vna-1')
-  })
-
-  test('D11 (ruling) a later segment keeps the vpr_id of the first: the first chain id is passed, not its own', () => {
-    expect(under.resolveVprId(exported(), undefined, 'vna-1')).toBe('vna-1')
+  test('L5749 an empty vpr_id counts as none', () => {
+    expect(under.resolveVprId(withVpr(''), 'vna-1')).toBe('vna')
   })
 })
 
@@ -107,7 +103,7 @@ describe('history_complete (L5493)', () => {
 })
 
 describe('genesis and restarts the contract names no function for', () => {
-  test.todo('L5487 step 1: continue only when initial_height > last block, genesis_time not before it, same vpr_id')
+  test.todo('L5759 step 1: continue only when initial_height > last block, genesis_time not before it, same vpr_id')
   test.todo('L5489 step 3: equal entity no item, different entity a GENESIS item, absent entity GENESIS_REMOVED')
   test.todo('L5491 step 4: a changed vid closes its row at genesis_time without a transition window')
   test.todo('L5481 entries already due at genesis time are seeded as ended with deleted_height = initial_height')

@@ -14,8 +14,8 @@ const withVersion = (version: unknown) => {
 }
 
 describe('Get Version values (L5110-5111)', () => {
-  test('L5111 spec_version is 5.0.0-draft.N, N from the front matter "spec v5-draft1"', () => {
-    expect(SPEC_VERSION).toBe('5.0.0-draft.1')
+  test('L5111 spec_version is 5.0.0-draft.N, N from the front matter "spec v5-draft2"', () => {
+    expect(SPEC_VERSION).toBe('5.0.0-draft.2')
     expect(SPEC_VERSION).toMatch(SEMVER)
   })
 

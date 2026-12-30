@@ -3,18 +3,32 @@ import path from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from '@jest/globals'
 import { genesisSource } from '../../../../src/core/activity/item_writer'
 import { RecordingSource } from '../../../../src/core/fetch/recording_source'
-import type { Registry } from '../../../../src/core/registry'
+import { buildRegistry, loadRegistry, type Registry } from '../../../../src/core/registry'
 import { columnOf } from '../../../../src/core/store/entity_table'
-import type { ActivityItem, DecodedMsg, EntityDef, Fields, SeedCtx } from '../../../../src/core/types'
+import type {
+  ActivityItem,
+  DecodedMsg,
+  EntityDef,
+  Fields,
+  ModuleDef,
+  SeedCtx,
+  SeedRecord,
+  Trx,
+} from '../../../../src/core/types'
 import { type ParamDef, type ParamType } from '../../../../src/modules/_params/param_values'
 import { AC_PARAMS } from '../../../../src/modules/ac/params'
+import { CO_PARAMS } from '../../../../src/modules/co/params'
 import { CS_PARAMS } from '../../../../src/modules/cs/params'
+import { DE_PARAMS } from '../../../../src/modules/de/params'
+import { DI_PARAMS } from '../../../../src/modules/di/params'
 import { DS_PARAMS } from '../../../../src/modules/ds/params'
+import { EC_PARAMS } from '../../../../src/modules/ec/params'
 import { GF_PARAMS } from '../../../../src/modules/gf/params'
 import { TD_PARAMS } from '../../../../src/modules/td/params'
 import { VS_PARAMS } from '../../../../src/modules/vs/params'
 import { XR_PARAMS } from '../../../../src/modules/xr/params'
 import { loadM1Registry } from '../../../helper/m1_registry'
+import { nodeGenesis } from '../../../unit/modules/params/node_genesis'
 import {
   applyMigrations,
   blockCtx,
@@ -36,8 +50,12 @@ const fixtures = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5')
 const T0 = 1764597200n * 1000000000n
 const PARAMS: Record<string, ParamDef[]> = {
   ac: AC_PARAMS,
+  co: CO_PARAMS,
   cs: CS_PARAMS,
+  de: DE_PARAMS,
+  di: DI_PARAMS,
   ds: DS_PARAMS,
+  ec: EC_PARAMS,
   gf: GF_PARAMS,
   td: TD_PARAMS,
   vs: VS_PARAMS,
@@ -50,6 +68,7 @@ const eventType = (mod: string) => EVENT[mod] ?? 'update_module_parameters'
 const SAMPLE: Record<ParamType, { wire: unknown; out: unknown }> = {
   dec: { wire: '123000000000000000', out: '0.123000000000000000' },
   uint64: { wire: '12345', out: '12345' },
+  number: { wire: '2048', out: 2048 },
   uint32: { wire: 99, out: 99 },
   duration: { wire: '777s', out: '777s' },
   bool: { wire: true, out: true },
@@ -68,10 +87,15 @@ let appState1: unknown
 let appState2: unknown
 
 const header = async (file: string) =>
-  ((await new RecordingSource(path.join(fixtures, file)).header()).genesis as { app_state: unknown }).app_state
+  nodeGenesis(
+    ((await new RecordingSource(path.join(fixtures, file)).header()).genesis as { app_state: unknown }).app_state
+  )
 
 beforeAll(async () => {
-  registry = await loadM1Registry()
+  // the M1 registry switches the whole de module off but its slots, so de comes from the full one
+  const [m1, full] = await Promise.all([loadM1Registry(), loadRegistry()])
+  const de = full.modules.find((m) => m.name === 'de') as ModuleDef
+  registry = buildRegistry(m1.modules.map((m) => (m.name === 'de' ? de : m)))
   appState1 = await header('seg1-cut.jsonl.gz')
   appState2 = await header('seg2.jsonl.gz')
 })
@@ -87,11 +111,18 @@ afterEach(async () => {
   await t?.close()
 })
 
+// the seeders of co and de also write rows of their own
+async function paramRecords(mod: ModuleDef, state: unknown, trx: Trx): Promise<SeedRecord[]> {
+  const ctx = { ...seedCtx, trx, seeded: () => [], store: { get: async () => null, list: async () => [] } }
+  const records = (await mod.seed?.(state, ctx as unknown as SeedCtx)) ?? []
+  return records.filter((r) => r.entityType === 'MODULE_PARAMS')
+}
+
 async function seed(state: unknown): Promise<void> {
   await t.db.transaction(async (trx) => {
     const base = blockCtx(t, trx, 1, T0)
     for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
-      for (const record of ((await mod.seed?.(state, seedCtx)) ?? []).filter((r) => r.entityType === 'MODULE_PARAMS')) {
+      for (const record of await paramRecords(mod, state, trx)) {
         const def = registry.defFor(record.entityType, record.key) as EntityDef
         const id = await t.store.newEntry(trx, def, record.key)
         await t.items.emit(genesisSource(base, 1, T0), def, id, record.key, record.fields)
@@ -198,11 +229,11 @@ describe('keys name the parameters that change (L1180 R172 R184)', () => {
     const [item] = await update('vs', {
       value: {
         params: { vidRotationMaxTransition: '1s' },
-        keys: ['vs_registration_deposit', 'vs_account_fee_period'],
+        keys: ['vs_creation_fee', 'vs_max_document_size'],
       },
     })
 
-    expect(item.changes).toEqual({ vs_registration_deposit: '0', vs_account_fee_period: '0s' })
+    expect(item.changes).toEqual({ vs_creation_fee: '0', vs_max_document_size: 0 })
   })
 
   test('a key that is no parameter of the module fails the block', async () => {
@@ -223,7 +254,8 @@ describe('a fractional second in a duration parameter', () => {
     ['ds', 'unbonding_period'],
     ['gf', 'gf_acceptance_grace_min'],
     ['td', 'epoch_length'],
-    ['vs', 'vs_account_fee_period'],
+    ['de', 'vs_account_fee_period'],
+    ['vs', 'vid_rotation_max_transition'],
     ['xr', 'twap_window'],
   ]
 
@@ -295,9 +327,9 @@ describe('the item (L967 L1234 R173)', () => {
   test('the genesis item has an empty previous and the full seeded set', async () => {
     const rows = await t.db('activity_items').where({ entity_type: 'MODULE_PARAMS', origin: 'GENESIS' }).orderBy('id')
 
-    expect(rows.map((r) => r.entity_key).sort()).toEqual(['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr'])
+    expect(rows.map((r) => r.entity_key).sort()).toEqual(Object.keys(PARAMS).sort())
     const gf = rows.find((r) => r.entity_key === 'gf')
-    expect(gf.changes).toEqual({ gf_acceptance_grace_min: '2592000s' })
+    expect(gf.changes).toEqual({ gf_acceptance_grace_min: '2592000s', gf_document_creation_fee: '0' })
     expect(gf.previous).toEqual({})
   })
 
@@ -318,16 +350,27 @@ describe('the item (L967 L1234 R173)', () => {
   })
 
   test('the history keeps the version of each height', async () => {
-    await update('vs', {
-      value: { params: { vsRegistrationDeposit: '5' }, keys: ['vs_registration_deposit'] },
-      height: 30,
-    })
-    await update('vs', { value: { params: {}, keys: ['vs_registration_deposit'] }, height: 40 })
+    await update('vs', { value: { params: { vsCreationFee: '5' }, keys: ['vs_creation_fee'] }, height: 30 })
+    await update('vs', { value: { params: {}, keys: ['vs_creation_fee'] }, height: 40 })
 
-    expect((await current('vs', 29)).vs_registration_deposit).toBe('0')
-    expect((await current('vs', 30)).vs_registration_deposit).toBe('5')
-    expect((await current('vs', 39)).vs_registration_deposit).toBe('5')
-    expect((await current('vs', 40)).vs_registration_deposit).toBe('0')
+    expect((await current('vs', 29)).vs_creation_fee).toBe('0')
+    expect((await current('vs', 30)).vs_creation_fee).toBe('5')
+    expect((await current('vs', 39)).vs_creation_fee).toBe('5')
+    expect((await current('vs', 40)).vs_creation_fee).toBe('0')
+  })
+
+  test('L1723 the vs_max parameters are numbers, and null while the genesis does not carry them', async () => {
+    const bare = nodeGenesis(appState1)
+    const state = { ...bare, vs: { params: { vs_creation_fee: '0', vid_rotation_max_transition: '1s' } } }
+    const seeded = (await registry.modules.find((m) => m.name === 'vs')?.seed?.(state, seedCtx)) ?? []
+    expect(seeded[0].fields).toMatchObject({ vs_max_published_credentials: null, vs_max_document_size: null })
+
+    const [item] = await update('vs', {
+      value: { params: { vsMaxDocumentSize: '2097152' }, keys: ['vs_max_document_size'] },
+    })
+    expect(item.changes).toEqual({ vs_max_document_size: 2097152 })
+    expect(item.previous).toEqual({ vs_max_document_size: 1048576 })
+    expect((await current('vs')).vs_max_published_credentials).toBe(100)
   })
 })
 
@@ -448,7 +491,11 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
     attrs: Record<string, string>
     msg: { typeUrl: string; value: Record<string, unknown> }
   }
-  const events = JSON.parse(readFileSync(path.join(fixtures, 'module_params_events.json'), 'utf8')) as Fixture[]
+  const events = JSON.parse(
+    readFileSync(path.join(fixtures, 'module_params_events.json'), 'utf8')
+      .replaceAll('vs_registration_deposit', 'vs_creation_fee')
+      .replaceAll('vsRegistrationDeposit', 'vsCreationFee')
+  ) as Fixture[]
 
   test('five events: vs, td, td, ds, vs', () => {
     expect(events.map((e) => `${e.module}@${e.height}`)).toEqual(['vs@37', 'td@677', 'td@690', 'ds@703', 'vs@884'])
@@ -464,10 +511,10 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
 
     expect(items.map((i) => `${i.entityKey}@${i.height}`)).toEqual(['vs@37', 'td@677', 'td@690', 'ds@703', 'vs@884'])
     // vs 0 -> 5 -> 0, named by keys; the second message leaves the value out
-    expect(items[0].changes).toEqual({ vs_registration_deposit: '5' })
-    expect(items[0].previous).toEqual({ vs_registration_deposit: '0' })
-    expect(items[4].changes).toEqual({ vs_registration_deposit: '0' })
-    expect(items[4].previous).toEqual({ vs_registration_deposit: '5' })
+    expect(items[0].changes).toEqual({ vs_creation_fee: '5' })
+    expect(items[0].previous).toEqual({ vs_creation_fee: '0' })
+    expect(items[4].changes).toEqual({ vs_creation_fee: '0' })
+    expect(items[4].previous).toEqual({ vs_creation_fee: '5' })
     // td names max_gas_per_msg_type only: the rate, the epoch length and the rest keep their values
     expect(Object.keys(items[1].changes)).toEqual(['max_gas_per_msg_type'])
     // ds names all nine
@@ -483,9 +530,7 @@ describe('the real update events of the 918-block run (L1180, A8)', () => {
     expect(items[3].previous.foundation_account).toBe('verana190vt0vxc8c8vj24a7mm3fjsenfu8f5yxr5kgma')
 
     for (const mod of registry.seedOrder.filter((m) => m.entities.some((e) => e.type === 'MODULE_PARAMS'))) {
-      for (const record of ((await mod.seed?.(appState2, seedCtx)) ?? []).filter(
-        (r) => r.entityType === 'MODULE_PARAMS'
-      )) {
+      for (const record of await t.db.transaction((trx) => paramRecords(mod, appState2, trx))) {
         expect({ module: record.key, fields: await current(record.key) }).toEqual({
           module: record.key,
           fields: record.fields,

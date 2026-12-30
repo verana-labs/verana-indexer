@@ -2,7 +2,7 @@
 import { RE } from './_expect'
 import { type Api, dbName, startApi, syncRecording } from './_harness'
 import { at, expectOk, get, PARAMS_PATHS } from './_http'
-import { loadRecording, type ModuleName, paramsAt, SEG1, SEG2, updateHeights } from './_recording'
+import { loadRecording, paramsAt, SEG1, SEG2, updateHeights } from './_recording'
 
 jest.setTimeout(120_000)
 
@@ -24,7 +24,8 @@ afterAll(async () => {
 const recOf = (h: number) => (h >= rec2.initialHeight ? rec2 : rec1)
 
 // genesis, between updates, after the last update, and the restart segment
-const HEIGHTS: Record<ModuleName, number[]> = {
+type Routed = keyof typeof PARAMS_PATHS
+const HEIGHTS: Record<Routed, number[]> = {
   vs: [1, 36, 37, 500, 883, 884, 918, 919, 961],
   cs: [1, 500, 918, 919, 961],
   ac: [1, 500, 918, 919, 961],
@@ -33,7 +34,7 @@ const HEIGHTS: Record<ModuleName, number[]> = {
   xr: [1, 500, 918, 919, 961],
 }
 
-const cases = (Object.keys(HEIGHTS) as ModuleName[]).flatMap((m) => HEIGHTS[m].map((h) => [m, h] as const))
+const cases = (Object.keys(HEIGHTS) as Routed[]).flatMap((m) => HEIGHTS[m].map((h) => [m, h] as const))
 
 describe('params methods: values at genesis, between updates and after the last update', () => {
   it.each(cases)('B24-B32 %s params at block %i equal genesis plus update events', async (mod, h) => {
@@ -50,7 +51,7 @@ describe('params methods: values at genesis, between updates and after the last 
   })
 
   it('B23-B32 without the header the view is at the last processed block (961)', async () => {
-    for (const mod of Object.keys(PARAMS_PATHS) as ModuleName[]) {
+    for (const mod of Object.keys(PARAMS_PATHS) as Routed[]) {
       const body = expectOk(await get(api, PARAMS_PATHS[mod]))
       expect(body.block_height).toBe('961')
       expect(body.params).toEqual(paramsAt(rec2, mod, 961).params)
@@ -65,22 +66,23 @@ describe('params methods: values at genesis, between updates and after the last 
 })
 
 describe('B24 L1688 a message with keys changes only the named parameters', () => {
-  it('vs update at 37 names vs_registration_deposit only', async () => {
+  it('vs update at 37 names vs_creation_fee only', async () => {
     expect(updateHeights(rec1, 'vs')).toEqual([37, 884])
     const before = expectOk(await get(api, PARAMS_PATHS.vs, at(36))).params
     const after = expectOk(await get(api, PARAMS_PATHS.vs, at(37))).params
-    expect(before.vs_registration_deposit).toBe('0')
-    expect(after.vs_registration_deposit).toBe('5')
-    const { vs_registration_deposit: _a, ...restBefore } = before
-    const { vs_registration_deposit: _b, ...restAfter } = after
+    expect(before.vs_creation_fee).toBe('0')
+    expect(after.vs_creation_fee).toBe('5')
+    const { vs_creation_fee: _a, ...restBefore } = before
+    const { vs_creation_fee: _b, ...restAfter } = after
     expect(restAfter).toEqual(restBefore)
   })
 
-  it('vs deposit is back to 0 at 884 (second update)', async () => {
+  it('vs creation fee is back to 0 at 884 (second update)', async () => {
     const body = expectOk(await get(api, PARAMS_PATHS.vs, at(884)))
-    expect(body.params.vs_registration_deposit).toBe('0')
+    expect(body.params.vs_creation_fee).toBe('0')
     expect(body.params.vid_rotation_max_transition).toBe('15552000s')
-    expect(body.params.vs_account_fee_period).toBe('86400s')
+    expect(body.params.vs_max_published_credentials).toBe(16)
+    expect(body.params.vs_max_document_size).toBe(1048576)
   })
 
   it('td updates at 677 and 690 name max_gas_per_msg_type only', async () => {
@@ -152,13 +154,7 @@ describe('E5, E7, E11 encodings of the params responses', () => {
     const vs = expectOk(await get(api, PARAMS_PATHS.vs, at(1))).params
     const ds = expectOk(await get(api, PARAMS_PATHS.ds, at(1))).params
     const xr = expectOk(await get(api, PARAMS_PATHS.xr, at(1))).params
-    for (const d of [
-      td.epoch_length,
-      vs.vid_rotation_max_transition,
-      vs.vs_account_fee_period,
-      ds.unbonding_period,
-      xr.twap_window,
-    ]) {
+    for (const d of [td.epoch_length, vs.vid_rotation_max_transition, ds.unbonding_period, xr.twap_window]) {
       expect(d).toMatch(RE.duration)
     }
   })
@@ -200,7 +196,8 @@ describe('E5, E7, E11 encodings of the params responses', () => {
     const cs = expectOk(await get(api, PARAMS_PATHS.cs)).params
     expect(typeof cs.credential_schema_schema_max_size).toBe('string')
     for (const [k, v] of Object.entries(cs)) {
-      if (k !== 'credential_schema_schema_max_size') expect(typeof v).toBe('number')
+      const text = k === 'credential_schema_schema_max_size' || k === 'credential_schema_creation_fee'
+      expect(typeof v).toBe(text ? 'string' : 'number')
     }
     const ac = expectOk(await get(api, PARAMS_PATHS.ac)).params
     expect(typeof ac.accreditation_max_entries_per_participation).toBe('number')

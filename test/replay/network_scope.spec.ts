@@ -8,18 +8,12 @@ import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb, type TestDb } from '../db/core/harness'
 import { RECORDING_SETS } from '../helper/recordings'
 
-// The network scope as the full expansion defines it: no entry is linked at the block, the entries of a corporation
-// counting from the block of its first one
-function full(item: RoutedItem, starts: Map<string, number>): boolean {
-  if (item.vsIds.length > 0) return false
-  if (!item.corpAll) return true
-  return !item.corporationIds.some((c) => starts.has(c) && item.height >= (starts.get(c) as number))
-}
+// Network scope is no entry and no corporation (L1441): a corporation without an entry does not put its events in it
+const full = (item: RoutedItem): boolean => item.vsIds.length === 0 && !item.corpAll
 
 describe.each(RECORDING_SETS)('network scope over the recording %s', (_name, dir) => {
   let t: TestDb
   let rows: Record<string, unknown>[]
-  let starts: Map<string, number>
 
   beforeAll(async () => {
     const registry = await loadRegistry()
@@ -28,10 +22,6 @@ describe.each(RECORDING_SETS)('network scope over the recording %s', (_name, dir
     const results = await replayRecordings({ db: t.db, registry, files })
     if (results.some((r) => r.status !== 'done')) throw new Error('the replay did not finish')
     rows = (await t.db('activity_items').orderBy('id')) as Record<string, unknown>[]
-    starts = new Map()
-    for (const o of (await vsRoutingResolver.owners?.(t.db, { all: true })) ?? []) {
-      starts.set(o.corporation, Math.min(o.from, starts.get(o.corporation) ?? o.from))
-    }
   }, 600000)
 
   afterAll(async () => {
@@ -40,9 +30,9 @@ describe.each(RECORDING_SETS)('network scope over the recording %s', (_name, dir
 
   test('the reduced predicate equals the full expansion for every event', () => {
     const routed = rows.map(routedOfRow)
-    const differ = routed.filter((r) => matches(r, { network: true }, NO_RESOLUTION) !== full(r, starts))
+    const differ = routed.filter((r) => matches(r, { network: true }, NO_RESOLUTION) !== full(r))
     expect(differ.map((r) => r.id)).toEqual([])
-    expect(routed.filter((r) => full(r, starts)).length).toBeGreaterThan(0)
+    expect(routed.filter((r) => full(r)).length).toBeGreaterThan(0)
     expect(routed.filter((r) => r.corpAll).length).toBeGreaterThan(0)
   })
 
@@ -51,7 +41,7 @@ describe.each(RECORDING_SETS)('network scope over the recording %s', (_name, dir
     const expanded = await expandItems(t.db, items, [vsRoutingResolver])
     const differ = items.filter(
       (i) =>
-        ((expanded.get(i.id)?.vsIds.length ?? 0) === 0) !==
+        ((expanded.get(i.id)?.vsIds.length ?? 0) === 0 && !i.routing.corpAll) !==
         matches(routedOfRow(rows[items.indexOf(i)]), { network: true })
     )
     expect(differ.map((i) => i.id)).toEqual([])
@@ -67,7 +57,7 @@ describe.each(RECORDING_SETS)('network scope over the recording %s', (_name, dir
       .select('id')) as { id: string }[]
     const expected = rows
       .map(routedOfRow)
-      .filter((r) => full(r, starts))
+      .filter((r) => full(r))
       .map((r) => r.id)
     expect(picked.map((r) => String(r.id))).toEqual(expected)
   })

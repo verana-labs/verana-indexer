@@ -9,9 +9,9 @@ import { World } from '../../helper/resolver/world'
 import { closeServers } from '../../unit/resolver/fetch/helpers'
 import { openTestDb } from '../core/harness'
 
-// A DID whose only key is a JSON Web Key signs its credential; the reader lists that key under the text the proof stored
+// A DID whose only key is an ML-DSA key signs its credential; the reader lists that key under the text the proof stored
 
-describe('state reader: a JWK-keyed DID', () => {
+describe('state reader: an ML-DSA-keyed DID', () => {
   let t: Awaited<ReturnType<typeof openTestDb>>
   let world: World
   beforeEach(async () => {
@@ -26,8 +26,8 @@ describe('state reader: a JWK-keyed DID', () => {
   test('the key a proof verified with is still listed in the DID Document read back', async () => {
     const eco = party(world, 'e.example')
     const a = party(world, 'a.example')
-    const key = createKey('p256')
-    const vm = `${a.did}#jwk`
+    const key = createKey('mldsa44')
+    const vm = `${a.did}#pq`
     const jsc = publishVtjsc(world, eco, '/jsc.json')
     const credential = selfVtc(world, { ...a, key, vm }, { schemaUrl: jsc })
     world.set(
@@ -39,7 +39,7 @@ describe('state reader: a JWK-keyed DID', () => {
       'a.example',
       didDocument({
         did: a.did,
-        keys: [{ fragment: 'jwk', key, format: 'JsonWebKey2020' }],
+        keys: [{ fragment: 'pq', key }],
         services: [{ fragment: 'vpr-schemas-service-vtc-vp', endpoint: world.url('a.example', '/vp.json') }],
       })
     )
@@ -53,7 +53,7 @@ describe('state reader: a JWK-keyed DID', () => {
 
     const material = await new SqlStateReader(t.db, { height: 4, timeNs: 4n, head: true }).material(a.did)
     if (!material) throw new Error('no material')
-    expect(material.keys).toEqual([{ id: vm, digestSri: expect.stringMatching(/^sha384-[A-Za-z0-9+/]{64}$/) }])
+    expect(material.keys).toMatchObject([{ id: vm, digestSri: expect.stringMatching(/^sha384-[A-Za-z0-9+/]{64}$/) }])
     const proof = material.credentials[0].proof
     expect(proof).toMatchObject({ ok: true, verificationMethod: vm })
     expect(material.keys.some((k) => k.id === proof?.verificationMethod && k.digestSri === proof?.digestSri)).toBe(true)

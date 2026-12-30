@@ -41,6 +41,8 @@ function rateFields(r: Json, before: Version | null, ctx: SeedCtx): Fields {
     quote_asset: text(r.quote_asset),
     rate: text(r.rate),
     rate_scale: Number(r.rate_scale ?? 0),
+    anchor_rate: r.anchor_rate === undefined ? null : text(r.anchor_rate),
+    anchor_epoch: r.anchor_epoch === undefined ? null : text(r.anchor_epoch),
     validity_duration: secondsOf(r.validity_duration),
     expires,
     state: r.state === true,

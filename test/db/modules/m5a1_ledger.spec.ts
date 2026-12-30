@@ -11,7 +11,17 @@ import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participati
 import { sanctionUnit } from '../../../src/modules/td/sanctions'
 import { TRUST_DEPOSIT } from '../../../src/modules/td/trust_deposit'
 import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
-import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
+import {
+  blk,
+  emptyBlocks,
+  exportDoc,
+  genesisDoc,
+  MemorySource,
+  SEC,
+  T0,
+  tx,
+  vev,
+} from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { items, makeApplier, openApplierDb } from '../core/apply/helpers'
 import type { TestDb } from '../core/harness'
@@ -454,7 +464,7 @@ describe('P11 genesis', () => {
       excluded: false,
       accreditation_ids: ['12'],
     })
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
     expect((await makeApplier(t, source, { registry: registry() }).run()).error).toBeNull()
     const added = (await items(t.db)).slice(before).filter((i) => i.entity_type === 'PARTICIPATION_TRUST_DEPOSIT')
     expect(added.map((i) => [i.origin, i.entity_key])).toEqual([

@@ -3,8 +3,8 @@ import path from 'node:path'
 import { asChainProxy } from '../../core/proxy'
 import { defineRoute } from '../framework'
 
-// The draft marked `spec v5-draft1` in the specification's front matter
-export const SPEC_VERSION = '5.0.0-draft.1'
+// The draft marked `spec v5-draft2` in the specification's front matter
+export const SPEC_VERSION = '5.0.0-draft.2'
 
 let appVersion: string | null = null
 

@@ -41,7 +41,8 @@ export interface VsState {
   spend_limit: Coin[]
   fee_spend_limit: Coin[]
   created: string
-  deposit: Coin | null
+  creation_fee: Coin | null
+  reserved_vid: string | null
 }
 
 export interface CorpState {
@@ -50,6 +51,7 @@ export interface CorpState {
   created: string
   language: string
   vs_id: string
+  creation_fee: Coin | null
 }
 
 export interface VidRow {
@@ -373,6 +375,7 @@ export class Model {
         created: cp.created,
         language: cp.language,
         vs_id: cp.vs_id,
+        creation_fee: null,
       })
       this.corpOfPolicy.set(cp.policy_address, cp.id)
       this.item(this.corpItems, cp.id, h, genesisNs, gTime)
@@ -391,7 +394,8 @@ export class Model {
         spend_limit: budgets.get(String(v.id)) ?? [],
         fee_spend_limit: sortCoins(v.fee_spend_limit),
         created: v.created,
-        deposit: null,
+        creation_fee: null,
+        reserved_vid: v.reserved_vid || null,
       })
       this.rows.push({
         vid: v.vid,
@@ -615,24 +619,28 @@ export class Model {
           policy_address: a.policy_address,
           created: a.now,
           language: msg.language ?? '',
-          vs_id: a.vs_id,
+          vs_id: a.vs_id ?? null,
+          creation_fee: { denom: 'uvna', amount: a.creation_fee },
         })
         this.corpOfPolicy.set(a.policy_address, id)
         this.item(this.corpItems, id, h, b.ns, b.time)
         this.gfOfCorp.set(id, { gfv: a.gfv_id, gfd: a.gfd_id })
         // the own entry
         const terms = termsOf(msg)
-        this.put(this.vs, a.vs_id, h, {
-          id: a.vs_id,
-          corporation_id: id,
-          vid: a.vid,
-          vs_account: a.vs_account ?? '',
-          ...terms,
-          created: a.now,
-          deposit: { denom: 'uvna', amount: a.deposit },
-        })
-        this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
-        this.openRow(a.vid, a.vs_id, a.now, h)
+        if (a.vs_id) {
+          this.put(this.vs, a.vs_id, h, {
+            id: a.vs_id,
+            corporation_id: id,
+            vid: a.vid,
+            vs_account: a.vs_account ?? '',
+            ...terms,
+            created: a.now,
+            creation_fee: null,
+            reserved_vid: null,
+          })
+          this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
+          this.openRow(a.vid, a.vs_id, a.now, h)
+        }
         // the group of the batch
         const created = tx.events.find(
           (e) => e.type === 'cosmos.group.v1.EventCreateGroup' && e.msgIndex === ev.msgIndex
@@ -655,7 +663,8 @@ export class Model {
           vs_account: a.vs_account ?? '',
           ...termsOf(msg),
           created: a.now,
-          deposit: { denom: 'uvna', amount: a.deposit },
+          creation_fee: { denom: 'uvna', amount: a.creation_fee },
+          reserved_vid: null,
         })
         this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
         this.openRow(a.vid, a.vs_id, a.now, h)
@@ -669,13 +678,15 @@ export class Model {
           account === '' || (msg.vs_account_msg_types ?? []).length === 0
             ? { msg_types: [], spend_limit: [], fee_spend_limit: [], period: null }
             : termsOf(msg)
-        this.put(this.vs, a.vs_id, h, { ...cur, vs_account: account, ...terms })
+        // a changed reservation is named by the attributes, absent when empty
+        const reserved = a.reserved_vid || a.former_reserved_vid ? (a.reserved_vid ?? null) : cur.reserved_vid
+        this.put(this.vs, a.vs_id, h, { ...cur, vs_account: account, ...terms, reserved_vid: reserved })
         this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
         break
       }
       case 'vs/rotate_verifiable_identifier': {
         const cur = this.vsAt(a.vs_id, h) as VsState
-        this.put(this.vs, a.vs_id, h, { ...cur, vid: a.vid })
+        this.put(this.vs, a.vs_id, h, { ...cur, vid: a.vid, reserved_vid: a.former })
         this.item(this.vsItems, a.vs_id, h, b.ns, b.time)
         const open = [...this.rows]
           .reverse()
@@ -1204,7 +1215,7 @@ export class Model {
 
   earliestExecution(p: ProposalState, h: number): string | null {
     const open = p.status === 'PROPOSAL_STATUS_SUBMITTED'
-    const retry = p.status === 'PROPOSAL_STATUS_ACCEPTED' && p.executor_result !== 'PROPOSAL_EXECUTOR_RESULT_SUCCESS'
+    const retry = p.status === 'PROPOSAL_STATUS_ACCEPTED' && p.executor_result === 'PROPOSAL_EXECUTOR_RESULT_NOT_RUN'
     if (!open && !retry) return null
     const g = this.groupAt(this.groupOfPolicy.get(p.group_policy_address) as string, h) as GroupState
     const min = g.policy.decision_policy.windows.min_execution_period as string

@@ -1,6 +1,6 @@
 import { writeEntity } from '../../core/activity/write_entity'
 import { msgField } from '../../core/batch/msg_fields'
-import { nativeCoin } from '../../core/encode'
+import { optionalNativeCoin } from '../../core/encode/event_values'
 import type { Handler } from '../../core/types'
 import { messageOf, required, requiredId, requiredTime } from '../_attrs'
 import { wholeSecondsNs } from '../_values'
@@ -21,7 +21,6 @@ export const createEcosystem: Handler = async (ctx) => {
   const vsId = msgField(msg, 'vs_id')
   if (vsId === null) throw new Error('create_ecosystem: the message has no vs_id')
   const language = msgField(msg, 'language') ?? ''
-  const deposit = event.attrs.deposit
 
   await openVsRow(trx, { ecosystemId: id, vsId: Number(vsId), at: now, height: block.height })
   await writeEntity(ctx, ECOSYSTEM, id, String(id), {
@@ -33,7 +32,7 @@ export const createEcosystem: Handler = async (ctx) => {
     active_version: 1,
     acceptance_deadline: null,
     archived_at: null,
-    deposit: deposit === undefined ? null : nativeCoin(deposit),
+    creation_fee: optionalNativeCoin(event.attrs.creation_fee),
   })
   addEcosystemCreated(ctx, id)
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_VERSION, Number(gfvId), gfvId, {
@@ -52,5 +51,6 @@ export const createEcosystem: Handler = async (ctx) => {
     language,
     url: msgField(msg, 'doc_url') ?? '',
     digest_sri: msgField(msg, 'doc_digest_sri') ?? '',
+    creation_fee: null,
   })
 }

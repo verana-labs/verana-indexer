@@ -1,3 +1,4 @@
+import { optionalNativeCoin } from '../../core/encode/event_values'
 import { sameState } from '../../core/genesis/seed'
 import { tableNames } from '../../core/store/entity_table'
 import type { Fields, Handler, HandlerCtx, SeedCtx, SeedRecord, Version } from '../../core/types'
@@ -28,6 +29,7 @@ export const storeDigest: Handler = async (ctx) => {
     expiresNs: optionalTime(ctx, 'expires'),
     source: 'STORE_DIGEST',
     anchoringRecordId: null,
+    creationFee: optionalNativeCoin(ctx.event.attrs.creation_fee),
   })
   if (!created.created) throw new Error('store_digest: a live entry holds the digest')
 }
@@ -142,6 +144,8 @@ export async function seedDigests(appState: unknown, ctx: SeedCtx): Promise<Seed
     for (const e of chunk) {
       const fields = genesisFields(e, initialHeight)
       const previous = held.get(text(e.digest))
+      // the export carries no fee: a held entry keeps its own
+      if (!previous) fields.creation_fee = null
       if (!previous || !sameState(DIGEST, previous.fields, fields))
         Object.assign(fields, endedAtGenesis(fields, genesisTimeNs, initialHeight) ?? {})
       records.push({ entityType: DIGEST_TYPE, key: text(e.digest), fields })

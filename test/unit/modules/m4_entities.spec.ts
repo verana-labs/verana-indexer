@@ -207,10 +207,11 @@ describe('M4 entity definitions', () => {
 })
 
 describe('the de module', () => {
-  test('registers the four entities, the slot handlers, the tx router, the tick and its seed order', async () => {
+  test('registers its parameters, the four entities, the slot handlers, the tx router, the tick and its seed order', async () => {
     const registry = await loadRegistry()
     const de = registry.modules.find((m) => m.name === 'de')
     expect(de?.entities.map((e) => e.type)).toEqual([
+      'MODULE_PARAMS',
       'DELEGATE_AUTHORIZATION',
       'FEE_GRANT',
       'SPONSORSHIP',
@@ -227,6 +228,7 @@ describe('the de module', () => {
       'de/revoke_vs_account_authorization',
       'de/set_vs_account_authorization',
       'de/sponsor_could_not_pay',
+      'de/update_module_parameters',
       'feegrant/revoke_feegrant',
       'feegrant/set_feegrant',
       'feegrant/update_feegrant',

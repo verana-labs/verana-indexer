@@ -32,7 +32,7 @@ export const verifiableServiceRoute: RouteHook = async (ctx, entry, source) => {
   }
 }
 
-// VS-QRY-1/-2 object. The id is the entry id; `deposit` is read from the creating item, `budget` from the node.
+// VS-QRY-1/-2 object. The id is the entry id; `creation_fee` is read from the creating item, `budget` from the node.
 export const VERIFIABLE_SERVICE: EntityDef = {
   type: VERIFIABLE_SERVICE_TYPE,
   table: 'verifiable_service',
@@ -42,6 +42,10 @@ export const VERIFIABLE_SERVICE: EntityDef = {
     stored('id', 'int8', encoders.int64, { source: 'event vs_id' }),
     stored('corporation_id', 'int8', encoders.int64, { source: 'event corporation_id; the owner of vs_id on update' }),
     stored('vid', 'text', encoders.text, { source: 'event vid' }),
+    stored('reserved_vid', 'text', encoders.text, {
+      nullable: true,
+      source: 'event reserved_vid of an update, former of a rotation; genesis reserved_vid',
+    }),
     stored('vs_account', 'text', encoders.text, { source: 'event vs_account, absent is ""' }),
     stored('msg_types', 'text[]', encoders.json, { source: 'decoded vs_account_msg_types, MsgType names' }),
     stored('period', 'int8', encoders.duration, { nullable: true, source: 'decoded vs_account_period, seconds' }),
@@ -51,7 +55,7 @@ export const VERIFIABLE_SERVICE: EntityDef = {
     stored('fee_spend_limit', 'jsonb', encoders.json, { source: 'decoded vs_account_fee_spend_limit, Coin[]' }),
     stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     modifiedField(),
-    derived('deposit', 'deposit attribute of the creating item, null for a genesis entry'),
+    derived('creation_fee', 'creation_fee attribute of the registration item; null for any other entry'),
     derived('corporation_identifier', 'the entry is vs_id of its owner at the response block'),
     derived('former_vids', 'vid_history rows with an open transition window at the response block'),
     derived('ecosystem_ids', 'ecosystems whose vs_id is the entry at the response block, ascending'),

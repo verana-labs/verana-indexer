@@ -7,7 +7,13 @@ import { overrideOpenResolver } from '../../../helper/trust_open'
 jest.mock('../../../../src/resolver/whitelist', () => ({ ecsWhitelistAt: async () => null }))
 
 const ctxAt = (config: object, height: number): RouteCtx =>
-  ({ config, height, view: { current: true, segment: { seq: 0 } }, db: {} }) as unknown as RouteCtx
+  ({
+    config,
+    height,
+    view: { current: true, segment: { seq: 0 } },
+    db: {},
+    signal: new AbortController().signal,
+  }) as unknown as RouteCtx
 
 describe('head cache', () => {
   test('two requests evaluate an entry once, and a later one reads it', async () => {

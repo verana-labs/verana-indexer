@@ -42,7 +42,7 @@ async function activeSponsorships(ctx: RouteCtx, rows: Row[], nowNs: bigint): Pr
 // Corporation objects for stored rows of `corporation_v`; derived fields are read in a few queries for the page
 export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Json[]> {
   if (rows.length === 0) return []
-  const vsIds = [...new Set(rows.map((r) => String(r.vs_id)))]
+  const vsIds = [...new Set(rows.flatMap((r) => (r.vs_id === null ? [] : [String(r.vs_id)])))]
   const ids = rows.map((r) => String(r.entry_id))
   const policies = rows.map((r) => String(r.policy_address).toLowerCase())
   const nowNs = await responseTimeNs(ctx)
@@ -153,7 +153,7 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
     ctx.height,
     ctx.view.current
   )
-  const validations = await pendingValidationCounts(ctx.db, ids.map(Number), ctx.height, ctx.view.current)
+  const validations = await pendingValidationCounts(ctx.db, ids.map(Number), ctx.height, ctx.view.current, nowNs)
   const summaries = new Map(tdRows.map((t, i) => [String(t.entry_id), tdBodies[i]]))
   const balances = await spendableOfAll(
     ctx,
@@ -178,8 +178,9 @@ export async function renderCorporations(ctx: RouteCtx, rows: Row[]): Promise<Js
       ngf_in_grace: inGrace(pending, network.deadline, nowNs),
       sponsor_corporation_id: r.sponsor_corporation_id === null ? null : encodeInt64(String(r.sponsor_corporation_id)),
       sponsorship_active: active.has(String(r.entry_id)),
-      vs_id: encodeInt64(String(r.vs_id)),
-      vid: vids.get(String(r.vs_id)) ?? null,
+      vs_id: r.vs_id === null ? null : encodeInt64(String(r.vs_id)),
+      vid: r.vs_id === null ? null : (vids.get(String(r.vs_id)) ?? null),
+      creation_fee: r.creation_fee ?? null,
       modified: modifiedOf({
         modified: BigInt(r.modified as string),
         created: BigInt(r.created as string),

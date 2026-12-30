@@ -95,7 +95,7 @@ const putEcosystem = (id: number, vs: number, height: number, over: Fields = {})
     active_version: 1,
     acceptance_deadline: null,
     archived_at: null,
-    deposit: null,
+    creation_fee: null,
     modified: T0,
     ...over,
   })
@@ -113,7 +113,7 @@ const version = (id: number, owner: Fields, v: number, over: Fields = {}): Field
 })
 
 describe('versions and documents', () => {
-  test('G20 the create item carries the stored state without the per-version deadline, which the store keeps', async () => {
+  test('G20 the create item carries the stored state, the deadline of the version included', async () => {
     await putVs(8, 4)
     await putEcosystem(2, 8, 5)
     const item = await write({
@@ -123,6 +123,7 @@ describe('versions and documents', () => {
       height: 10,
     })
     expect(item.changes).toEqual({
+      acceptance_deadline: '2025-12-01T14:08:20Z',
       id: '11',
       ecosystem_id: '2',
       corporation_id: null,
@@ -143,8 +144,11 @@ describe('versions and documents', () => {
       fields: { active_since: at(30), acceptance_deadline: at(60) },
       height: 30,
     })
-    expect(increase.changes).toEqual({ active_since: '2025-12-01T13:53:50Z' })
-    expect(increase.previous).toEqual({ active_since: '2025-12-01T13:53:20Z' })
+    expect(increase.changes).toEqual({
+      active_since: '2025-12-01T13:53:50Z',
+      acceptance_deadline: '2025-12-01T13:54:20Z',
+    })
+    expect(increase.previous).toEqual({ active_since: '2025-12-01T13:53:20Z', acceptance_deadline: null })
     await put(GOVERNANCE_FRAMEWORK_VERSION, 11, 40, { acceptance_deadline: at(90) })
     const deadline = async (height: number) =>
       (await t.store.get(t.db, GOVERNANCE_FRAMEWORK_VERSION, 11, height))?.fields.acceptance_deadline
@@ -261,7 +265,7 @@ describe('versions and documents', () => {
     })
     expect(item.origin).toBe('GENESIS')
     expect(item.previous).toEqual({})
-    expect(item.changes).not.toHaveProperty('acceptance_deadline')
+    expect(item.changes).toMatchObject({ acceptance_deadline: null })
     expect(item.routing.network).toBe(true)
   })
 })

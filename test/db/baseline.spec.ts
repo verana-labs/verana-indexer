@@ -12,7 +12,9 @@ const BASELINE = 'v5_core_001_baseline'
 const RESOLVER = 'v5_core_002_resolver'
 const PARTIES = 'v5_core_003_ecosystem_parties'
 const CORPORATION_TU = 'v5_core_004_corporation_tu'
+const CREATION_FEES = 'v5_core_006_creation_fees_and_params'
 const R5_PIN = 'v5_core_005_r5_pin'
+const OWN_RESULTS = 'v5_core_007_own_results'
 
 const TABLES = [
   'accreditation_ancestors',
@@ -127,15 +129,17 @@ const shape = async (): Promise<unknown> => {
 }
 
 describe('the v5 baseline migration', () => {
-  test('the baseline, the resolver, the party count, the corporation tu and the pin migrations are the migrations and their names are valid', () => {
+  test('the baseline, the resolver, the party count, the corporation tu, the pin, the creation fee and the own result migrations are the migrations and their names are valid', () => {
     expect(listMigrationFiles(dir, '.ts')).toEqual([
       `${BASELINE}.ts`,
       `${RESOLVER}.ts`,
       `${PARTIES}.ts`,
       `${CORPORATION_TU}.ts`,
       `${R5_PIN}.ts`,
+      `${CREATION_FEES}.ts`,
+      `${OWN_RESULTS}.ts`,
     ])
-    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU, R5_PIN])
+    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU, R5_PIN, CREATION_FEES, OWN_RESULTS])
       expect(MIGRATION_NAME.test(name)).toBe(true)
   })
 
@@ -175,6 +179,8 @@ describe('the v5 baseline migration', () => {
     const pin = await import(path.join(dir, R5_PIN))
     await applyMigrations(t.db)
     const after = await shape()
+    const later = await import(path.join(dir, OWN_RESULTS))
+    await later.down(t.db)
     await pin.down(t.db)
     const names = async (table: string): Promise<string[]> =>
       (
@@ -187,13 +193,16 @@ describe('the v5 baseline migration', () => {
     expect(await names('did_credential')).not.toEqual(expect.arrayContaining(['vtjsc_schema_id', 'unlisted']))
     expect(await names('ecs_whitelist_version')).not.toContain('entries')
     expect(await names('resolver_presented_vtjsc')).not.toContain('schema_id')
+    expect(await names('resolver_conformance')).toEqual([])
     expect((await checks('vid_history'))[0]).toContain('transition_until')
     await pin.up(t.db)
+    await later.up(t.db)
     expect(await shape()).toEqual(after)
     expect(await names('vtjsc_record_v')).toContain('listed_from')
     expect(await names('did_credential')).toEqual(expect.arrayContaining(['vtjsc_schema_id', 'unlisted']))
     expect(await names('ecs_whitelist_version')).toContain('entries')
     expect(await names('resolver_presented_vtjsc')).toContain('schema_id')
+    expect(await names('resolver_conformance')).toEqual(['identity_sha256', 'json_schema_sha256', 'ok'])
   })
 
   test('a URL is presented under more than one schema, and once under each', async () => {
@@ -206,6 +215,23 @@ describe('the v5 baseline migration', () => {
     ])
     await expect(t.db('resolver_presented_vtjsc').insert({ ...row, schema_id: '7' })).rejects.toThrow()
     await expect(t.db('resolver_presented_vtjsc').insert({ ...row, schema_id: null })).rejects.toThrow()
+  })
+
+  test('the own result migration reads an earlier row as a listed record with no end', async () => {
+    const later = await import(path.join(dir, OWN_RESULTS))
+    await applyMigrations(t.db)
+    await later.down(t.db)
+    const row = { url: 'https://v/', did: 'did:web:a', eval_from: '1', schema_id: '7' }
+    await t.db('resolver_presented_vtjsc').insert(row)
+    await later.up(t.db)
+    expect(await t.db('resolver_presented_vtjsc').first('unlisted', 'unlisted_schema_id', 'keys_end_ns')).toEqual({
+      unlisted: false,
+      unlisted_schema_id: null,
+      keys_end_ns: null,
+    })
+    await t.db('resolver_presented_vtjsc').insert({ ...row, unlisted: true, unlisted_schema_id: null })
+    await later.down(t.db)
+    expect(await t.db('resolver_presented_vtjsc').select('url')).toHaveLength(1)
   })
 
   test('the corporation tu migration adds its table and down removes it', async () => {
@@ -226,6 +252,52 @@ describe('the v5 baseline migration', () => {
     expect(await tables()).not.toContain('ecosystem_party_count')
     await parties.up(t.db)
     expect(await tables()).toContain('ecosystem_party_count')
+  })
+
+  test('the creation fee migration runs up on an empty database and down restores the shape before it', async () => {
+    const fees = await import(path.join(dir, CREATION_FEES))
+    for (const name of [BASELINE, RESOLVER, PARTIES, CORPORATION_TU, R5_PIN])
+      await (await import(path.join(dir, name))).up(t.db)
+    const before = await shape()
+    const tablesBefore = await tables()
+    await fees.up(t.db)
+    expect((await tables()).filter((name) => !tablesBefore.includes(name))).toEqual(
+      ['co', 'de', 'di', 'ec'].flatMap((m) => [`module_params_${m}_keys`, `module_params_${m}_v`])
+    )
+    const after = await shape()
+    await fees.down(t.db)
+    const sorted = (value: unknown): unknown => {
+      const s = value as { columns: unknown[] }
+      return { ...s, columns: s.columns.map((c) => JSON.stringify(c)).sort() }
+    }
+    expect(sorted(await shape())).toEqual(sorted(before))
+    await fees.up(t.db)
+    expect(sorted(await shape())).toEqual(sorted(after))
+  })
+
+  test('the creation fee migration leaves a corporation without an identifier and holds the new columns', async () => {
+    await applyMigrations(t.db)
+    const { rows } = await t.db.raw(
+      `SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND column_name IN ('vs_id', 'creation_fee', 'deposit', 'reserved_vid', 'anchor_rate', 'anchor_epoch')
+         AND table_name IN ('corporation_v', 'ecosystem_v', 'governance_framework_document_v', 'credential_schema_v',
+           'digest_v', 'verifiable_service_v', 'exchange_rate_v')
+       ORDER BY 1, 2`
+    )
+    expect(rows.map((r: Record<string, string>) => Object.values(r).join(' '))).toEqual([
+      'corporation_v creation_fee jsonb YES',
+      'corporation_v vs_id bigint YES',
+      'credential_schema_v creation_fee jsonb YES',
+      'digest_v creation_fee jsonb YES',
+      'digest_v vs_id bigint NO',
+      'ecosystem_v creation_fee jsonb YES',
+      'ecosystem_v vs_id bigint NO',
+      'exchange_rate_v anchor_epoch numeric YES',
+      'exchange_rate_v anchor_rate numeric YES',
+      'governance_framework_document_v creation_fee jsonb YES',
+      'verifiable_service_v reserved_vid text YES',
+    ])
   })
 
   test('the resolver migration adds its tables and down removes exactly them', async () => {
@@ -345,7 +417,7 @@ describe('the v5 baseline migration', () => {
           await db.raw(
             `SELECT column_name, data_type, numeric_precision, numeric_scale, is_nullable, column_default FROM information_schema.columns
              WHERE table_schema = current_schema() AND table_name = ? AND column_name <> 'language_key'
-             ORDER BY ordinal_position`,
+             ORDER BY column_name`,
             [table]
           )
         ).rows

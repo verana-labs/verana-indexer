@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { listChanges } from '../../../src/api/verifiable-trust/changes'
 import { sqlPorts } from '../../../src/api/verifiable-trust/sql_ports'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
+import { vtSchemas } from '../../../src/resolver/schemas'
 import { readBlockPairs, readRecord, recordEnvelopes, renderEnvelope } from '../../../src/resolver/stream'
 import { openTestDb } from '../core/harness'
 
@@ -122,6 +123,28 @@ async function world() {
     .insert({ kind: 'VERIFIABLE_SERVICE', id: '2', metric: 'issued', height: '10', value: '1' })
 }
 
+const accreditationRow = (id: number, vsId: number) => ({
+  entry_id: String(id),
+  id: String(id),
+  schema_id: '1',
+  role: 'ISSUER',
+  vs_id: String(vsId),
+  created: '1',
+  effective_from: '1',
+  validation_fees: '0',
+  issuance_fees: '0',
+  verification_fees: '0',
+  onboarding_state: 'VALIDATED',
+  onboarding_last_state_change: '1',
+  onboarding_fees: '0',
+  onboarding_deposit: '0',
+  onboarding_funding_account: '',
+  onboarding_summary_digest: '',
+  issuance_fee_discount: '0',
+  verification_fee_discount: '0',
+  modified: '1',
+})
+
 async function record(fetches: string[] = []) {
   const trx = await t.db.transaction()
   try {
@@ -170,6 +193,18 @@ describe('recordEnvelopes', () => {
     expect(wire[1]?.triggers.map((x) => x.event?.type)).toEqual(['update_corporation'])
   })
 
+  test('a block committed while a stored one is read changes none of its pairs', async () => {
+    await world()
+    await event(10, 'co', 'update_corporation', { corporation_id: '2' }, { corporationIds: [2] })
+    await record()
+    await t.db.raw('UPDATE indexer_state SET processed_height = 10 WHERE id = 1')
+    // the rows of block 11 are there, the state row was read before
+    await t.db('verifiable_service_v').where({ entry_id: '3' }).whereNull('valid_to').update({ valid_to: '11' })
+    await t.db('verifiable_service_v').insert(version(service(3, 7, 'did:web:b.test'), 11, null))
+    const pairs = await readBlockPairs(t.db, 10)
+    expect(pairs.map((p) => `${p.vsId}|${p.did}`)).toEqual(['2|did:web:a.test', '3|did:web:b.test'])
+  })
+
   // an item with no transaction: a genesis item or an end-block sweep
   async function bare(origin: 'GENESIS' | 'END_BLOCK', over: Record<string, unknown>) {
     itemId++
@@ -211,13 +246,37 @@ describe('recordEnvelopes', () => {
     ])
   })
 
+  test('an accreditation that a restart leaves out sets accreditations on its own entry, not on that of its validator', async () => {
+    await world()
+    await t.db('credential_schema_v').insert(version(schema(1, 4), 1, null))
+    const held = { ...accreditationRow(5, 2), validator_accreditation_id: '4' }
+    await t
+      .db('accreditation_v')
+      .insert([
+        version(accreditationRow(4, 1), 1, null),
+        version(held, 1, 10),
+        version({ ...held, deleted: true, deleted_at: timeOf(10), deleted_height: '10' }, 10, null),
+      ])
+    await bare('GENESIS', {
+      entity_type: 'ACCREDITATION',
+      entity_key: '5',
+      vs_ids: '{2,1}',
+      corporation_ids: '{2}',
+      changes: JSON.stringify({ deleted: true, deleted_height: '10', end_reason: 'GENESIS_REMOVED' }),
+    })
+    const out = await record()
+    expect(out.pairs.map((p) => p.vsId)).toEqual(['2'])
+    expect(out.pairs[0].bits.accreditations).toBe(true)
+    expect(out.pairs[0].triggers.map((x) => x.kind)).toEqual(['GENESIS'])
+  })
+
   test('a genesis item of a type no event of the stream changes sets nothing', async () => {
     await world()
     await bare('GENESIS', { entity_type: 'FEE_GRANT', entity_key: '2', vs_ids: '{2}', corporation_ids: '{2}' })
     expect(await record()).toEqual({ pairs: [], corporations: [] })
   })
 
-  test('a first genesis has no block before it: every pair it seeds is new, with trust, identifiers and the rest set', async () => {
+  test('a first genesis has no block before it: every pair it seeds is new, with trust, identifiers and service set', async () => {
     await world()
     await t.db('blocks').where({ height: '9' }).delete()
     await bare('GENESIS', { vs_ids: '{2}' })
@@ -225,9 +284,39 @@ describe('recordEnvelopes', () => {
     const out = await record()
     expect(out.pairs.map((p) => `${p.vsId}|${p.did}`)).toEqual(['2|did:web:a.test', '3|did:web:b.test'])
     for (const p of out.pairs) {
-      expect(Object.keys(p.bits)).toEqual(expect.arrayContaining(['trust', 'identifiers', 'credentials', 'service']))
+      expect(Object.keys(p.bits)).toEqual(expect.arrayContaining(['trust', 'identifiers', 'service']))
+      // no credential before the block and none at it
+      expect(p.bits).not.toHaveProperty('credentials')
       expect(p.triggers.map((x) => x.kind)).toEqual(['GENESIS'])
     }
+  })
+
+  test('a trust deposit in a first genesis sets no accreditations on an entry that has none', async () => {
+    await world()
+    await t.db('blocks').where({ height: '9' }).delete()
+    await bare('GENESIS', { vs_ids: '{2}' })
+    await bare('GENESIS', { entity_type: 'TRUST_DEPOSIT', entity_key: '2', corporation_ids: '{2}' })
+    const [pair] = (await record()).pairs
+    expect(pair.bits).toHaveProperty('identifiers')
+    expect(pair.bits).not.toHaveProperty('accreditations')
+  })
+
+  test('a segment that starts above the last block of the one before is compared with that block', async () => {
+    await world()
+    await t
+      .db('blocks')
+      .where({ height: '9' })
+      .update({ height: '7', time_ns: timeOf(7), hash: 'h7' })
+    await t.db('segments').where({ seq: 1 }).update({ last_height: '7' })
+    await t
+      .db('segments')
+      .insert({ seq: 2, chain_id: 'c', kind: 'EXPORTED', initial_height: '10', genesis_time_ns: timeOf(10) })
+    await t.db.raw('UPDATE indexer_state SET processed_height = 7 WHERE id = 1')
+    await bare('GENESIS', { vs_ids: '{2}' })
+    await bare('GENESIS', { entity_key: '3', vs_ids: '{3}' })
+    const out = await record(['did:web:a.test', 'did:web:b.test'])
+    expect(out.pairs.map((p) => `${p.vsId}|${p.did}`)).toEqual(['2|did:web:a.test'])
+    expect(Object.keys(out.pairs[0].bits)).toEqual(['service'])
   })
 
   test('a genesis with no item changes nothing, and its trigger comes before the events and the fetches', async () => {
@@ -311,8 +400,8 @@ describe('recordEnvelopes', () => {
     expect(await t.db('resolver_envelope').orderBy(['vs_id', 'did'])).toEqual(first)
   })
 
-  test('a rotation sets identifiers and trust on both identifiers, the new one with no match member', async () => {
-    await world()
+  // Entry 3 rotates from did:web:b.test to did:web:b2.test at the block
+  async function rotation() {
     await t.db('verifiable_service_v').where({ entry_id: '3' }).update({ valid_to: '10' })
     await t.db('verifiable_service_v').insert(version(service(3, 2, 'did:web:b2.test'), 10, null))
     await t
@@ -327,6 +416,62 @@ describe('recordEnvelopes', () => {
       former: 'did:web:b.test',
       vid: 'did:web:b2.test',
     })
+  }
+
+  test('a new pair whose entry has no accreditation: no accreditations at a slash of its corporation', async () => {
+    await world()
+    await rotation()
+    await t.db('trust_deposit_v').insert(
+      version(
+        {
+          entry_id: '2',
+          corporation_id: '2',
+          tu: '5',
+          fiat_cost: '5',
+          unrepaid_slash: '3',
+          unrepaid_fiat: '0',
+          slash_count: 1,
+          excluded: false,
+        },
+        10,
+        null
+      )
+    )
+    await event(10, 'td', 'slash_trust_deposit', { corporation_id: '2' }, { corporationIds: [2] })
+    const out = await record()
+    expect(out.corporations.map((c) => [c.corporationId, c.bit])).toEqual([['2', 'corporation']])
+    const bits = out.pairs.find((p) => p.did === 'did:web:b2.test')?.bits
+    expect(Object.keys(bits ?? {}).sort()).toEqual(['identifiers', 'trust'])
+  })
+
+  test('a new pair whose entry loses its ecosystem at the block: no ecosystems on it, set on the former one', async () => {
+    await world()
+    await rotation()
+    await t.db('ecosystem_v').insert([version(ecosystem({ vs_id: '3' }), 1, 10), version(ecosystem(), 10, null)])
+    await t.db('ecosystem_vs_history').insert([
+      {
+        ecosystem_id: '4',
+        vs_id: '3',
+        from_at: timeOf(1),
+        from_height: '1',
+        until_at: timeOf(10),
+        until_height: '10',
+        transition_until: timeOf(10),
+      },
+      { ecosystem_id: '4', vs_id: '1', from_at: timeOf(10), from_height: '10' },
+    ])
+    await event(10, 'ec', 'update_ecosystem', { ecosystem_id: '4' })
+    const { pairs } = await record()
+    const bits = (did: string) => pairs.find((p) => p.did === did)?.bits
+    expect(bits('did:web:b2.test')).toHaveProperty('identifiers')
+    expect(bits('did:web:b2.test')).not.toHaveProperty('ecosystems')
+    expect(bits('did:web:b.test')).toHaveProperty('ecosystems', true)
+    expect(bits('did:web:eco.test')).toHaveProperty('ecosystems', true)
+  })
+
+  test('a rotation sets identifiers and trust on both identifiers, the new one with no match member', async () => {
+    await world()
+    await rotation()
     const out = await record(['did:web:b2.test'])
     expect(out.pairs.map((p) => `${p.vsId}|${p.did}`)).toEqual(['3|did:web:b.test', '3|did:web:b2.test'])
     const [former, current] = out.pairs
@@ -433,6 +578,165 @@ describe('recordEnvelopes', () => {
     expect(out.pairs.find((p) => p.vsId === '2')?.bits.ecosystems).toBeUndefined()
   })
 
+  const framework = (id: number, number: number, of: Record<string, string>, over: Record<string, unknown> = {}) => ({
+    entry_id: String(id),
+    id: String(id),
+    corporation_id: null,
+    ecosystem_id: null,
+    ...of,
+    created: '1',
+    version: number,
+    active_since: '1',
+    acceptance_deadline: null,
+    ...over,
+  })
+
+  const ecosystem4 = async (rows: Record<string, unknown>[]) => {
+    await t.db('ecosystem_v').insert(rows)
+    await t.db('ecosystem_vs_history').insert({ ecosystem_id: '4', vs_id: '1', from_at: timeOf(1), from_height: '1' })
+  }
+
+  // the channels of a governance framework owner that a block sets
+  const ownerChannels = (out: Awaited<ReturnType<typeof record>>) => ({
+    ecosystem: out.pairs.some((p) => p.bits.ecosystems === true),
+    corporation: out.corporations.some((x) => x.bit === 'corporation'),
+  })
+
+  test.each<{ owner: string; of: Record<string, string>; module: string; type: string }>([
+    { owner: 'ecosystem', of: { ecosystem_id: '4' }, module: 'ec', type: 'update_ecosystem' },
+    { owner: 'corporation', of: { corporation_id: '1' }, module: 'co', type: 'update_corporation' },
+  ])('a document added to a draft version of the $owner sets no channel, a source at the block or not', async (c) => {
+    await world()
+    await ecosystem4([version(ecosystem(), 1, null)])
+    const { of } = c
+    await t
+      .db('governance_framework_version_v')
+      .insert([version(framework(41, 1, of), 1, null), version(framework(42, 2, of, { active_since: null }), 1, null)])
+    await t.db('governance_framework_document_v').insert(
+      version(
+        {
+          entry_id: '51',
+          id: '51',
+          gfv_id: '42',
+          created: '1',
+          language: 'fr',
+          url: 'https://eco.test/gf-fr.pdf',
+          digest_sri: 'sha384-b',
+          modified: '1',
+        },
+        10,
+        null
+      )
+    )
+    await event(10, 'gf', 'add_governance_framework_document', of)
+    expect(ownerChannels(await record())).toEqual({ ecosystem: false, corporation: false })
+    await event(10, c.module, c.type, of)
+    expect(ownerChannels(await record())).toEqual({ ecosystem: false, corporation: false })
+  })
+
+  test.each([
+    'ecosystem',
+    'corporation',
+  ])('a version of the %s activated sets its channel, and a document added at the block is no source of it', async (owner) => {
+    await world()
+    const of: Record<string, string> = owner === 'ecosystem' ? { ecosystem_id: '4' } : { corporation_id: '1' }
+    if (owner === 'ecosystem')
+      await ecosystem4([version(ecosystem(), 1, 10), version(ecosystem({ active_version: 2 }), 10, null)])
+    else {
+      await t.db('corporation_v').where({ entry_id: '1' }).update({ valid_to: '10' })
+      await t.db('corporation_v').insert(version(corporation(1, 1, { active_version: 2 }), 10, null))
+    }
+    await t
+      .db('governance_framework_version_v')
+      .insert([
+        version(framework(41, 1, of), 1, null),
+        version(framework(42, 2, of, { active_since: null }), 1, 10),
+        version(framework(42, 2, of, { active_since: '10' }), 10, null),
+      ])
+    await event(10, 'gf', 'add_governance_framework_document', of)
+    await event(10, 'gf', 'increase_active_governance_framework_version', of)
+    const out = await record()
+    expect(ownerChannels(out)).toEqual({ ecosystem: owner === 'ecosystem', corporation: owner === 'corporation' })
+    const sources = [...out.pairs, ...out.corporations].flatMap((x) => x.triggers.map((s) => s.event?.type))
+    expect([...new Set(sources)]).toEqual(['increase_active_governance_framework_version'])
+  })
+
+  test('the trust units of the statistics have 18 fractional digits, and the envelope conforms to its schema', async () => {
+    await world()
+    const deposit = (tu: string, from: number, to: number | null) =>
+      version(
+        {
+          entry_id: '2',
+          corporation_id: '2',
+          tu,
+          fiat_cost: tu,
+          unrepaid_slash: '0',
+          unrepaid_fiat: '0',
+          slash_count: 0,
+          excluded: false,
+        },
+        from,
+        to
+      )
+    const part = (tu: string, from: number, to: number | null) => {
+      const { corporation_id: _c, ...rest } = deposit(tu, from, to) as Record<string, unknown>
+      return { ...rest, entry_id: '7', vs_id: '2', schema_id: '1', role: 'ISSUER', accreditation_ids: [] }
+    }
+    await t
+      .db('trust_deposit_v')
+      .insert([deposit('0.000000501001502002', 1, 10), deposit('12.000000503514042105', 10, null)])
+    await t.db('participation_trust_deposit_v').insert([part('0.000000501001502002', 1, 10), part('2', 10, null)])
+    await event(10, 'ac', 'credential_issuance', { schema_id: '1' }, { vsIds: [2], corporationIds: [2] })
+    await record()
+    await t.db.raw('UPDATE indexer_state SET processed_height = 10 WHERE id = 1')
+    const pair = (await readBlockPairs(t.db, 10)).find((p) => p.vsId === '2')
+    const wire = renderEnvelope(pair as never, { statistics: true })
+    expect(wire?.statistics).toMatchObject({
+      corporation: { id: '2', tu: '12.000000503514042105' },
+      participations: [{ schemaId: '1', role: 'ISSUER', tu: '2.000000000000000000' }],
+    })
+    const conforms = vtSchemas().validator('changes.schema.json', 'ChangeEnvelope')
+    expect([conforms(wire), conforms.errors]).toEqual([true, null])
+  })
+
+  test('a first mint creates the trust deposit: a change of the deposit alone', async () => {
+    await world()
+    await t.db('trust_deposit_v').insert(
+      version(
+        {
+          entry_id: '1',
+          corporation_id: '1',
+          tu: '5',
+          fiat_cost: '5',
+          unrepaid_slash: '0',
+          unrepaid_fiat: '0',
+          slash_count: 0,
+          excluded: false,
+        },
+        10,
+        null
+      )
+    )
+    await event(10, 'td', 'mint_trust_units', { corporation_id: '1' }, { corporationIds: [1] })
+    await event(10, 'co', 'update_corporation', { corporation_id: '1' }, { corporationIds: [1] })
+    const out = await record()
+    expect(out.corporations.map((c) => [c.corporationId, c.bit])).toEqual([['1', 'corporationDeposit']])
+  })
+
+  test('a root accreditation of a schema: accreditations of its entry, not ecosystems', async () => {
+    await world()
+    await ecosystem4([version(ecosystem(), 1, null)])
+    await t
+      .db('credential_schema_v')
+      .insert([version(schema(1, 4), 1, 10), version(schema(1, 4, { root_accreditation_ids: ['5'] }), 10, null)])
+    await t.db('accreditation_v').insert(version({ ...accreditationRow(5, 1), role: 'ECOSYSTEM' }, 10, null))
+    await event(10, 'ac', 'create_root_accreditation', { accreditation_id: '5', schema_id: '1', vs_id: '1' })
+    await event(10, 'ec', 'update_ecosystem', { ecosystem_id: '4' })
+    const bits = (await record()).pairs.find((p) => p.did === 'did:web:eco.test')?.bits
+    expect(bits?.accreditations).toBe(true)
+    expect(bits?.ecosystems).toBeUndefined()
+  })
+
   test('an Accreditation entry created and a participation tu change: accreditations, and its deposit variant', async () => {
     await world()
     await t.db('credential_schema_v').insert(version(schema(1, 4), 1, null))
@@ -478,7 +782,7 @@ describe('recordEnvelopes', () => {
       )
     await t
       .db('participation_trust_deposit_v')
-      .insert([part('1000000000000000000', 1, 10), part('2000000000000000000', 10, null)])
+      .insert([part('1.000000000000000000', 1, 10), part('2.000000000000000000', 10, null)])
     await event(10, 'ac', 'validate_onboarding', { accreditation_id: '5' })
     const out = await record()
     const a = out.pairs.find((p) => p.vsId === '2')
@@ -668,6 +972,32 @@ describe('recordEnvelopes', () => {
       expect(page.blocks.flatMap((b) => b.changes)).toMatchObject([
         { did: 'did:web:b.test', vsId: '3', corporation: true },
       ])
+    })
+
+    // entry 4 of another corporation takes b.test at block `taken`; the pair of entry 3 ends at block 10
+    test.each([
+      { how: 'taken by another entry at the block', until: 6, taken: 10 },
+      { how: 'held by another entry when its window ends at the block', until: 10, taken: 8 },
+    ])('a DID $how: its last envelope carries the changes of its entry and corporation', async (c) => {
+      await world()
+      await rotatedOut()
+      await t
+        .db('vid_history')
+        .where({ vs_id: '3', vid: 'did:web:b.test' })
+        .update({ transition_until: timeOf(c.until) })
+      await t.db('verifiable_service_v').insert(version(service(4, 1, 'did:web:b.test'), c.taken, null))
+      await t
+        .db('vid_history')
+        .insert({ vs_id: '4', vid: 'did:web:b.test', acquired_at: timeOf(c.taken), acquired_height: String(c.taken) })
+      if (c.taken === 10) await event(10, 'vs', 'register_verifiable_service', { vs_id: '4', vid: 'did:web:b.test' })
+      await accreditationOfEntry3()
+      await event(10, 'co', 'set_sponsor', { corporation_id: '2' }, { corporationIds: [2] })
+      await record()
+      await t.db.raw('UPDATE indexer_state SET processed_height = 10 WHERE id = 1')
+      const pairs = await readBlockPairs(t.db, 10)
+      expect(pairOf(pairs, 'did:web:b.test', '3')?.bits).toMatchObject({ accreditations: true, corporation: true })
+      expect(pairOf(pairs, 'did:web:b2.test', '3')?.bits).toMatchObject({ accreditations: true, corporation: true })
+      expect(pairOf(pairs, 'did:web:b.test', '4')?.bits.corporation).toBeUndefined()
     })
 
     // ecosystem 4 moved from entry 3 to entry 1 at block 5, its window open until block 60, and is archived at block 10

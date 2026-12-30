@@ -6,11 +6,11 @@ import {
 } from '../../../src/resolver/material/proof'
 
 // verifyDocument over the bytes or text of a JSON document
-export function verifyDataIntegrity(
+export async function verifyDataIntegrity(
   documentBytes: Uint8Array | string,
   lookupKey: LookupKey,
   opts: VerifyOptions
-): ProofVerdict {
+): Promise<ProofVerdict> {
   let doc: unknown
   try {
     const text =

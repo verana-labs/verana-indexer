@@ -123,13 +123,13 @@ describe('ES-QRY-1 the sources of the stored fields', () => {
     expect(e).toMatchObject({ id: '5', vs_id: '87', language: 'en', archived: false, active_version: 1 })
   })
 
-  it('E10: the creation deposit is the deposit attribute in the native denom, a zero kept as "0"', async () => {
-    expect(expectOk(await byId(1, 76)).ecosystem.deposit).toEqual({ denom: 'uvna', amount: '0' })
-    expect(expectOk(await byId(19)).ecosystem.deposit).toEqual({ denom: 'uvna', amount: '0' })
+  it('E10: the creation fee is the creation_fee attribute in the native denom, a zero kept as "0"', async () => {
+    expect(expectOk(await byId(1, 76)).ecosystem.creation_fee).toEqual({ denom: 'uvna', amount: '0' })
+    expect(expectOk(await byId(19)).ecosystem.creation_fee).toEqual({ denom: 'uvna', amount: '0' })
   })
 
-  it('E10: the deposit of an ecosystem seeded from genesis is null', async () => {
-    expect(expectOk(await byId(1, 919, gx)).ecosystem.deposit).toBeNull()
+  it('E10: the creation fee of an ecosystem seeded from genesis is null', async () => {
+    expect(expectOk(await byId(1, 919, gx)).ecosystem.creation_fee).toBeNull()
   })
 
   it('E4: update_ecosystem moves vs_id at 90 and opens a history row, the window ends at transition_until', async () => {

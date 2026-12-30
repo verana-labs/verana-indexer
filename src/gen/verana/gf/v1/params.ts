@@ -5,6 +5,7 @@
 // source: verana/gf/v1/params.proto
 
 /* eslint-disable */
+import Long from "long";
 import _m0 from "protobufjs/minimal";
 import { Duration } from "../../../google/protobuf/duration";
 
@@ -12,17 +13,24 @@ export const protobufPackage = "verana.gf.v1";
 
 /** Params defines the parameters for the x/gf module. */
 export interface Params {
-  gfAcceptanceGraceMin?: Duration | undefined;
+  gfAcceptanceGraceMin?:
+    | Duration
+    | undefined;
+  /** creation fee of a GovernanceFrameworkDocument entry, in minor units of the main fiat currency */
+  gfDocumentCreationFee: string;
 }
 
 function createBaseParams(): Params {
-  return { gfAcceptanceGraceMin: undefined };
+  return { gfAcceptanceGraceMin: undefined, gfDocumentCreationFee: "0" };
 }
 
 export const Params = {
   encode(message: Params, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.gfAcceptanceGraceMin !== undefined) {
       Duration.encode(message.gfAcceptanceGraceMin, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.gfDocumentCreationFee !== "0") {
+      writer.uint32(16).uint64(message.gfDocumentCreationFee);
     }
     return writer;
   },
@@ -41,6 +49,13 @@ export const Params = {
 
           message.gfAcceptanceGraceMin = Duration.decode(reader, reader.uint32());
           continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.gfDocumentCreationFee = longToString(reader.uint64() as Long);
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -55,6 +70,9 @@ export const Params = {
       gfAcceptanceGraceMin: isSet(object.gfAcceptanceGraceMin)
         ? Duration.fromJSON(object.gfAcceptanceGraceMin)
         : undefined,
+      gfDocumentCreationFee: isSet(object.gfDocumentCreationFee)
+        ? globalThis.String(object.gfDocumentCreationFee)
+        : "0",
     };
   },
 
@@ -62,6 +80,9 @@ export const Params = {
     const obj: any = {};
     if (message.gfAcceptanceGraceMin !== undefined) {
       obj.gfAcceptanceGraceMin = Duration.toJSON(message.gfAcceptanceGraceMin);
+    }
+    if (message.gfDocumentCreationFee !== "0") {
+      obj.gfDocumentCreationFee = message.gfDocumentCreationFee;
     }
     return obj;
   },
@@ -74,6 +95,7 @@ export const Params = {
     message.gfAcceptanceGraceMin = (object.gfAcceptanceGraceMin !== undefined && object.gfAcceptanceGraceMin !== null)
       ? Duration.fromPartial(object.gfAcceptanceGraceMin)
       : undefined;
+    message.gfDocumentCreationFee = object.gfDocumentCreationFee ?? "0";
     return message;
   },
 };
@@ -89,6 +111,15 @@ export type DeepPartial<T> = T extends Builtin ? T
 type KeysOfUnion<T> = T extends T ? keyof T : never;
 export type Exact<P, I extends P> = P extends Builtin ? P
   : P & { [K in keyof P]: Exact<P[K], I[K]> } & { [K in Exclude<keyof I, KeysOfUnion<P>>]: never };
+
+function longToString(long: Long) {
+  return long.toString();
+}
+
+if (_m0.util.Long !== Long) {
+  _m0.util.Long = Long as any;
+  _m0.configure();
+}
 
 function isSet(value: any): boolean {
   return value !== null && value !== undefined;

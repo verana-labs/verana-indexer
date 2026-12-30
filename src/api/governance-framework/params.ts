@@ -13,6 +13,7 @@ export async function networkGovernance(ctx: RouteCtx): Promise<{
   network_governance_framework_versions: string[]
   ngf_acceptance_deadline: string | null
   ngf_version: number
+  vpr_id: string
 }> {
   const network = await networkAt(ctx)
   const council = await councilRowAt(ctx.db, ctx.height)
@@ -21,6 +22,7 @@ export async function networkGovernance(ctx: RouteCtx): Promise<{
     network_governance_framework_versions: network.ids,
     ngf_acceptance_deadline: network.deadline === null ? null : encodeTimeNs(network.deadline, 'seconds'),
     ngf_version: network.inForce?.version ?? 0,
+    vpr_id: ctx.state.vprId ?? ctx.state.segments[ctx.state.segments.length - 1].vprId ?? '',
   }
 }
 

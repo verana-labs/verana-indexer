@@ -6,7 +6,17 @@ import { EPOCH } from '../../../src/modules/td/epoch'
 import { epochStateAt } from '../../../src/modules/td/epoch_state'
 import { epochUnit } from '../../../src/modules/td/epochs'
 import { seedTdParams, TD_PARAMS_ENTITY } from '../../../src/modules/td/params'
-import { blk, emptyBlocks, genesisDoc, isoOf, MemorySource, SEC, T0, vev } from '../../fixtures/core/apply/blocks'
+import {
+  blk,
+  emptyBlocks,
+  exportDoc,
+  genesisDoc,
+  isoOf,
+  MemorySource,
+  SEC,
+  T0,
+  vev,
+} from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { items, makeApplier, openApplierDb } from '../core/apply/helpers'
 import type { TestDb } from '../core/harness'
@@ -314,7 +324,7 @@ describe('A17 the state at a restart', () => {
       blocks[1] = endBlock(2, at(1), [close(0, '99.900000000000000000', { network_gas_price_native: GAS })])
     await run(blocks)
     const second = emptyBlocks(10, 2, at(30), 'test-2')
-    return makeApplier(t, new MemorySource(genesisDoc('test-2', 10, genesis, first(td)), second, {}), {
+    return makeApplier(t, new MemorySource(exportDoc('test-2', 10, genesis, first(td)), second, {}), {
       registry: registry(),
     }).run()
   }

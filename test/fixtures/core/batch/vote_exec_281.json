@@ -142,7 +142,7 @@
             "vs_id": "95",
             "vid": "did:example:18f18468bec69d004481fe5f9a761c98",
             "corporation_id": "24",
-            "deposit": "5000000",
+            "creation_fee": "5000000",
             "funding_account": "verana1pn740xpvkvllwxlzjt2ff4knwdntdm4hrex08986hlvnfrgkcxgsv3qs6k",
             "now": "2026-12-15T19:35:11Z",
             "msg": "{\"corporation\":\"verana1pn740xpvkvllwxlzjt2ff4knwdntdm4hrex08986hlvnfrgkcxgsv3qs6k\",\"signer\":\"verana1pn740xpvkvllwxlzjt2ff4knwdntdm4hrex08986hlvnfrgkcxgsv3qs6k\",\"vid\":\"did:example:18f18468bec69d004481fe5f9a761c98\",\"vs_account\":\"\",\"vs_account_msg_types\":[],\"vs_account_spend_limit\":[],\"vs_account_fee_spend_limit\":[],\"vs_account_period\":null}"

@@ -1,6 +1,6 @@
 [
   {
-    "line": 6146,
+    "line": 6271,
     "schema": "request",
     "example": {
       "did": "did:web:zenith.demos.testnet.verana.network",
@@ -15,7 +15,7 @@
     }
   },
   {
-    "line": 6162,
+    "line": 6287,
     "schema": "response",
     "example": {
       "did": "did:web:zenith.demos.testnet.verana.network",
@@ -29,6 +29,7 @@
       "credentials": [
         {
           "id": "urn:uuid:c951e288-13c9-4f06-a80d-d1d88b962788",
+          "digestSri": "sha384-YSotqlddk53pahBf9ePZkyZ2sEbO8h7PaUxm4lAwRB0JQ1lR8hMzIO0MUssKgvos",
           "schemaId": "1",
           "ecosystemId": "1",
           "ecsKind": "SERVICE",
@@ -45,10 +46,20 @@
           "issuedAtTime": "2026-12-01T06:40:10Z",
           "expiresAtTime": "2027-03-01T13:53:20Z",
           "trusted": true,
-          "failure": null
+          "failure": null,
+          "ownFailure": null,
+          "ownEnds": [
+            {
+              "atTime": "2027-03-01T13:53:20Z",
+              "rule": "VT-CRED-W3C-LINKED-VP",
+              "code": "SUBJECT_MISMATCH"
+            }
+          ],
+          "ownNamed": true
         },
         {
           "id": "urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb",
+          "digestSri": "sha384-RdD6tjSzE/0XEsZTn2FWbPpQMw8do7lVxsNE/xwKxkOXtOU4cxIWo9qXYGrtmj+s",
           "schemaId": "2",
           "ecosystemId": "1",
           "ecsKind": "ORGANIZATION",
@@ -64,10 +75,30 @@
           "issuedAtTime": "2026-12-01T06:45:00Z",
           "expiresAtTime": "2027-03-01T13:53:20Z",
           "trusted": true,
-          "failure": null
+          "failure": null,
+          "ownFailure": null,
+          "ownEnds": [
+            {
+              "atTime": "2027-03-01T13:53:20Z",
+              "rule": "VT-CRED-W3C-LINKED-VP",
+              "code": "SUBJECT_MISMATCH"
+            },
+            {
+              "atTime": "2027-12-01T06:45:00Z",
+              "rule": "TR-2",
+              "code": "CREDENTIAL_EXPIRED"
+            },
+            {
+              "atTime": "2027-12-01T06:45:00Z",
+              "rule": "TR-4",
+              "code": "DIGEST_EXPIRED"
+            }
+          ],
+          "ownNamed": true
         },
         {
           "id": "urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8",
+          "digestSri": "sha384-r73mtiorhbzB2ae3UlW6WSJQ7A1T/RRW3f9jUvUlR2gqA19N7VN3zWJ9T0wjZtqF",
           "schemaId": "3",
           "ecosystemId": "2",
           "ecsKind": null,
@@ -83,7 +114,21 @@
           "issuedAtTime": "2026-12-01T07:10:00Z",
           "expiresAtTime": "2027-03-01T13:53:20Z",
           "trusted": true,
-          "failure": null
+          "failure": null,
+          "ownFailure": null,
+          "ownEnds": [
+            {
+              "atTime": "2027-03-01T13:53:20Z",
+              "rule": "VT-CRED-W3C-LINKED-VP",
+              "code": "SUBJECT_MISMATCH"
+            },
+            {
+              "atTime": "2027-05-30T07:00:00Z",
+              "rule": "TR-9",
+              "code": "HOLDER_NOT_RECOGNIZED"
+            }
+          ],
+          "ownNamed": true
         }
       ],
       "corporation": {
@@ -220,6 +265,14 @@
           "fetchedAtBlock": "10001",
           "fetchedAtTime": "2026-12-01T13:53:20Z",
           "signatureValid": true,
+          "verificationMethods": [
+            {
+              "id": "did:web:zenith.demos.testnet.verana.network#key-1",
+              "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD",
+              "expires": null,
+              "revoked": null
+            }
+          ],
           "credentialIds": ["urn:uuid:c951e288-13c9-4f06-a80d-d1d88b962788"],
           "notYetValid": [],
           "error": null
@@ -232,6 +285,14 @@
           "fetchedAtBlock": "10001",
           "fetchedAtTime": "2026-12-01T13:53:20Z",
           "signatureValid": true,
+          "verificationMethods": [
+            {
+              "id": "did:web:zenith.demos.testnet.verana.network#key-1",
+              "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD",
+              "expires": null,
+              "revoked": null
+            }
+          ],
           "credentialIds": ["urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb"],
           "notYetValid": [],
           "error": null
@@ -244,6 +305,14 @@
           "fetchedAtBlock": "10001",
           "fetchedAtTime": "2026-12-01T13:53:20Z",
           "signatureValid": true,
+          "verificationMethods": [
+            {
+              "id": "did:web:zenith.demos.testnet.verana.network#key-1",
+              "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD",
+              "expires": null,
+              "revoked": null
+            }
+          ],
           "credentialIds": ["urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8"],
           "notYetValid": [],
           "error": null
@@ -252,7 +321,7 @@
     }
   },
   {
-    "line": 6402,
+    "line": 6572,
     "schema": "response",
     "def": "Statistics",
     "example": {
@@ -273,7 +342,7 @@
     }
   },
   {
-    "line": 6422,
+    "line": 6592,
     "schema": "response",
     "def": "DidEvidence",
     "example": {
@@ -297,14 +366,16 @@
       "verificationMethods": [
         {
           "id": "did:web:zenith.demos.testnet.verana.network#key-1",
-          "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD"
+          "digestSri": "sha384-o5jpv/SggU08X95YLk3vJAe87IEUJOOBxpU9Ey7TnnT+IjBl4LO3JnRfvQDrRUMD",
+          "expires": null,
+          "revoked": null
         }
       ],
       "vtjscs": []
     }
   },
   {
-    "line": 6515,
+    "line": 6693,
     "schema": "response",
     "def": "VtjscRecord",
     "example": [
@@ -314,10 +385,14 @@
         "digestSriMatches": true,
         "issuer": "did:web:ecs.demos.testnet.verana.network",
         "proofFailure": null,
-        "verificationMethod": {
-          "id": "did:web:ecs.demos.testnet.verana.network#key-1",
-          "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC"
-        },
+        "verificationMethods": [
+          {
+            "id": "did:web:ecs.demos.testnet.verana.network#key-1",
+            "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC",
+            "expires": null,
+            "revoked": null
+          }
+        ],
         "error": null
       },
       {
@@ -326,21 +401,26 @@
         "digestSriMatches": true,
         "issuer": "did:web:ecs.demos.testnet.verana.network",
         "proofFailure": null,
-        "verificationMethod": {
-          "id": "did:web:ecs.demos.testnet.verana.network#key-1",
-          "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC"
-        },
+        "verificationMethods": [
+          {
+            "id": "did:web:ecs.demos.testnet.verana.network#key-1",
+            "digestSri": "sha384-8T5n7hBK5g27a2jam1vWCwQY4fNgInFEoB7W/HbZNyEDeU8ILqwBA63ktKLMcxmC",
+            "expires": null,
+            "revoked": null
+          }
+        ],
         "error": null
       }
     ],
     "each": true
   },
   {
-    "line": 6552,
+    "line": 6738,
     "schema": "response",
     "def": "CredentialResult",
     "example": {
       "id": "urn:uuid:5cdf83ed-ffd1-4109-9ee2-b3c87569b1cb",
+      "digestSri": "sha384-RdD6tjSzE/0XEsZTn2FWbPpQMw8do7lVxsNE/xwKxkOXtOU4cxIWo9qXYGrtmj+s",
       "schemaId": "2",
       "ecosystemId": "1",
       "ecsKind": "ORGANIZATION",
@@ -359,11 +439,30 @@
       "failure": {
         "rule": "TR-6",
         "code": "ISSUER_NOT_VS"
-      }
+      },
+      "ownFailure": null,
+      "ownEnds": [
+        {
+          "atTime": "2027-03-01T13:53:20Z",
+          "rule": "VT-CRED-W3C-LINKED-VP",
+          "code": "SUBJECT_MISMATCH"
+        },
+        {
+          "atTime": "2027-12-01T06:45:00Z",
+          "rule": "TR-2",
+          "code": "CREDENTIAL_EXPIRED"
+        },
+        {
+          "atTime": "2027-12-01T06:45:00Z",
+          "rule": "TR-4",
+          "code": "DIGEST_EXPIRED"
+        }
+      ],
+      "ownNamed": true
     }
   },
   {
-    "line": 6641,
+    "line": 6835,
     "schema": "changes",
     "def": "ReadyMessage",
     "example": {
@@ -374,7 +473,7 @@
     }
   },
   {
-    "line": 6658,
+    "line": 6852,
     "schema": "subscribe",
     "example": {
       "action": "subscribe",
@@ -390,7 +489,7 @@
     }
   },
   {
-    "line": 6692,
+    "line": 6886,
     "schema": "changes",
     "def": "SubscribedMessage",
     "example": {
@@ -400,7 +499,7 @@
     }
   },
   {
-    "line": 6709,
+    "line": 6903,
     "schema": "changes",
     "def": "ErrorMessage",
     "example": {
@@ -410,7 +509,7 @@
     }
   },
   {
-    "line": 6723,
+    "line": 6917,
     "schema": "changes",
     "def": "BlockMessage",
     "example": {
@@ -485,7 +584,7 @@
     }
   },
   {
-    "line": 6792,
+    "line": 6986,
     "schema": "changes",
     "def": "BlockMessage",
     "example": {
@@ -582,7 +681,7 @@
     }
   },
   {
-    "line": 6841,
+    "line": 7035,
     "schema": "changes",
     "def": "ListChangesResponse",
     "example": {
@@ -621,7 +720,7 @@
     }
   },
   {
-    "line": 6877,
+    "line": 7071,
     "schema": "changes",
     "def": "BlockMessage",
     "example": {
@@ -651,7 +750,7 @@
     }
   },
   {
-    "line": 6942,
+    "line": 7136,
     "schema": "changes",
     "def": "ListChangesResponse",
     "example": {
@@ -662,7 +761,7 @@
     }
   },
   {
-    "line": 7006,
+    "line": 7200,
     "schema": "response",
     "def": "ListIndexedDidsResponse",
     "example": {
@@ -687,7 +786,7 @@
     }
   },
   {
-    "line": 7080,
+    "line": 7274,
     "schema": "response",
     "def": "ListPresentedCredentialsResponse",
     "example": {
@@ -705,6 +804,7 @@
           "credentials": [
             {
               "id": "urn:uuid:6fc654ec-9395-4ba0-91a1-774beeb28da8",
+              "digestSri": "sha384-r73mtiorhbzB2ae3UlW6WSJQ7A1T/RRW3f9jUvUlR2gqA19N7VN3zWJ9T0wjZtqF",
               "schemaId": "3",
               "ecosystemId": "2",
               "ecsKind": null,
@@ -720,7 +820,21 @@
               "issuedAtTime": "2026-12-01T07:10:00Z",
               "expiresAtTime": "2027-03-01T13:53:20Z",
               "trusted": true,
-              "failure": null
+              "failure": null,
+              "ownFailure": null,
+              "ownEnds": [
+                {
+                  "atTime": "2027-03-01T13:53:20Z",
+                  "rule": "VT-CRED-W3C-LINKED-VP",
+                  "code": "SUBJECT_MISMATCH"
+                },
+                {
+                  "atTime": "2027-05-30T07:00:00Z",
+                  "rule": "TR-9",
+                  "code": "HOLDER_NOT_RECOGNIZED"
+                }
+              ],
+              "ownNamed": true
             }
           ]
         }

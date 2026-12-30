@@ -1,4 +1,5 @@
 // The envelopes of a block in the database: written in phase 2, read back as the pairs a stream or a List Changes sends
+import { pgArray } from '../../core/pg_array'
 import type { Db, Trx } from '../../core/types'
 import { openState } from '../state'
 import { pairsOfCorporation, recordBlock } from './recorder'
@@ -67,7 +68,7 @@ export async function readRecord(db: Db, height: number): Promise<BlockRecord> {
 export async function readBlockPairs(db: Db, height: number): Promise<PairEnvelope[]> {
   const record = await readRecord(db, height)
   if (record.corporations.length === 0) return expandRecord(record, async () => [])
-  const { context, point } = await openState(db, height)
+  const { context, point } = await openState(db, height, { beyondProcessed: true })
   const view = sqlView(db, point, context)
   return expandRecord(record, (c) => pairsOfCorporation(view, c))
 }
@@ -119,6 +120,16 @@ export async function genesisOfBlock(db: Db, height: number): Promise<GenesisSou
     const id = idText(typeof v === 'number' ? String(v) : v)
     if (id) set.add(id)
   }
+  const changesOf = (r: Row) => (json(r.changes) as Record<string, unknown>) ?? {}
+  // the item of an accreditation also reaches the validator's entry, and that of a removed one does not name its own
+  const removed = rows.filter((r) => r.entity_type === 'ACCREDITATION' && changesOf(r).vs_id === undefined)
+  const own = new Map<string, unknown>()
+  if (removed.length > 0) {
+    const held = (await db('accreditation_v')
+      .whereRaw('entry_id = ANY(?::int8[])', [pgArray(removed.map((r) => String(r.entity_key)))])
+      .distinct('entry_id', 'vs_id')) as Row[]
+    for (const h of held) own.set(String(h.entry_id), h.vs_id)
+  }
   for (const r of rows) {
     const type = String(r.entity_type)
     let g = out.get(type)
@@ -126,8 +137,9 @@ export async function genesisOfBlock(db: Db, height: number): Promise<GenesisSou
       g = { vs: new Set(), corp: new Set(), eco: new Set(), digests: new Set() }
       out.set(type, g)
     }
-    const changes = (json(r.changes) as Record<string, unknown>) ?? {}
-    for (const v of (r.vs_ids as unknown[]) ?? []) add(g.vs, String(v))
+    const changes = changesOf(r)
+    if (type === 'ACCREDITATION') add(g.vs, own.get(String(r.entity_key)))
+    else for (const v of (r.vs_ids as unknown[]) ?? []) add(g.vs, String(v))
     for (const c of (r.corporation_ids as unknown[]) ?? []) add(g.corp, String(c))
     add(g.vs, changes.vs_id)
     add(g.corp, changes.corporation_id)
@@ -161,12 +173,18 @@ export async function recordEnvelopes(trx: Trx, height: number, fetches: readonl
     if (!(error instanceof RangeError)) throw error
     return { pairs: [], corporations: [] }
   }
+  // a segment can start above the last block of the one before: that block is the state it starts from
+  const last = (await trx('blocks').where('height', '<', String(height)).max('height as height').first()) as
+    | Row
+    | undefined
   let before = null
-  try {
-    const p = await openState(trx, height - 1, { beyondProcessed: true })
-    before = sqlView(trx, p.point, p.context)
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
+  if (last?.height != null) {
+    try {
+      const p = await openState(trx, Number(last.height), { beyondProcessed: true })
+      before = sqlView(trx, p.point, p.context)
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+    }
   }
   const record = await recordBlock(before, sqlView(trx, cur.point, cur.context), sources)
   await writeRecord(trx, height, record)

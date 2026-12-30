@@ -8,8 +8,8 @@ describe('resolver settings', () => {
       ecsWhitelist: [],
       allowPrivate: false,
       allowPrivateHosts: [],
-      fetchConcurrency: 32,
-      fetchPerHost: 4,
+      fetchConcurrency: 64,
+      fetchPerHost: 16,
     })
   })
 

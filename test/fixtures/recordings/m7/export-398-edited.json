@@ -1402,7 +1402,9 @@
    "disabled_type_urls": []
   },
   "co": {
-   "params": {},
+   "params": {
+    "corporation_creation_fee": "0"
+   },
    "corporations": [
     {
      "id": "1",
@@ -1586,7 +1588,8 @@
     "credential_schema_issuer_accreditation_validity_period_max_days": 3650,
     "credential_schema_verifier_accreditation_validity_period_max_days": 3650,
     "credential_schema_holder_accreditation_validity_period_max_days": 3650,
-    "credential_schema_presentation_validity_period_max_days": 3650
+    "credential_schema_presentation_validity_period_max_days": 3650,
+    "credential_schema_creation_fee": "0"
    },
    "credential_schemas": [
     {
@@ -1854,10 +1857,16 @@
     }
    ],
    "fee_grants": [],
-   "sponsorships": []
+   "sponsorships": [],
+   "params": {
+    "vs_account_fee_period": "86400s"
+   }
   },
   "di": {
-   "digests": []
+   "digests": [],
+   "params": {
+    "digest_creation_fee": "0"
+   }
   },
   "ds": {
    "params": {
@@ -1875,21 +1884,16 @@
     {
      "validator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
      "signed_blocks": "8",
-     "member_blocks": "8",
-     "seat_delay_blocks": "0"
+     "member_blocks": "8"
     }
    ],
    "epoch_blocks": "8",
-   "unmeasured_block": false,
-   "seat_heights": [
-    {
-     "validator_address": "veranavaloper1dlszg2sst9r69my4f84l3mj66zxcf3umcgujys30t84srg95dgvs87fc8s",
-     "height": "2"
-    }
-   ]
+   "unmeasured_block": false
   },
   "ec": {
-   "params": {},
+   "params": {
+    "ecosystem_creation_fee": "0"
+   },
    "ecosystems": [
     {
      "id": "1",
@@ -1955,7 +1959,8 @@
   },
   "gf": {
    "params": {
-    "gf_acceptance_grace_min": "2592000s"
+    "gf_acceptance_grace_min": "2592000s",
+    "gf_document_creation_fee": "0"
    },
    "versions": [
     {
@@ -2303,7 +2308,8 @@
     "network_governance_framework_versions": [
      "1"
     ],
-    "ngf_acceptance_deadline": null
+    "ngf_acceptance_deadline": null,
+    "vpr_id": "vna-idx5-1"
    },
    "ecosystem_acceptances": [
     {
@@ -3709,10 +3715,10 @@
   "vesting": {},
   "vs": {
    "params": {
-    "vs_registration_deposit": "0",
-    "ecosystem_creation_deposit": "0",
+    "vs_creation_fee": "0",
     "vid_rotation_max_transition": "15552000s",
-    "vs_account_fee_period": "86400s"
+    "vs_max_published_credentials": "16",
+    "vs_max_document_size": "1048576"
    },
    "verifiable_services": [
     {
@@ -3723,7 +3729,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:14:45Z"
+     "created": "2026-12-16T16:14:45Z",
+     "reserved_vid": ""
     },
     {
      "id": "2",
@@ -3733,7 +3740,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:14:45Z"
+     "created": "2026-12-16T16:14:45Z",
+     "reserved_vid": ""
     },
     {
      "id": "3",
@@ -3743,7 +3751,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:14:45Z"
+     "created": "2026-12-16T16:14:45Z",
+     "reserved_vid": ""
     },
     {
      "id": "4",
@@ -3753,7 +3762,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:20:11Z"
+     "created": "2026-12-16T16:20:11Z",
+     "reserved_vid": ""
     },
     {
      "id": "5",
@@ -3763,7 +3773,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:20:32Z"
+     "created": "2026-12-16T16:20:32Z",
+     "reserved_vid": ""
     },
     {
      "id": "6",
@@ -3773,7 +3784,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:20:37Z"
+     "created": "2026-12-16T16:20:37Z",
+     "reserved_vid": ""
     },
     {
      "id": "7",
@@ -3783,7 +3795,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:20:39Z"
+     "created": "2026-12-16T16:20:39Z",
+     "reserved_vid": ""
     },
     {
      "id": "8",
@@ -3793,7 +3806,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:20:54Z"
+     "created": "2026-12-16T16:20:54Z",
+     "reserved_vid": ""
     },
     {
      "id": "9",
@@ -3803,7 +3817,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:15Z"
+     "created": "2026-12-16T16:21:15Z",
+     "reserved_vid": ""
     },
     {
      "id": "10",
@@ -3813,7 +3828,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:23Z"
+     "created": "2026-12-16T16:21:23Z",
+     "reserved_vid": ""
     },
     {
      "id": "11",
@@ -3823,7 +3839,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:27Z"
+     "created": "2026-12-16T16:21:27Z",
+     "reserved_vid": ""
     },
     {
      "id": "12",
@@ -3833,7 +3850,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:29Z"
+     "created": "2026-12-16T16:21:29Z",
+     "reserved_vid": ""
     },
     {
      "id": "13",
@@ -3843,7 +3861,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:30Z"
+     "created": "2026-12-16T16:21:30Z",
+     "reserved_vid": ""
     },
     {
      "id": "14",
@@ -3853,7 +3872,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:32Z"
+     "created": "2026-12-16T16:21:32Z",
+     "reserved_vid": ""
     },
     {
      "id": "15",
@@ -3863,7 +3883,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:33Z"
+     "created": "2026-12-16T16:21:33Z",
+     "reserved_vid": ""
     },
     {
      "id": "16",
@@ -3873,7 +3894,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:44Z"
+     "created": "2026-12-16T16:21:44Z",
+     "reserved_vid": ""
     },
     {
      "id": "17",
@@ -3883,7 +3905,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:21:56Z"
+     "created": "2026-12-16T16:21:56Z",
+     "reserved_vid": ""
     },
     {
      "id": "18",
@@ -3893,7 +3916,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:00Z"
+     "created": "2026-12-16T16:22:00Z",
+     "reserved_vid": ""
     },
     {
      "id": "19",
@@ -3903,7 +3927,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:04Z"
+     "created": "2026-12-16T16:22:04Z",
+     "reserved_vid": ""
     },
     {
      "id": "20",
@@ -3913,7 +3938,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:09Z"
+     "created": "2026-12-16T16:22:09Z",
+     "reserved_vid": ""
     },
     {
      "id": "21",
@@ -3923,7 +3949,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:14Z"
+     "created": "2026-12-16T16:22:14Z",
+     "reserved_vid": ""
     },
     {
      "id": "22",
@@ -3933,7 +3960,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:18Z"
+     "created": "2026-12-16T16:22:18Z",
+     "reserved_vid": ""
     },
     {
      "id": "23",
@@ -3943,7 +3971,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:20Z"
+     "created": "2026-12-16T16:22:20Z",
+     "reserved_vid": ""
     },
     {
      "id": "24",
@@ -3953,7 +3982,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:22:21Z"
+     "created": "2026-12-16T16:22:21Z",
+     "reserved_vid": ""
     },
     {
      "id": "25",
@@ -3963,7 +3993,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:22Z"
+     "created": "2026-12-16T16:24:22Z",
+     "reserved_vid": ""
     },
     {
      "id": "26",
@@ -3973,7 +4004,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:34Z"
+     "created": "2026-12-16T16:24:34Z",
+     "reserved_vid": ""
     },
     {
      "id": "27",
@@ -3983,7 +4015,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:38Z"
+     "created": "2026-12-16T16:24:38Z",
+     "reserved_vid": ""
     },
     {
      "id": "28",
@@ -3993,7 +4026,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:40Z"
+     "created": "2026-12-16T16:24:40Z",
+     "reserved_vid": ""
     },
     {
      "id": "29",
@@ -4003,7 +4037,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:41Z"
+     "created": "2026-12-16T16:24:41Z",
+     "reserved_vid": ""
     },
     {
      "id": "30",
@@ -4013,7 +4048,8 @@
      "msg_types": [],
      "period": null,
      "fee_spend_limit": [],
-     "created": "2026-12-16T16:24:34Z"
+     "created": "2026-12-16T16:24:34Z",
+     "reserved_vid": ""
     }
    ],
    "next_verifiable_service_id": "31",
@@ -4035,7 +4071,9 @@
      "validity_duration": "31536000s",
      "expires": "2100-01-01T00:00:00Z",
      "state": true,
-     "updated": "2024-01-01T00:00:00Z"
+     "updated": "2024-01-01T00:00:00Z",
+     "anchor_rate": "1000000",
+     "anchor_epoch": "0"
     }
    ],
    "next_exchange_rate_id": "1",
@@ -4044,7 +4082,7 @@
      "xr_id": "1",
      "feeder": "verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4",
      "expiration": "2100-01-01T00:00:00Z",
-     "min_interval": "0s",
+     "min_interval": "1s",
      "max_deviation_bps": 1000
     }
    ]

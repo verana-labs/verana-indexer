@@ -49,12 +49,12 @@ export async function grantFeeAllowance(ctx: HandlerCtx): Promise<void> {
   await start(ctx, grantor, grantee, terms)
 }
 
-// revoke_fee_allowance: emitted only when the node held a grant
+// The node also emits it for an expired entry that lost its slot to a sponsorship, which revoke_sponsorship ends
 export async function revokeFeeAllowance(ctx: HandlerCtx): Promise<void> {
   const grantor = requiredId(ctx.event, 'grantor_corporation_id')
   const grantee = canonicalAccount(required(ctx.event, 'grantee'))
   const key = compositeOf(grantor, grantee)
   const live = await liveRow(ctx, key)
-  if (live === null) throw new Error(`revoke_fee_allowance: no live fee grant ${key}`)
+  if (live === null || live.version.fields.kind === 'SPONSORSHIP') return
   await writeEntity(ctx, FEE_GRANT, live.entryId, key, ended(ctx, 'REVOKED'))
 }

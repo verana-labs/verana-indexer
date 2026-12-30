@@ -110,9 +110,12 @@ export async function corporationSection(
     .where('v.entry_id', corporationId)
     .first('v.*')) as Row | undefined
   if (!row) return null
-  const vs = (await atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
-    .where('s.entry_id', String(row.vs_id))
-    .first('s.vid')) as Row | undefined
+  const vs =
+    row.vs_id === null
+      ? undefined
+      : ((await atHeight(ctx.db('verifiable_service_v as s'), ctx.view, { alias: 's', current: true })
+          .where('s.entry_id', String(row.vs_id))
+          .first('s.vid')) as Row | undefined)
   const deposits = (await tdAt(ctx).where('t.entry_id', corporationId).select('t.*')) as Row[]
   const summary = (await renderSummaries(ctx, deposits))[0]
   const out: Json = {

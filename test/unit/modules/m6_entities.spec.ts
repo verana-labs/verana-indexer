@@ -62,6 +62,7 @@ describe('the Digest entity', () => {
       'revoked_height',
       'revoked_tx_hash',
       'revoked_by_corporation_id',
+      'creation_fee',
     ])
     expect(persistedFields(DIGEST).map((f) => f.name)).toEqual([...names(DIGEST), ...MARKERS])
     expect(DIGEST.hidden).toEqual([...DIGEST_HIDDEN])
@@ -81,6 +82,7 @@ describe('the Digest entity', () => {
       'revoked_height',
       'revoked_tx_hash',
       'revoked_by_corporation_id',
+      'creation_fee',
       'deleted_at',
       'deleted_height',
       'swept_height',
@@ -103,7 +105,7 @@ describe('the Digest entity', () => {
 
   test('the fields of the field registry that M6 owns, apart from the computed ones kept as hidden columns', () => {
     const registry = loadFieldRegistry()
-    const kept = new Set<string>(DIGEST_HIDDEN)
+    const kept = new Set<string>([...DIGEST_HIDDEN, 'creation_fee'])
     for (const row of registry.get('Digest') ?? []) {
       if (row.owner !== 'M6' || MARKERS.includes(row.field)) continue
       const declared = field(DIGEST, row.field)
@@ -443,7 +445,7 @@ describe('the modules and the ignored events', () => {
   test('the di module registers its entity, its tick, its seed order and the handlers of its events', async () => {
     const registry = await loadRegistry()
     const di = registry.modules.find((m) => m.name === 'di')
-    expect(di?.entities.map((e) => e.type)).toEqual(['DIGEST'])
+    expect(di?.entities.map((e) => e.type)).toEqual(['MODULE_PARAMS', 'DIGEST'])
     expect(di?.ticks.map((t) => [t.name, t.expiry])).toEqual([['di_expiry', true]])
     expect(di?.seedAfter).toEqual(['vs'])
     expect(di?.skips).toEqual([])
@@ -452,6 +454,7 @@ describe('the modules and the ignored events', () => {
       'di/expire_digest_skipped',
       'di/revoke_digest',
       'di/store_digest',
+      'di/update_module_parameters',
     ])
   })
 

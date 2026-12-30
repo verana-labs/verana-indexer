@@ -58,11 +58,19 @@ const ED_PKCS8 = Buffer.from('302e020100300506032b657004220420', 'hex')
 const sha256 = (b: Uint8Array | string) => createHash('sha256').update(b).digest()
 
 export interface Key {
-  type: 'ed25519' | 'p256'
+  type: 'ed25519' | 'p256' | 'mldsa44' | 'mldsa65'
   privateKey: KeyObject
   publicKey: KeyObject
   multibase: string
 }
+
+// suite, hash, multicodec header and public key length of each key type (VT-SIG-2, VT-SIG-10)
+const ML_DSA = {
+  mldsa44: { name: 'ml-dsa-44', suite: 'mldsa44-jcs-2024', hash: 'sha256', header: [0x90, 0x24], length: 1312 },
+  mldsa65: { name: 'ml-dsa-65', suite: 'mldsa65-jcs-2024', hash: 'sha384', header: [0x91, 0x24], length: 1952 },
+} as const
+
+export const uEncode = (bytes: Uint8Array): string => `u${Buffer.from(bytes).toString('base64url')}`
 
 export function createKey(type: Key['type'] = 'ed25519', seed: string | null = null): Key {
   if (type === 'ed25519') {
@@ -82,6 +90,18 @@ export function createKey(type: Key['type'] = 'ed25519', seed: string | null = n
       privateKey,
       publicKey,
       multibase: mbEncode(Buffer.concat([Buffer.from([0xed, 0x01]), spki.subarray(spki.length - 32)])),
+    }
+  }
+  if (type !== 'p256') {
+    const { name, header, length } = ML_DSA[type]
+    // the Node types do not name ML-DSA yet
+    const { privateKey, publicKey } = generateKeyPairSync(name as 'ed25519')
+    const spki = publicKey.export({ format: 'der', type: 'spki' })
+    return {
+      type,
+      privateKey,
+      publicKey,
+      multibase: uEncode(Buffer.concat([Buffer.from(header), spki.subarray(spki.length - length)])),
     }
   }
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
@@ -109,7 +129,12 @@ export interface SignOptions {
 
 export function signDocument(doc: Json, o: SignOptions): Json {
   const { proof: _drop, ...unsecured } = doc
-  const suite = o.key.type === 'p256' ? 'ecdsa-jcs-2019' : 'eddsa-jcs-2022'
+  const mlDsa = o.key.type === 'mldsa44' || o.key.type === 'mldsa65' ? ML_DSA[o.key.type] : null
+  const suite = mlDsa?.suite ?? (o.key.type === 'p256' ? 'ecdsa-jcs-2019' : 'eddsa-jcs-2022')
+  const hash = (text: string) =>
+    createHash(mlDsa?.hash ?? 'sha256')
+      .update(text)
+      .digest()
   const options: Json = {
     type: 'DataIntegrityProof',
     cryptosuite: o.cryptosuite ?? suite,
@@ -118,11 +143,11 @@ export function signDocument(doc: Json, o: SignOptions): Json {
     proofPurpose: o.purpose ?? 'assertionMethod',
   }
   if (o.proofContext !== false && unsecured['@context'] !== undefined) options['@context'] = unsecured['@context']
-  const data = Buffer.concat([sha256(jcsOracle(options)), sha256(jcsOracle(unsecured))])
+  const data = Buffer.concat([hash(jcsOracle(options)), hash(jcsOracle(unsecured))])
   let sig =
-    o.key.type === 'ed25519'
-      ? nodeSign(null, data, o.key.privateKey)
-      : nodeSign('sha256', data, { key: o.key.privateKey, dsaEncoding: 'ieee-p1363' })
+    o.key.type === 'p256'
+      ? nodeSign('sha256', data, { key: o.key.privateKey, dsaEncoding: 'ieee-p1363' })
+      : nodeSign(null, data, o.key.privateKey)
   if (o.tamper?.badSignature) {
     sig = Buffer.from(sig)
     sig[0] ^= 1
@@ -134,7 +159,7 @@ export function signDocument(doc: Json, o: SignOptions): Json {
     proof: {
       ...(ctx !== undefined ? { '@context': ctx } : {}),
       ...rest,
-      proofValue: mbEncode(sig),
+      proofValue: mlDsa ? uEncode(sig) : mbEncode(sig),
     },
   }
 }

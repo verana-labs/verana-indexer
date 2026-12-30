@@ -102,7 +102,7 @@ describe('XR-QRY-3 price', () => {
     expect((await price(SYP, '999999', 510)).json.price).toBe(((999999n * 1234567n) / 10n ** 6n).toString())
   })
 
-  test('A17 order: zero first, then asset strings, identical assets, rate (404), state (410), overflow (400)', async () => {
+  test('A17 order: zero first, then asset strings, identical assets, rate (404), state (410), exact product', async () => {
     expect(
       (await price('base_asset_type=COIN&base_asset=1x&quote_asset_type=COIN&quote_asset=y', '0')).json
     ).toMatchObject({
@@ -122,8 +122,10 @@ describe('XR-QRY-3 price', () => {
     expect((await price(SYP, '5', 459)).status).toBe(404)
     expect((await price(SYP, '5', 460)).status).toBe(410)
     expect((await price(SYP, '5', 505)).status).toBe(200)
-    expect((await price(USD, (10n ** 72n).toString())).status).toBe(400)
-    expect((await price(USD, (10n ** 90n).toString())).status).toBe(400)
+    expect((await price(USD, (10n ** 72n).toString())).json.price).toBe((10n ** 78n).toString())
+    const largest = 2n ** 256n - 1n
+    expect((await price(USD, largest.toString())).json.price).toBe((largest * 1000000n).toString())
+    expect((await price(USD, (10n ** 90n).toString())).json.price).toBe((10n ** 96n).toString())
   })
 
   test('a rate past its expires is 410 whatever its state', async () => {

@@ -10,7 +10,7 @@ const codecs = createCodecs()
 describe('codec registry', () => {
   it('has every Verana request message of the generated codecs', () => {
     const urls = [...veranaCodecs().keys()]
-    expect(urls).toHaveLength(55)
+    expect(urls).toHaveLength(58)
     expect(urls.filter((u) => !codecs.has(u))).toEqual([])
     for (const u of ['/verana.de.v1.MsgGrantDelegateAuthorization', '/verana.di.v1.MsgStoreDigest']) {
       expect(codecs.has(u)).toBe(true)

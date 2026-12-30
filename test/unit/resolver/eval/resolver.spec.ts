@@ -189,6 +189,40 @@ describe('dates outside the years 0001 to 9999 (L5799)', () => {
   })
 })
 
+describe('the kept result of check 3', () => {
+  const REQUIRES_MORE = JSON.stringify({
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    required: ['absent'],
+  })
+
+  // the failure of the probe and its own failure, with the result kept for it under the `json_schema` of its schema
+  async function failures(kept: boolean | null, jsonSchema?: string) {
+    const world = withProbe()
+    const { reader, ctx } = setup(point(world))
+    const probe = (await reader.material(DID.c))?.credentials.find((c) => c.id === cr(world, 'p').id)
+    const wrapped: StateReader = {
+      ...reader,
+      jsonSchema: async (id) => (id === '3' && jsonSchema !== undefined ? jsonSchema : reader.jsonSchema(id)),
+      conformance: async (key, text) => (key === probe?.key && text === (await wrapped.jsonSchema('3')) ? kept : null),
+    }
+    const out = await resolve(wrapped, ctx, { did: DID.c, evidence: true })
+    if (out.kind !== 'ok') throw new Error(out.kind)
+    const p = resultOf(out.body, 'p') as unknown as Record<'failure' | 'ownFailure', { code: string } | null>
+    return [p.failure?.code ?? null, p.ownFailure?.code ?? null]
+  }
+  const NOT_CONFORMANT = ['CREDENTIAL_NOT_CONFORMANT', 'CREDENTIAL_NOT_CONFORMANT']
+
+  it('is the result, and the check is not made again', async () => {
+    expect(await failures(false)).toEqual(NOT_CONFORMANT)
+    expect(await failures(true, REQUIRES_MORE)).toEqual([null, null])
+  })
+
+  it('none kept: the check is made', async () => {
+    expect(await failures(null)).toEqual([null, null])
+    expect(await failures(null, REQUIRES_MORE)).toEqual(NOT_CONFORMANT)
+  })
+})
+
 // L5970: the schema a record names for a credential is the one it names at H when it is the one stored with the
 // credential, and none otherwise; credentialsOf follows
 describe('the schema of a credential and its stored schema (L5970)', () => {

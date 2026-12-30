@@ -101,7 +101,8 @@
             "digest": "rXcNKJXyC+ImxbnZ57qjgV83AJeBOqoKSBZE0yJlRqLkwaz552MxqTUKM1T6Oxkp",
             "vs_id": "93",
             "now": "2026-12-15T19:35:23Z",
-            "authz_msg_index": "0"
+            "authz_msg_index": "0",
+            "creation_fee": "0"
           },
           "msgIndex": 0,
           "mode": null,

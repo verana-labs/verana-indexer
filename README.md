@@ -20,7 +20,7 @@ Two Moleculer services on Node.js, written in TypeScript, backed by PostgreSQL a
 
 - `applier` (`src/services/core`) – reads blocks from the node (`src/core/fetch`), splits and applies them through the module handlers (`src/core`, `src/modules`) and follows the chain tip
 - `api` (`src/services/api`, `src/api`) – the read API: `/v5/<module>/...` routes, `/v5/verifiable-trust/*`, `/v5/trqp/*`, `/v5/indexer/*` (status, version, block height, params, events, changes, history, snapshot) and the WebSockets `/v5/indexer/subscribe` and `/v5/verifiable-trust/subscribe`. A few fields are read from the node's REST at the height asked (see Node requirements)
-- `src/migrations` – the schema, a baseline migration and four that follow; `src/scripts/migrate-if-needed.ts` runs them
+- `src/migrations` – the schema, a baseline migration and those that follow; `src/scripts/migrate-if-needed.ts` runs them
 - `src/gen` – message codecs generated from the node's protos by `scripts/gen-codecs.sh <node-src-dir>` (needs `buf` and network); `src/gen/SOURCE` names the node commit. Run it again when the node pin moves
 
 ## Node requirements
@@ -68,7 +68,7 @@ docker build -f docker/Dockerfile -t verana-indexer:dev .
 docker compose -f docker/docker-compose-full.yml --env-file docker/docker.env up -d
 ```
 
-`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC` (or `RPC_ENDPOINT`, which wins over the compose default), `NODE_REST_URL`, `PREVIOUS_CHAIN_RPC` and `VPR_ID` can be set in the environment of the compose command; `docker.env` sets no `CHAIN_RPC`, so that an explicit `RPC_ENDPOINT` is not shadowed. The Helm chart is in `charts/` (see `charts/README.md`).
+`docker/docker.env` holds the defaults of the image (it is the uncommented part of `.env.example`); `CHAIN_RPC` (or `RPC_ENDPOINT`, which wins over the compose default), `NODE_REST_URL` and `PREVIOUS_CHAIN_RPC` can be set in the environment of the compose command; `docker.env` sets no `CHAIN_RPC`, so that an explicit `RPC_ENDPOINT` is not shadowed. The Helm chart is in `charts/` (see `charts/README.md`).
 
 To replay recordings of a chain into an empty database: `pnpm exec tsx src/scripts/replay_cli.ts <recording.jsonl.gz>...`.
 
@@ -83,7 +83,6 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `CHAIN_RPC` | CometBFT RPC of the node; `RPC_ENDPOINT` is used when it is not set | `https://rpc.testnet.verana.network/` (`.env.example`) |
 | `PREVIOUS_CHAIN_RPC` | RPC of the node of the chain before an exported genesis, read once up to its last block | none |
 | `GENESIS_FILE` | genesis file read instead of the node's genesis | none |
-| `VPR_ID` | `vpr_id` when the genesis carries none | the chain id of the first segment |
 | `NODE_REST_URL` | REST of the node for the chain-proxied fields | none |
 | `NODE_REST_URLS` | JSON object of earlier chain ids to their REST URLs | none |
 | `PROXY_CONCURRENCY` | node calls of the API in flight at once, a whole number of at least 1 | `32` |
@@ -98,8 +97,9 @@ Everything is set through environment variables. `.env.example` lists them all w
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
 | `ECS_WHITELIST` | Entries of the WL-ECS list, comma or space separated, each `ID@TIME`: a decimal id of the indexed VPR (not a DID) and the time the operator listed it (`dateTimeStamp`, a value with no offset is UTC). An entry with no time or an invalid one is void, as is one whose Ecosystem does not exist or was created after the time. An item whose id is not an id stops the start; each change of the entries is kept as a version that is in force from the next block, and the ids in force are shown by Get Indexer Status | empty |
-| `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses; a public network must leave it off | `false` |
-| `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | fetches in flight at once, and per host | `32`, `4` |
+| `RESOLVER_ALLOW_PRIVATE` | local test network only: fetch from private addresses, and look names up as the system does, hosts file included; a public network must leave it off, and its names are asked at the name servers of the system | `false` |
+| `RESOLVER_ALLOW_PRIVATE_HOSTS` | the same for the hosts it names only, comma separated; a leading dot covers every name below it | empty |
+| `RESOLVER_FETCH_CONCURRENCY`, `RESOLVER_FETCH_PER_HOST` | slots for fetches, in all and per host; a fetch gives its slot to the next one after 250 ms and goes on, up to 8 fetches in flight per slot | `64`, `16` |
 
 **API**
 
@@ -172,3 +172,5 @@ pnpm run build
 The Docker image is built from `docker/Dockerfile`; the Helm chart is in `charts/` (see `charts/README.md`). For a different network set `CHAIN_RPC`, `NODE_REST_URL` and the database credentials.
 
 A node upgrade that adds an event to one of the twelve VPR modules needs an indexer release that handles it first. An event of those modules that this release does not know stops crawling at its block: Get Indexer Status shows `is_crawling` false, `stopped_reason` `fail-stop` and `last_error` `block <height>: unknown event <module>/<type>`, the API keeps answering, and a restart stops at the same block. The way forward is a release that handles the event.
+
+When the network restarts from an exported genesis under another chain id, the running indexer stops at its first block with `chain id mismatch`. Set `PREVIOUS_CHAIN_RPC` to a node of the earlier chain if its last blocks are not indexed yet, and `NODE_REST_URLS` to serve the chain-proxied fields of its blocks, then restart the indexer: it goes on in the same database.

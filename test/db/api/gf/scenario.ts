@@ -106,7 +106,10 @@ export async function buildScenario(w: GfWorld): Promise<void> {
     anchored_height: 1,
   })
   const params = await w.entry(GF_PARAMS_ENTITY, 'gf')
-  await put(GF_PARAMS_ENTITY, params, 1, { gf_acceptance_grace_min: '2592000s' })
+  await put(GF_PARAMS_ENTITY, params, 1, {
+    gf_acceptance_grace_min: '2592000s',
+    gf_document_creation_fee: '0',
+  })
 
   // the network framework
   const network = await w.entry(NETWORK_GOVERNANCE, 'network')
@@ -127,7 +130,7 @@ export async function buildScenario(w: GfWorld): Promise<void> {
     active_version: 1,
     acceptance_deadline: null,
     archived_at: null,
-    deposit: null,
+    creation_fee: null,
     modified: sec(2),
   })
   await put(
@@ -156,7 +159,7 @@ export async function buildScenario(w: GfWorld): Promise<void> {
     active_version: 3,
     acceptance_deadline: sec(40),
     archived_at: null,
-    deposit: null,
+    creation_fee: null,
     modified: sec(3),
   })
 

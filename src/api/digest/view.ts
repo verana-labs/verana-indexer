@@ -75,6 +75,7 @@ const STORED = [
   'source',
   'created_height',
   'anchoring_record_id',
+  'creation_fee',
   'revoked_height',
   'revoked_tx_hash',
   'revoked_by_corporation_id',

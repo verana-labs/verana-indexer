@@ -1,4 +1,5 @@
-import { type Db, type Trx, toNs, toRowNumber } from '../../core/types'
+import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { type Db, type Json, type Trx, toNs, toRowNumber } from '../../core/types'
 
 export const ECOSYSTEM_VS_HISTORY = 'ecosystem_vs_history'
 
@@ -76,3 +77,17 @@ export async function vsRowsOf(db: Db, ecosystemIds: (number | string)[], height
     .orderBy([{ column: 'ecosystem_id' }, { column: 'from_height' }, { column: 'id' }])) as Row[]
   return rows.map((r) => vsRowSeenAt(vsRowOf(r), height))
 }
+
+const time = (ns: bigint | null): string | null => (ns === null ? null : encodeTimeNs(ns, 'sub'))
+const height = (h: number | null): string | null => (h === null ? null : encodeInt64(h))
+
+// A row as `ecosystem_vs_history` serves it
+export const vsRowBody = (row: EcosystemVsRow): Record<string, Json> => ({
+  ecosystem_id: String(row.ecosystemId),
+  vs_id: String(row.vsId),
+  from: time(row.from),
+  from_height: height(row.fromHeight),
+  until: time(row.until),
+  until_height: height(row.untilHeight),
+  transition_until: time(row.transitionUntil),
+})

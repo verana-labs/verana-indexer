@@ -40,15 +40,15 @@ type Outcome =
 const GRPC_NOT_FOUND = 5
 const GRPC_INVALID_ARGUMENT = 3
 const LOWEST_HEIGHT = /lowest height is (\d+)/
-// a state query below the retained range (sdk code 38)
-const PRUNED = /version does not exist/i
+// a state query below the retained range (sdk code 38), or below the first block of a chain that restarted
+const PRUNED = /version does not exist|failed to load state at height/i
 // the node answered and just has no such block or entry (feegrant answers a missing grant with HTTP 500 code 13); no health signal
 const NODE_ANSWERED =
-  /lowest height is|height in the future|invalid height|version does not exist|less than or equal to the current blockchain height|collections: not found/i
+  /lowest height is|height in the future|invalid height|version does not exist|failed to load state at height|less than or equal to the current blockchain height|collections: not found/i
 
 // the node cannot serve the height itself, as opposed to refusing the request
 const HEIGHT_UNAVAILABLE =
-  /lowest height is|height in the future|invalid height|version does not exist|less than or equal to the current blockchain height/i
+  /lowest height is|height in the future|invalid height|version does not exist|failed to load state at height|less than or equal to the current blockchain height/i
 
 // What the node said to a request: the body, a refusal of the request (NotFound, InvalidArgument) with its message, or
 // no usable answer (down, slow, pruned, skipped)

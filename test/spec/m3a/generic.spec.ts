@@ -319,7 +319,7 @@ describe('QRY-7 the history of an exchange rate authorization (L5415-5445, X25, 
       xr_id: '1',
       feeder: FEEDER,
       expiration: '2100-01-01T00:00:00Z',
-      min_interval: '0s',
+      min_interval: '1s',
       max_deviation_bps: 1000,
     })
   })

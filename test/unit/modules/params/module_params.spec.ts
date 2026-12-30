@@ -4,18 +4,25 @@ import { RecordingSource } from '../../../../src/core/fetch/recording_source'
 import { loadRegistry } from '../../../../src/core/registry'
 import type { ModuleDef, SeedCtx, SeedRecord } from '../../../../src/core/types'
 import { AC_PARAMS } from '../../../../src/modules/ac/params'
+import { CO_PARAMS } from '../../../../src/modules/co/params'
 import { CS_PARAMS } from '../../../../src/modules/cs/params'
+import { DE_PARAMS } from '../../../../src/modules/de/params'
+import { DI_PARAMS } from '../../../../src/modules/di/params'
 import { DS_PARAMS } from '../../../../src/modules/ds/params'
+import { EC_PARAMS } from '../../../../src/modules/ec/params'
 import { GF_PARAMS } from '../../../../src/modules/gf/params'
 import { TD_PARAMS } from '../../../../src/modules/td/params'
 import { VS_PARAMS } from '../../../../src/modules/vs/params'
 import { XR_PARAMS } from '../../../../src/modules/xr/params'
+import { nodeGenesis } from './node_genesis'
 
 const fixtures = `${__dirname}/../../../fixtures/v5`
-const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']
 const PARAM_NAMES: Record<string, string[]> = {
   ac: ['accreditation_max_entries_per_participation'],
+  co: ['corporation_creation_fee'],
   cs: [
+    'credential_schema_creation_fee',
     'credential_schema_schema_max_size',
     'credential_schema_issuer_grantor_accreditation_validity_period_max_days',
     'credential_schema_verifier_grantor_accreditation_validity_period_max_days',
@@ -24,6 +31,8 @@ const PARAM_NAMES: Record<string, string[]> = {
     'credential_schema_holder_accreditation_validity_period_max_days',
     'credential_schema_presentation_validity_period_max_days',
   ],
+  de: ['vs_account_fee_period'],
+  di: ['digest_creation_fee'],
   ds: [
     'validator_node_budget',
     'validator_target_uptime',
@@ -35,7 +44,8 @@ const PARAM_NAMES: Record<string, string[]> = {
     'unbonding_period',
     'bonding_enabled',
   ],
-  gf: ['gf_acceptance_grace_min'],
+  ec: ['ecosystem_creation_fee'],
+  gf: ['gf_acceptance_grace_min', 'gf_document_creation_fee'],
   td: [
     'trust_deposit_rate',
     'main_fiat_currency',
@@ -47,13 +57,15 @@ const PARAM_NAMES: Record<string, string[]> = {
     'network_gas_price',
     'max_gas_per_msg_type',
   ],
-  vs: ['vs_registration_deposit', 'ecosystem_creation_deposit', 'vid_rotation_max_transition', 'vs_account_fee_period'],
+  vs: ['vs_creation_fee', 'vid_rotation_max_transition', 'vs_max_published_credentials', 'vs_max_document_size'],
   xr: ['twap_window'],
 }
 
 // the xr rates read the store at the block before the genesis
 const seedCtx = {
-  store: { get: async () => null },
+  trx: { raw: async () => ({ rows: [] }) },
+  seeded: () => [],
+  store: { get: async () => null, list: async () => [] },
   genesis: { initialHeight: 1, genesisTimeNs: 0n, vprId: 'vna-idx5-1' },
 } as unknown as SeedCtx
 // only the params seeders: the others read the store
@@ -64,11 +76,11 @@ const seedOf = async (mod: ModuleDef, appState: unknown): Promise<SeedRecord[]> 
 
 async function headerState(file: string): Promise<unknown> {
   const header = await new RecordingSource(`${fixtures}/${file}`).header()
-  return (header.genesis as { app_state: unknown }).app_state
+  return nodeGenesis((header.genesis as { app_state: unknown }).app_state)
 }
 
-describe('registry of the seven params modules (L1294 R171)', () => {
-  test('the seven modules register MODULE_PARAMS, one def per module keyed by its name', async () => {
+describe('registry of the eleven params modules (L5678-L5695)', () => {
+  test('the eleven modules register MODULE_PARAMS, one def per module keyed by its name', async () => {
     const registry = await loadRegistry()
 
     for (const name of MODULES) {
@@ -77,8 +89,7 @@ describe('registry of the seven params modules (L1294 R171)', () => {
       expect(def?.key).toEqual({ kind: 'singleton', parts: [], reusable: false, singleton: name })
       expect(def?.deletable).toBe(false)
     }
-    expect(registry.defFor('MODULE_PARAMS', 'co')).toBeUndefined()
-    expect(registry.entities.get('MODULE_PARAMS')).toHaveLength(7)
+    expect(registry.entities.get('MODULE_PARAMS')).toHaveLength(11)
   })
 
   test('L1234 L1255 L1288 L1311 L1329 L1340 L1351 the update events and their messages', async () => {
@@ -86,14 +97,12 @@ describe('registry of the seven params modules (L1294 R171)', () => {
 
     expect(registry.handler('ac/update_accreditation_module_parameters')).toBeDefined()
     expect(registry.handler('ac/update_module_parameters')).toBeUndefined()
-    for (const name of ['cs', 'ds', 'gf', 'td', 'vs', 'xr']) {
+    for (const name of MODULES.filter((m) => m !== 'ac')) {
       expect(registry.handler(`${name}/update_module_parameters`)).toBeDefined()
       expect(CLOSES[`/verana.${name}.v1.MsgUpdateParams`]?.event).toBe(`${name}/update_module_parameters`)
     }
     expect(CLOSES['/verana.ac.v1.MsgUpdateParams']?.event).toBe('ac/update_accreditation_module_parameters')
     expect(registry.handler('td/close_epoch')).toBeDefined()
-    expect(registry.handler('co/update_module_parameters')).toBeUndefined()
-    expect(registry.handler('ec/update_module_parameters')).toBeUndefined()
   })
 
   test('network routing and the field list of every def', async () => {
@@ -106,16 +115,21 @@ describe('registry of the seven params modules (L1294 R171)', () => {
       )
       expect(def?.fields.every((f) => f.kind === 'stored')).toBe(true)
     }
-    expect([AC_PARAMS, CS_PARAMS, DS_PARAMS, GF_PARAMS, TD_PARAMS, VS_PARAMS, XR_PARAMS].map((p) => p.length)).toEqual([
-      1, 7, 9, 1, 9, 4, 1,
-    ])
+    const lists = [AC_PARAMS, CO_PARAMS, CS_PARAMS, DE_PARAMS, DI_PARAMS, DS_PARAMS, EC_PARAMS, GF_PARAMS]
+    expect([...lists, TD_PARAMS, VS_PARAMS, XR_PARAMS].map((p) => p.length)).toEqual([1, 1, 8, 1, 1, 9, 1, 2, 9, 4, 1])
   })
 
-  test('L2271 gf holds only gf_acceptance_grace_min, L5471 co and ec have no params def', async () => {
+  test('L1723 only the vs_max parameters are nullable, and they are numbers', async () => {
     const registry = await loadRegistry()
+    const vs = registry.defFor('MODULE_PARAMS', 'vs')
 
-    expect(registry.defFor('MODULE_PARAMS', 'gf')?.fields.map((f) => f.name)).toEqual(['gf_acceptance_grace_min'])
-    expect(registry.defFor('MODULE_PARAMS', 'ec')).toBeUndefined()
+    expect(vs?.fields.filter((f) => f.nullable).map((f) => f.name)).toEqual([
+      'vs_max_published_credentials',
+      'vs_max_document_size',
+    ])
+    const size = vs?.fields.find((f) => f.name === 'vs_max_document_size')
+    expect(size?.encode(1048576)).toBe(1048576)
+    expect(size?.encode(null)).toBeNull()
   })
 
   test('the response encodings of the fields (R185)', async () => {
@@ -149,9 +163,14 @@ describe('genesis seeders (L1180 R172, L2862, L3413, L2955)', () => {
     }
 
     expect([...byKey.keys()].sort()).toEqual(MODULES)
+    expect(byKey.get('co')?.fields).toEqual({ corporation_creation_fee: '0' })
+    expect(byKey.get('ec')?.fields).toEqual({ ecosystem_creation_fee: '0' })
+    expect(byKey.get('de')?.fields).toEqual({ vs_account_fee_period: '86400s' })
+    expect(byKey.get('di')?.fields).toEqual({ digest_creation_fee: '0' })
     for (const record of byKey.values()) expect(record.entityType).toBe('MODULE_PARAMS')
     expect(byKey.get('ac')?.fields).toEqual({ accreditation_max_entries_per_participation: 8 })
     expect(byKey.get('cs')?.fields).toEqual({
+      credential_schema_creation_fee: '0',
       credential_schema_schema_max_size: '8192',
       credential_schema_issuer_grantor_accreditation_validity_period_max_days: 3650,
       credential_schema_verifier_grantor_accreditation_validity_period_max_days: 3650,
@@ -171,12 +190,12 @@ describe('genesis seeders (L1180 R172, L2862, L3413, L2955)', () => {
       unbonding_period: '2419200s',
       bonding_enabled: false,
     })
-    expect(byKey.get('gf')?.fields).toEqual({ gf_acceptance_grace_min: '2592000s' })
+    expect(byKey.get('gf')?.fields).toEqual({ gf_acceptance_grace_min: '2592000s', gf_document_creation_fee: '0' })
     expect(byKey.get('vs')?.fields).toEqual({
-      vs_registration_deposit: '0',
-      ecosystem_creation_deposit: '0',
+      vs_creation_fee: '0',
       vid_rotation_max_transition: '15552000s',
-      vs_account_fee_period: '86400s',
+      vs_max_published_credentials: 100,
+      vs_max_document_size: 1048576,
     })
     expect(byKey.get('xr')?.fields).toEqual({ twap_window: '3600s' })
     const td = byKey.get('td')?.fields as Record<string, unknown>

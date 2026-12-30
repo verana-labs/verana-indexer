@@ -10,6 +10,7 @@ import { checkAcceptance } from '../../modules/gf/acceptance_rows'
 import { barredSql } from '../../modules/td/barred'
 import { participationKey } from '../../modules/td/participation'
 import { seenAt, vidRowOf } from '../../modules/vs/vid_history'
+import { conformanceKey, conformancesOf } from '../conformance_store'
 import type {
   AcceptanceRow,
   AccreditationRole,
@@ -32,6 +33,7 @@ import type {
   VtjscListing,
   VtjscRow,
 } from '../eval/types'
+import { usedKeys } from '../eval/util'
 import type { UnlistedOutcome } from '../material/evaluate'
 import { ns, text } from '../values'
 import { didKeysOf } from './did_keys'
@@ -42,15 +44,18 @@ type Row = Record<string, unknown>
 
 const idText = (v: unknown): string => String(v)
 
+// A stored list of verification methods; null when there is none
+const keyList = (raw: unknown): ProofKey[] | null => (Array.isArray(raw) ? (raw as ProofKey[]) : null)
+
 // The proof columns of a stored credential or VTJSC record
 function proofOf(r: Row): ProofOutcome {
-  const keys = typeof r.proof_keys === 'string' ? JSON.parse(r.proof_keys) : r.proof_keys
+  const keys = keyList(typeof r.proof_keys === 'string' ? JSON.parse(r.proof_keys) : r.proof_keys)
   return {
     ok: r.proof_valid === null || r.proof_valid === undefined ? null : r.proof_valid === true,
     error: text(r.proof_error),
     verificationMethod: text(r.proof_method),
     digestSri: text(r.proof_key),
-    ...(Array.isArray(keys) ? { keys: keys as ProofKey[] } : {}),
+    ...(keys ? { keys } : {}),
   }
 }
 
@@ -231,6 +236,15 @@ export class SqlStateReader implements StateReader {
     return this.jsonSchemas.get(id)
   }
 
+  private readonly conformances = new Loader<boolean | null>(
+    (keys) => conformancesOf(this.db, keys),
+    () => null
+  )
+
+  conformance(credentialKey: string, jsonSchema: string): Promise<boolean | null> {
+    return this.conformances.get(conformanceKey(credentialKey, jsonSchema))
+  }
+
   private readonly ecosystems = new Loader<EcosystemRow | null>(
     async (keys) => {
       const rows = (await inForce(
@@ -382,7 +396,8 @@ export class SqlStateReader implements StateReader {
         'proof_valid',
         'proof_error',
         'proof_method',
-        'proof_key'
+        'proof_key',
+        'proof_keys'
       )) as Row[]
       const ofEcosystem = new Map<string, Row[]>()
       for (const r of current) {
@@ -407,12 +422,17 @@ export class SqlStateReader implements StateReader {
                 proofFailure:
                   proof.ok === true
                     ? null
-                    : proof.error === 'DID_DOCUMENT_NOT_FETCHED'
-                      ? 'DID_DOCUMENT_NOT_FETCHED'
+                    : proof.error === 'DID_DOCUMENT_NOT_FETCHED' || proof.error === 'DID_METHOD_NOT_ALLOWED'
+                      ? proof.error
                       : 'VTJSC_SIGNATURE_INVALID',
-                verificationMethod:
-                  proof.ok === true && proof.verificationMethod !== null && proof.digestSri !== null
-                    ? { id: proof.verificationMethod, digestSri: proof.digestSri }
+                verificationMethods:
+                  proof.ok === true && usedKeys(proof).length > 0
+                    ? usedKeys(proof).map((k) => ({
+                        id: k.verificationMethod,
+                        digestSri: k.digestSri,
+                        expires: k.expires,
+                        revoked: k.revoked,
+                      }))
                     : null,
                 error: text(r.error) as FetchError | null,
               })
@@ -471,17 +491,14 @@ export class SqlStateReader implements StateReader {
             e.did_document_fetched_height === null ? null : toRowNumber(e.did_document_fetched_height as string),
           didDocumentError: (text(e.did_document_error) as FetchError | null) ?? null,
           keys: bytes ? (didKeysOf(bytes, did) ?? []) : [],
-          services: ((e.services as ServiceEntry[] | null) ?? []).map((s) => ({
-            id: s.id,
-            type: s.type,
-            serviceEndpoint: s.serviceEndpoint,
-          })),
+          services: (e.services as ServiceEntry[] | null) ?? [],
           presentations: own(vps).map((p): PresentationRow => {
             const detail = (p.detail ?? {}) as {
               fetchedAtBlock?: number | null
               fetchedAtTime?: string | null
               credentialIds?: (string | null)[]
-              notYetValid?: { id: string | null; validFromNs: string }[]
+              notYetValid?: { id: string | null; digestSri: string; validFromNs: string; vtjscUrl?: string | null }[]
+              proofKeys?: ProofKey[] | null
             }
             const signed = p.signature_valid === true
             return {
@@ -491,12 +508,18 @@ export class SqlStateReader implements StateReader {
               fetchedAtBlock: detail.fetchedAtBlock ?? null,
               fetchedAtTime: detail.fetchedAtTime == null ? null : BigInt(detail.fetchedAtTime),
               signatureValid: p.signature_valid === null ? null : signed,
+              proofKeys: p.fetched === true ? keyList(detail.proofKeys) : null,
               error: (text(p.error) as FetchError | null) ?? null,
               credentialKeys: credentials
                 .filter((c) => ((c.linked_vp_ords as unknown[]) ?? []).map(Number).includes(Number(p.ord)))
                 .map(keyOf),
-              credentialIds: signed ? (detail.credentialIds ?? []) : [],
-              notYetValid: (detail.notYetValid ?? []).map((n) => ({ id: n.id, validFrom: BigInt(n.validFromNs) })),
+              credentialIds: p.fetched === true ? (detail.credentialIds ?? []) : [],
+              notYetValid: (detail.notYetValid ?? []).map((n) => ({
+                id: n.id,
+                digestSri: n.digestSri,
+                validFrom: BigInt(n.validFromNs),
+                vtjscUrl: n.vtjscUrl ?? null,
+              })),
             }
           }),
           credentials: credentials.map((c): CredentialRow => {
@@ -506,12 +529,14 @@ export class SqlStateReader implements StateReader {
               validUntilNs?: string | null
               validUntilRest?: boolean
               document?: Record<string, unknown> | null
+              digestSri?: string
             }
             // the exact instants are in `detail`; the columns are cut to what a bigint column holds
             const exact = (key: 'validFromNs' | 'validUntilNs', column: unknown): bigint | null =>
               key in detail ? (detail[key] == null ? null : BigInt(detail[key] as string)) : ns(column)
             return {
               key: keyOf(c),
+              digestSri: detail.digestSri as string,
               id: text(c.credential_id),
               container: c.format === 'W3C_VTC' ? 'W3C_VTC' : 'OTHER',
               issuerDid: text(c.issuer_did),

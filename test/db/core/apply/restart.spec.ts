@@ -30,8 +30,10 @@ const first = {
     single: 'v1',
   },
 }
+const vpr = (id: string) => ({ gf: { network_governance: { vpr_id: id } } })
 const exported = {
   td: { network_gas_price_native: '0.25' },
+  ...vpr('test'),
   fx: {
     numeric: [
       { id: 1, name: 'one', amount: 1 },
@@ -130,10 +132,10 @@ describe('restart from an exported genesis', () => {
     await makeApplier(t, restartSource()).run()
     const segs = await t.db('segments').orderBy('seq')
     expect(segs).toMatchObject([
-      { seq: 1, chain_id: 'test-1', kind: 'FIRST', initial_height: '1', last_height: '9', vpr_id: 'test-1' },
-      { seq: 2, chain_id: 'test-2', kind: 'EXPORTED', initial_height: '10', last_height: null, vpr_id: 'test-1' },
+      { seq: 1, chain_id: 'test-1', kind: 'FIRST', initial_height: '1', last_height: '9', vpr_id: 'test' },
+      { seq: 2, chain_id: 'test-2', kind: 'EXPORTED', initial_height: '10', last_height: null, vpr_id: 'test' },
     ])
-    expect(await state(t.db)).toMatchObject({ history_complete: true, vpr_id: 'test-1', processed_height: '12' })
+    expect(await state(t.db)).toMatchObject({ history_complete: true, vpr_id: 'test', processed_height: '12' })
     expect((await t.db('blocks').orderBy('height')).map((b) => [b.height, b.segment])).toEqual([
       ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((h) => [String(h), 1]),
       ...[10, 11, 12].map((h) => [String(h), 2]),
@@ -178,9 +180,9 @@ describe('restart from an exported genesis', () => {
 })
 
 describe('restart step 1 refusals', () => {
-  const refused = async (source: MemorySource, vprId?: string) => {
+  const refused = async (source: MemorySource) => {
     await firstSegment()
-    const result = await makeApplier(t, source, { vprId }).run()
+    const result = await makeApplier(t, source).run()
     expect(result.status).toBe('stopped')
     expect(await t.db('segments')).toHaveLength(1)
     expect(await t.db('blocks')).toHaveLength(9)
@@ -200,22 +202,14 @@ describe('restart step 1 refusals', () => {
     expect(await refused(restartSource({ time: at(2) }))).toContain('genesis_time is before')
   })
 
-  test('L5487 D11 vpr_id of the genesis or of the configuration differs from the indexed one', async () => {
-    expect(await refused(restartSource(), 'another')).toContain('vpr_id another is not the indexed test-1')
+  test('L5759 a genesis whose vpr_id differs from the indexed one is refused', async () => {
+    const app = { ...exported, ...vpr('other-vpr') }
+    expect(await refused(restartSource({ app }))).toContain('vpr_id other-vpr is not the indexed test')
   })
 
-  test('a vpr_id the genesis carries and that differs is refused', async () => {
-    const app = { ...exported, vpr_id: 'other-vpr' }
-    expect(await refused(restartSource({ app }))).toContain('vpr_id other-vpr')
-  })
-
-  test('the same vpr_id configured on both starts continues', async () => {
-    await makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G1, first), emptyBlocks(1, 9, T0)), {
-      vprId: 'vpr-a',
-    }).run()
-    const result = await makeApplier(t, restartSource(), { vprId: 'vpr-a' }).run()
-    expect(result.status).toBe('done')
-    expect(await state(t.db)).toMatchObject({ vpr_id: 'vpr-a' })
+  test('L5759 a genesis without vpr_id is refused, whatever its chain id gives', async () => {
+    const { gf: _gf, ...app } = exported
+    expect(await refused(restartSource({ app }))).toContain('the genesis carries no vpr_id, the indexed one is test')
   })
 })
 

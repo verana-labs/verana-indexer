@@ -121,12 +121,8 @@ export async function renderSponsorships(ctx: RouteCtx, rows: Row[]): Promise<Js
     const node = isLive ? (nodes.get(String(r.entry_id)) ?? null) : null
     const shown = period === null ? expiration : node === null ? null : node.expiration
     const remaining = node === null ? null : node.remaining
-    let available: Json = null
-    if (isLive && !empty(spend)) {
-      if (period !== null && shown === null) available = null
-      else if (period !== null && shown !== null && shown <= t) available = spend
-      else available = remaining
-    }
+    // the node returns a finished cycle already reset
+    const available = isLive && !empty(spend) ? remaining : null
     const elected = r.elected_sponsor !== null && String(r.elected_sponsor) === String(r.sponsor_corporation_id)
     const granter = sponsors.get(String(r.sponsor_corporation_id))
     const allowance =

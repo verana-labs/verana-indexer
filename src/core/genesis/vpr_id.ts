@@ -1,24 +1,13 @@
-const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
-
-const at = (root: unknown, ...path: string[]): unknown => {
-  let cur = root
-  for (const name of path) {
-    if (cur === null || typeof cur !== 'object') return undefined
-    cur = (cur as Record<string, unknown>)[name]
-  }
-  return cur
-}
-
-// The vpr_id the genesis carries, null when it has none (the pinned node has none)
+// The vpr_id the genesis carries, null when it has none
 export function vprIdOfAppState(appState: unknown): string | null {
-  return (
-    text(at(appState, 'vpr_id')) ??
-    text(at(appState, 'global_variables', 'vpr_id')) ??
-    text(at(appState, 'gf', 'network_governance', 'vpr_id'))
-  )
+  const state = appState as { gf?: { network_governance?: { vpr_id?: unknown } | null } | null } | null | undefined
+  const id = state?.gf?.network_governance?.vpr_id
+  return typeof id === 'string' && id !== '' ? id : null
 }
 
-// app_state value, else the configured one, else `fallback` (the stored id, or the chain id of the first segment)
-export function resolveVprId(appState: unknown, configured: string | undefined, fallback: string): string {
-  return vprIdOfAppState(appState) ?? text(configured) ?? fallback
-}
+// What the node derives when a first genesis leaves vpr_id empty: the chain id without its -<n> ending
+export const vprIdFromChainId = (chainId: string): string => chainId.replace(/-[1-9][0-9]*$/, '')
+
+// The vpr_id of a first genesis
+export const resolveVprId = (appState: unknown, chainId: string): string =>
+  vprIdOfAppState(appState) ?? vprIdFromChainId(chainId)

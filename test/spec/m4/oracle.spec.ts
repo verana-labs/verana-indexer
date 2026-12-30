@@ -171,12 +171,9 @@ describe('oracle of the derived rules, by hand from the spec', () => {
     expect(availableFeeSpend({ allowance: null }, T)).toBeNull()
   })
 
-  it('L3539 available_spend is spend_limit once a period cycle is over, else the remaining value, null when unlimited', () => {
-    expect(availableSpend([], null, uvna(1), null, T)).toBeNull()
-    expect(availableSpend(uvna(10), null, uvna(4), null, T)).toEqual(uvna(4))
-    expect(availableSpend(uvna(10), '60s', uvna(4), '2026-12-15T12:00:00Z', T)).toEqual(uvna(10))
-    expect(availableSpend(uvna(10), '60s', uvna(4), '2026-12-15T12:00:01Z', T)).toEqual(uvna(4))
-    expect(availableSpend(uvna(10), '60s', null, '2026-12-15T12:00:01Z', T)).toBeNull()
-    expect(availableSpend(uvna(10), null, null, null, T)).toBeNull()
+  it('L3741 available_spend is the remaining value of the node, null when unlimited or unknown', () => {
+    expect(availableSpend([], uvna(1))).toBeNull()
+    expect(availableSpend(uvna(10), uvna(4))).toEqual(uvna(4))
+    expect(availableSpend(uvna(10), null)).toBeNull()
   })
 })

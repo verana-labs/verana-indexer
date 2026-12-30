@@ -197,7 +197,7 @@
             "vid": "did:example:18f184c5006285af76c788baf3f446a8",
             "gfv_id": "65",
             "gfd_id": "73",
-            "deposit": "5000000",
+            "creation_fee": "5000000",
             "now": "2026-12-15T19:41:47Z"
           },
           "msgIndex": 0,
@@ -300,7 +300,7 @@
             "vid": "did:example:18f184c500bfbc7afe3de9bfab640c65",
             "gfv_id": "66",
             "gfd_id": "74",
-            "deposit": "5000000",
+            "creation_fee": "5000000",
             "now": "2026-12-15T19:41:47Z"
           },
           "msgIndex": 1,

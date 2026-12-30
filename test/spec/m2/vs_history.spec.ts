@@ -202,7 +202,7 @@ describe('L1608-1620 vocabulary of the items', () => {
     expect(noop).toBeGreaterThanOrEqual(0)
   })
 
-  it('vs/rotate_verifiable_identifier: PROPOSAL, changes { vid, modified }, previous { vid, modified } (L1632-1650)', async () => {
+  it('vs/rotate_verifiable_identifier: PROPOSAL, changes { vid, reserved_vid, modified } (L1497, L1632-1650)', async () => {
     const body = await whole(fx, `${HIST}/140`)
     const item = find(body, 'rotate_verifiable_identifier', 873)
     expect(item.origin).toBe('PROPOSAL')
@@ -211,7 +211,11 @@ describe('L1608-1620 vocabulary of the items', () => {
     expect(item.msg_type_url).toBe('/verana.vs.v1.MsgRotateVerifiableIdentifier')
     expect(item.msg_type).toBeNull()
     expect(item.event).toEqual({ module: 'vs', type: 'rotate_verifiable_identifier' })
-    expect(item.changes).toEqual({ vid: 'did:example:18f184f6f9254a32406448dbc33e0272', modified: fx.m.timeOf(873) })
+    expect(item.changes).toEqual({
+      vid: 'did:example:18f184f6f9254a32406448dbc33e0272',
+      reserved_vid: 'did:example:18f184f4a23e35fd1a5554fb7e837d26',
+      modified: fx.m.timeOf(873),
+    })
     expect(item.previous.vid).toBe('did:example:18f184f4a23e35fd1a5554fb7e837d26')
     expect(item.previous.modified).toBe(fx.m.timeOf(863))
     expect(Object.keys(item.attributes).sort()).toEqual(['former', 'now', 'transition_until', 'vid', 'vs_id'])

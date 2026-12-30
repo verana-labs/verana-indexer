@@ -2,6 +2,7 @@ import { paramsEntity, seedParams, updateParamsHandler } from '../_params/module
 import type { ParamDef } from '../_params/param_values'
 
 export const CS_PARAMS: ParamDef[] = [
+  { name: 'credential_schema_creation_fee', type: 'uint64' },
   { name: 'credential_schema_schema_max_size', type: 'uint64', column: 'schema_max_size' },
   {
     name: 'credential_schema_issuer_grantor_accreditation_validity_period_max_days',

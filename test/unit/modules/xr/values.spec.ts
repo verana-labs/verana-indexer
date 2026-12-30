@@ -72,10 +72,10 @@ describe('message and genesis values', () => {
 })
 
 describe('XR-QRY-3 amount (Q28)', () => {
-  test('a non-negative integer of at most 256 bits', () => {
+  test('a non-negative integer of any size', () => {
     expect(parse(`${PAIR}&amount=0`).amount).toBe(0n)
-    expect(parse(`${PAIR}&amount=${2n ** 256n - 1n}`).amount).toBe(2n ** 256n - 1n)
-    for (const bad of ['-1', '+1', '1.5', 'x', '', '1e3', `${2n ** 256n}`])
+    expect(parse(`${PAIR}&amount=${2n ** 256n}`).amount).toBe(2n ** 256n)
+    for (const bad of ['-1', '+1', '1.5', 'x', '', '1e3'])
       expect(() => parse(`${PAIR}&amount=${bad}`)).toThrow(/amount/)
   })
 

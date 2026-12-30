@@ -12,6 +12,8 @@ async function rowsAt(db: Knex, table: string, h: number): Promise<Row[]> {
 }
 
 export interface Model {
+  // time of the response block, ns
+  time: bigint
   entries: Map<string, Row>
   services: Map<string, Row>
   schemas: Map<string, Row>
@@ -21,7 +23,9 @@ export interface Model {
 
 export async function modelAt(db: Knex, h: number): Promise<Model> {
   const by = (rows: Row[]) => new Map(rows.map((r) => [String(r.entry_id), r]))
+  const block = (await db('blocks').where('height', String(h)).first('time_ns')) as Row
   return {
+    time: BigInt(String(block.time_ns)),
     entries: by(await rowsAt(db, 'accreditation_v', h)),
     services: by(await rowsAt(db, 'verifiable_service_v', h)),
     schemas: by(await rowsAt(db, 'credential_schema_v', h)),
@@ -30,11 +34,13 @@ export async function modelAt(db: Knex, h: number): Promise<Model> {
   }
 }
 
-// The tasks of a corporation: live PENDING entries whose live validator entry the corporation owns
+// The tasks of a corporation: live PENDING entries whose live validator entry the corporation owns, without ended
+// renewals (L3035, L3052)
 export function tasks(m: Model, corp: string): { id: string; schema: string; eco: string }[] {
   const out: { id: string; schema: string; eco: string }[] = []
   for (const [id, e] of m.entries) {
     if (e.deleted === true || e.onboarding_state !== 'PENDING' || e.validator_accreditation_id === null) continue
+    if (e.effective_until !== null && BigInt(String(e.effective_until)) <= m.time) continue
     const w = m.entries.get(String(e.validator_accreditation_id))
     if (!w || w.deleted === true) continue
     if (String(m.services.get(String(w.vs_id))?.corporation_id) !== corp) continue

@@ -1,5 +1,6 @@
 import { buildRegistry, loadRegistry, type Registry } from '../../src/core/registry'
 import type { ModuleDef } from '../../src/core/types'
+import { seedDeParams } from '../../src/modules/de/params'
 import { slotHandlers } from '../../src/modules/de/slots'
 import { tdCloseEpochParams } from '../../src/modules/td/params'
 
@@ -28,12 +29,12 @@ function paramsOnly(mod: ModuleDef): ModuleDef {
   }
 }
 
-// The de module keeps its slot handlers and the tx handler; the entity handlers of later milestones and the seed are off
+// The de module keeps its params, slot handlers and tx handler; the entity handlers and seed of later milestones are off
 function deSlotsOnly(mod: ModuleDef): ModuleDef {
-  const keep = (key: string) => key in slotHandlers || key === 'sdk/tx'
+  const keep = (key: string) => UPDATE_PARAMS.test(key) || key in slotHandlers || key === 'sdk/tx'
   const handlers = Object.fromEntries(Object.entries(mod.handlers).filter(([key]) => keep(key)))
   const dropped = Object.keys(mod.handlers).filter((key) => !keep(key))
-  return { ...mod, handlers, skips: [...mod.skips, ...dropped], seed: undefined }
+  return { ...mod, handlers, skips: [...mod.skips, ...dropped], seed: async (appState) => seedDeParams(appState) }
 }
 
 // The td module of the first milestones: the parameters and the epoch close. The ledger handlers read the entries and

@@ -141,8 +141,11 @@ export function validatorTable(f: EntryFacts, validator: Party | null, owner: Pa
   if (f.creationPath === 'ONBOARDING') {
     if (s === 'PENDING' && f.pending) offer(t, VALIDATE, validate())
     else if (f.pending && [...WINDOW_STATES, 'EXPIRED'].includes(s)) {
-      offer(t, VALIDATE, validate())
-      offer(t, SET_UNTIL, plain())
+      // a renewal whose window has ended is neither validated nor given a new end
+      if (s !== 'EXPIRED') {
+        offer(t, VALIDATE, validate())
+        offer(t, SET_UNTIL, plain())
+      }
       offer(t, REVOKE, plain())
       offer(t, SLASH, slash())
     } else if (!f.pending && WINDOW_STATES.includes(s)) {

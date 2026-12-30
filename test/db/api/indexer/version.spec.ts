@@ -48,7 +48,7 @@ describe('Get Version (L5095-5120)', () => {
     expectRegistryShape('IndexerVersion', r.json, { milestone: 'M1b', closed: true, types: TYPES })
     expect(r.json).toEqual({
       app_version: '5.0.0-dev.0',
-      spec_version: '5.0.0-draft.1',
+      spec_version: '5.0.0-draft.2',
       environment: {
         network: { chain_id: 'vna-idx5-2', app_name: 'veranad', node_version: '0.11.0', cosmos_sdk_version: 'v0.54.4' },
       },

@@ -40,7 +40,7 @@ export async function ecosystemOfId(ctx: BlockCtx, ecosystemId: number, height: 
   return ecosystemLinks(ctx, [asNumber(row?.fields.vs_id)], height)
 }
 
-// ES-QRY-1/-2 object. `deposit` and `archived_at` are derived by the spec and kept as columns: a list page needs no
+// ES-QRY-1/-2 object. `creation_fee` and `archived_at` are derived by the spec and kept as columns: a list page needs no
 // item scan, and the create and archive items carry them. `active_version` and `acceptance_deadline` are set by gf.
 export const ECOSYSTEM: EntityDef = {
   type: ECOSYSTEM_TYPE,
@@ -62,7 +62,10 @@ export const ECOSYSTEM: EntityDef = {
       nullable: true,
       source: 'block time of the archive that set archived; null otherwise and for a genesis ecosystem',
     }),
-    stored('deposit', 'jsonb', encoders.json, { nullable: true, source: 'event deposit as a Coin; null from genesis' }),
+    stored('creation_fee', 'jsonb', encoders.json, {
+      nullable: true,
+      source: 'event creation_fee as a Coin; null from genesis',
+    }),
     modifiedField(),
     derived('vid', 'vid of vs_id at the response block'),
     derived('corporation_id', 'owner of vs_id at the response block'),

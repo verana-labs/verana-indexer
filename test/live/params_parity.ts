@@ -6,12 +6,18 @@ import { normalise, type Params, paramsAt, readRecording } from '../replay/recor
 // MODULE_PARAMS stored by the indexer against the node's GET /<mod>/v1/params at the same height
 // (x-cosmos-block-height) and, for ds (no REST route) and as a second reading, against the recording of the chain.
 //   tsx test/live/params_parity.ts <db> <chain-container> [recording.jsonl.gz,...]
+// With PARITY_NODE=<node REST URL> the node is asked directly and <chain-container> is ignored ("-").
 // Env: PARITY_MIN (first height served by the node, default 1), PARITY_SAMPLES (extra evenly spaced heights, default 6),
 // PARITY_MAX (last height to check), PARITY_HEIGHTS (comma list that replaces the choice). Host 127.0.0.1:55432 idx5/idx5 (PGHOST/PGPORT override).
-const REST = ['ac', 'cs', 'gf', 'td', 'vs', 'xr']
-const ALL = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+const REST = ['ac', 'co', 'cs', 'de', 'di', 'ec', 'gf', 'td', 'vs', 'xr']
+const ALL = [...REST, 'ds']
 
-const rest = (container: string, path: string, height: number): { code: number; body: string } => {
+const rest = async (container: string, path: string, height: number): Promise<{ code: number; body: string }> => {
+  const node = process.env.PARITY_NODE
+  if (node) {
+    const r = await fetch(`${node}${path}`, { headers: { 'x-cosmos-block-height': String(height) } })
+    return { code: r.status, body: await r.text() }
+  }
   const out = execFileSync(
     'docker',
     [
@@ -42,7 +48,7 @@ const sorted = (v: unknown): unknown =>
         )
       : v
 
-const canon = (v: unknown): string => JSON.stringify(sorted(normalise(v === '' ? null : v)))
+const canon = (v: unknown): string => JSON.stringify(sorted(normalise(v === '' ? null : v))) ?? 'absent'
 
 function diff(a: Params, b: Params): string[] {
   const out: string[] = []
@@ -95,7 +101,8 @@ async function main(): Promise<void> {
         .first()
       if (!row) throw new Error(`${module}: no version at ${height}`)
       const out: Params = {}
-      for (const f of def.fields) out[f.name] = row[f.column ?? f.name]
+      // epoch_length_ns is the indexer's own copy of epoch_length, never served
+      for (const f of def.fields) if (f.name !== 'epoch_length_ns') out[f.name] = row[f.column ?? f.name]
       return out
     }
 
@@ -108,7 +115,7 @@ async function main(): Promise<void> {
         const s = await stored(m, h)
         const lines: string[] = []
         if (REST.includes(m)) {
-          const r = rest(container, `/${m}/v1/params`, h)
+          const r = await rest(container, `/${m}/v1/params`, h)
           if (r.code !== 200) lines.push(`rest ${r.code} ${r.body.slice(0, 120)}`)
           else {
             const body = JSON.parse(r.body) as { params: Params; pending_tu_decay_rate?: string | null }
@@ -118,7 +125,7 @@ async function main(): Promise<void> {
           }
           checks++
         }
-        if (want) {
+        if (want?.[m]) {
           lines.push(...diff(s, want[m]).map((d) => `recording ${d}`))
           checks++
         }

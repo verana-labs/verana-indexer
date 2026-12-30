@@ -3,20 +3,10 @@ import { jcs, parseJsonObject } from '../../core/encode/jcs'
 
 export const schemaRef = (vprId: string, id: number | string | bigint): string => `vpr:verana:${vprId}:cs:${id}`
 
-// What the node stores for a schema: `$id` set to the reference, then JCS (genesis import, and creation with the
-// chain id as the VPR id); throws JsonError on what the node refuses
+// What the node stores for a schema: `$id` set to the reference, then JCS; throws JsonError on what the node refuses
 export function genesisJsonSchema(text: string, vprId: string, id: number | string | bigint): string {
   const doc = parseJsonObject(text)
   doc.set('$id', schemaRef(vprId, id))
-  return jcs(doc)
-}
-
-// The exported schema canonicalized with the `$id` of the string the index holds for it
-export function keepStoredId(text: string, held: string): string {
-  const doc = parseJsonObject(text)
-  const id = parseJsonObject(held).get('$id')
-  if (typeof id !== 'string') throw new Error('the stored json schema has no $id')
-  doc.set('$id', id)
   return jcs(doc)
 }
 

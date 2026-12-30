@@ -21,12 +21,9 @@ import { XR_PARAMS, XR_PARAMS_ENTITY } from './params'
 const assetType = enumParser(['COIN', 'FIAT'] as const)
 const asset = stringParser(256)
 
-// A non-negative integer that fits the 256 bits of the node's integer
 const amount: Parser<bigint> = (raw) => {
   if (!/^[0-9]+$/.test(raw)) throw new ParseError('must be a non-negative integer')
-  const value = BigInt(raw)
-  if (value.toString(2).length > 256) throw new ParseError('must fit 256 bits')
-  return value
+  return BigInt(raw)
 }
 
 const pair = (required: boolean, type: Parser<string> = assetType) => [

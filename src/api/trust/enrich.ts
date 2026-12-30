@@ -64,7 +64,8 @@ export interface Filters {
 }
 
 // Narrows a query to the rows whose entry is trusted (or not) and matches `q`, evaluated at the response block. The
-// query holds the other filters; `vsColumn` is the column that names the evaluated entry.
+// query holds the other filters; `vsColumn` is the column that names the evaluated entry. A row that names none is not
+// trusted: `trusted=false` alone keeps it, `trusted=true` and `q` leave it out.
 export async function whereTrust(ctx: RouteCtx, q: Knex.QueryBuilder, vsColumn: string, f: Filters): Promise<void> {
   if (f.trusted === undefined && f.q === undefined) return
   const distinct = q
@@ -76,16 +77,23 @@ export async function whereTrust(ctx: RouteCtx, q: Knex.QueryBuilder, vsColumn: 
   const compiled = distinct.toSQL()
   const key = JSON.stringify([compiled.sql, compiled.bindings, f.trusted ?? null, f.q ?? null])
   const kept = selectionCache(ctx, await stampOf(ctx))
+  const narrow = (text: string | null): void => {
+    const unnamed = f.trusted === false && f.q === undefined
+    q.where((b) => {
+      if (text !== null) b.whereRaw(`${vsColumn} = ANY(?::int8[])`, [text])
+      else b.whereRaw('false')
+      if (unnamed) b.orWhereNull(vsColumn)
+    })
+  }
   const held = kept.get(key)
   if (held !== undefined) {
-    if (held === null) q.whereRaw('false')
-    else q.whereRaw(`${vsColumn} = ANY(?::int8[])`, [held])
+    narrow(held)
     return
   }
   const found = (await ctx.db.select(ctx.db.raw('array_agg(d.vs) AS ids')).from(distinct.as('d'))) as {
     ids: string[] | null
   }[]
-  const ids = (found[0]?.ids ?? []).map(String)
+  const ids = (found[0]?.ids ?? []).filter((v) => v !== null).map(String)
   const derived = await derivedOf(ctx, ids, true)
   const matches = f.q === undefined ? null : queryMatcher(f.q)
   const keep = ids.filter((id) => {
@@ -96,8 +104,7 @@ export async function whereTrust(ctx: RouteCtx, q: Knex.QueryBuilder, vsColumn: 
   })
   const text = keep.length === 0 ? null : pgArray(keep)
   kept.put(key, text)
-  if (text === null) q.whereRaw('false')
-  else q.whereRaw(`${vsColumn} = ANY(?::int8[])`, [text])
+  narrow(text)
 }
 
 // The entries `Corporation.vs_id` of the corporations, at the response block
@@ -113,7 +120,7 @@ export async function vsIdsOfCorporations(
     .whereRaw('entry_id = ANY(?::int8[])', [pgArray(ids)])
     .where('valid_from', '<=', String(ctx.height))
     .where((b) => b.whereNull('valid_to').orWhere('valid_to', '>', String(ctx.height)))
-    .select('entry_id', 'vs_id')) as { entry_id: string; vs_id: string }[]
-  for (const r of rows) out.set(String(r.entry_id), String(r.vs_id))
+    .select('entry_id', 'vs_id')) as { entry_id: string; vs_id: string | null }[]
+  for (const r of rows) if (r.vs_id !== null) out.set(String(r.entry_id), String(r.vs_id))
   return out
 }

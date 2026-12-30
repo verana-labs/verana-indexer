@@ -163,6 +163,7 @@ describe('CO-QRY-1 get', () => {
       'sponsorship_active',
       'vs_id',
       'vid',
+      'creation_fee',
       'modified',
       'group_id',
       'council_member',

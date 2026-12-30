@@ -1,8 +1,8 @@
 // The limit of [TR-3] for regular expressions (L5834; VT L2810-2816). Expected answers come from the listed constructs
 // and from ECMA-262 itself (JavaScript's own `u` RegExp), never from the engine under test.
-import { LinearRegExp, OutsideLimit, toRe2Source, withinLimit } from '../../../../src/resolver/eval/linear_regexp'
+import { LinearRegExp, OutsideLimit, withinLimit } from '../../../../src/resolver/eval/linear_regexp'
 
-const linear = (pattern: string, input: string): boolean => new LinearRegExp(pattern, 'u').test(input)
+const linear = (pattern: string, input: string): boolean => new LinearRegExp(pattern).test(input)
 const native = (pattern: string, input: string): boolean => new RegExp(pattern, 'u').test(input)
 
 // strings every pattern is tried on: ASCII, white space and line terminators, non-ASCII letters, astral code points,
@@ -235,6 +235,11 @@ const OUTSIDE: [string, string][] = [
   ['a lower count that multiplies', '^(?:a{2,}){501}$'],
   ['a count that encloses a larger one in a class repeat', '^(?:[ab]{1000}){2}$'],
   ['a count over a star group', '^(?:(?:a{1000}){1000})*$'],
+  ['a count above 1000 inside a count of zero', '^(?:a{5000}){0}$'],
+  ['nested counts above 1000 inside a count of zero', '^(?:(?:a{100}){100}){0}$'],
+  ['nested counts above 1000 around a count of zero', '^(?:(?:a{0}){1000}){1000}$'],
+  ['a count too large for a number', `a{1${'0'.repeat(400)}}`],
+  ['a count too large for a number inside a count of zero', `(?:a{1${'0'.repeat(400)}}){0}b{100000}`],
   ['a syntax error', '^(a'],
   ['a lone quantifier', '*a'],
   ['an identity escape the u flag refuses', '^\\a$'],
@@ -248,13 +253,12 @@ describe('withinLimit: the constructs of [TR-3]', () => {
   it.each(ALLOWED)('within: %s', (pattern) => {
     expect(() => new RegExp(pattern, 'u')).not.toThrow()
     expect(withinLimit(pattern)).toBe(true)
-    expect(() => new LinearRegExp(pattern, 'u')).not.toThrow()
+    expect(() => new LinearRegExp(pattern)).not.toThrow()
   })
 
   it.each(OUTSIDE)('outside, %s: %s', (_what, pattern) => {
     expect(withinLimit(pattern)).toBe(false)
-    expect(() => toRe2Source(pattern)).toThrow(OutsideLimit)
-    expect(() => new LinearRegExp(pattern, 'u')).toThrow(OutsideLimit)
+    expect(() => new LinearRegExp(pattern)).toThrow(OutsideLimit)
   })
 
   it.each([
@@ -286,9 +290,9 @@ describe('withinLimit: the constructs of [TR-3]', () => {
   })
 
   it('a pattern is not refused for lack of an engine feature: a repetition of an empty match builds', () => {
-    expect(withinLimit('^(?:(?:a{0}){1000}){1000}$')).toBe(true)
-    expect(linear('^(?:(?:a{0}){1000}){1000}$', '')).toBe(true)
-    expect(linear('^(?:(?:a{1000}){1000}){0}x$', 'x')).toBe(true)
+    expect(withinLimit('^(?:(?:a{0}){10}){100}$')).toBe(true)
+    expect(linear('^(?:(?:a{0}){10}){100}$', '')).toBe(true)
+    expect(linear('^(?:(?:a{10}){100}){0}x$', 'x')).toBe(true)
   })
 })
 
@@ -392,7 +396,7 @@ describe('generated patterns answer as JavaScript does', () => {
   it(`${patterns.length} patterns on ${inputs.length} inputs`, () => {
     const differ: string[] = []
     for (const pattern of patterns) {
-      const engine = new LinearRegExp(pattern, 'u')
+      const engine = new LinearRegExp(pattern)
       for (const input of inputs) {
         const want = native(pattern, input)
         if (want !== engine.test(input)) differ.push(`${pattern} on ${JSON.stringify(input)}: JavaScript ${want}`)
@@ -405,7 +409,7 @@ describe('generated patterns answer as JavaScript does', () => {
 describe('time is linear in the input, and the engine sets no limit of its own (L5834)', () => {
   it('^(a+)+$ on 100,000 characters answers in under 100 ms', () => {
     const hostile = `${'a'.repeat(100_000)}!`
-    const engine = new LinearRegExp('^(a+)+$', 'u')
+    const engine = new LinearRegExp('^(a+)+$')
     const t0 = performance.now()
     expect(engine.test(hostile)).toBe(false)
     expect(engine.test('a'.repeat(100_000))).toBe(true)
@@ -420,26 +424,66 @@ describe('time is linear in the input, and the engine sets no limit of its own (
     '^(?:\\w+\\s?)*$',
   ])('%s on a hostile input', (pattern) => {
     const hostile = `${'a'.repeat(20_000)}!`
-    const engine = new LinearRegExp(pattern, 'u')
+    const engine = new LinearRegExp(pattern)
     const t0 = performance.now()
     engine.test(hostile)
     expect(performance.now() - t0).toBeLessThan(500)
   })
 
   it('a large pattern within the limit builds and finishes on a long input', () => {
-    const engine = new LinearRegExp('^(?:a{1000}){1}x$', 'u')
+    const engine = new LinearRegExp('^(?:a{1000}){1}x$')
     expect(engine.test(`${'a'.repeat(1000)}x`)).toBe(true)
     expect(engine.test('a'.repeat(200_000))).toBe(false)
   })
 
   it('a pattern of many counted classes within the limit builds and finishes on 200,000 characters', () => {
     const pattern = `^(?:${'[^a]{1000}[\\w]{1000}\\s{1000}\\S{1000}.{1000}'}){1}$`
-    const engine = new LinearRegExp(pattern, 'u')
+    const engine = new LinearRegExp(pattern)
     expect(engine.test('a'.repeat(200_000))).toBe(false)
   })
 
+  it('groups nested thousands of levels deep', () => {
+    const engine = new LinearRegExp(`^${'(?:'.repeat(4000)}a${')?'.repeat(4000)}$`)
+    expect(engine.test('a')).toBe(true)
+    expect(engine.test('')).toBe(true)
+    expect(engine.test('b')).toBe(false)
+  })
+
   it('no error is raised for the size of a pattern or of an input', () => {
-    const engine = new LinearRegExp('^(?:(?:[a-z]|\\d){1000}x?){1}$', 'u')
+    const engine = new LinearRegExp('^(?:(?:[a-z]|\\d){1000}x?){1}$')
     expect(() => engine.test('a'.repeat(2_000_000))).not.toThrow()
+  })
+
+  it('a match that a full call stack cuts short leaves nothing to the next one', () => {
+    const engines = Array.from({ length: 400 }, () => new LinearRegExp('ab'))
+    // the second character is new to each, and read deeper than the first
+    for (const engine of engines) engine.test('a')
+    let cut = 0
+    const down = (): number => {
+      let under = 0
+      try {
+        under = down() + 1
+      } catch {}
+      try {
+        engines[under]?.test('ab')
+      } catch {
+        cut++
+      }
+      return under
+    }
+    down()
+    expect(cut).toBeGreaterThan(0)
+    expect(engines.filter((engine) => engine.test('b'))).toHaveLength(0)
+  })
+
+  it('what a pattern keeps is in proportion to its length, however many characters it tells apart', () => {
+    const characters = String.fromCharCode(...Array.from({ length: 1300 }, (_, i) => 0x100 + 2 * i))
+    const engine = new LinearRegExp(`[${characters}]${'a*'.repeat(2500)}\\u0001`)
+    const text = String.fromCharCode(...Array.from({ length: 2600 }, (_, i) => 0x100 + i))
+    const before = process.memoryUsage().arrayBuffers
+    expect(engine.test(text)).toBe(false)
+    expect(engine.test(`${text}\u0001`)).toBe(false)
+    expect(engine.test(`${text}\u0100aa\u0001`)).toBe(true)
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(4 * 1024 * 1024)
   })
 })

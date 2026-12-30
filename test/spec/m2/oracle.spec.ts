@@ -13,7 +13,7 @@ describe('oracle: the model at 918 equals the export of the chain at 918', () =>
   it('53 corporations with the same fields', () => {
     expect(m.corpIds(H)).toHaveLength(53)
     for (const c of exp.app_state.co.corporations) {
-      expect(m.corpAt(c.id, H)).toEqual({
+      expect({ ...m.corpAt(c.id, H), creation_fee: undefined }).toEqual({
         id: c.id,
         policy_address: c.policy_address,
         created: c.created,
@@ -23,7 +23,7 @@ describe('oracle: the model at 918 equals the export of the chain at 918', () =>
     }
   })
 
-  it('141 verifiable services with the same fields (deposit aside)', () => {
+  it('141 verifiable services with the same fields (creation fee aside)', () => {
     const list = exp.app_state.vs.verifiable_services
     expect(m.vsIds(H)).toHaveLength(list.length)
     const budgets = new Map<string, unknown>(
@@ -32,7 +32,8 @@ describe('oracle: the model at 918 equals the export of the chain at 918', () =>
     for (const v of list) {
       const s: any = m.vsAt(v.id, H)
       const spend_limit = budgets.get(String(v.id)) ?? []
-      expect({ ...s, deposit: undefined }).toEqual({ ...v, spend_limit, deposit: undefined, period: v.period ?? null })
+      const aside = { creation_fee: undefined, reserved_vid: undefined }
+      expect({ ...s, ...aside }).toEqual({ ...v, spend_limit, ...aside, period: v.period ?? null })
     }
   })
 

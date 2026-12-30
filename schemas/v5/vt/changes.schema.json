@@ -187,7 +187,7 @@
         "evaluatedAtTime": { "$ref": "#/$defs/Timestamp" },
         "evaluatedAtBlock": { "$ref": "#/$defs/Height" },
         "expiresAtTime": { "oneOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }], "description": "The earliest `expiresAtTime` of the two relied-on credentials (IDX-VT-EVAL-10): a past date when one has ended; null when `failure` is not null or neither has an end. Its passing is not a source: a change it causes is reported only with a source of `trust` at the same block." },
-        "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its eight codes, or null." },
+        "failure": { "$ref": "response.schema.json#/properties/failure", "description": "The DID failure, as in the resolution response: one of its nine codes, or null." },
         "vsId": { "$ref": "#/$defs/Id" },
         "corporationId": { "$ref": "#/$defs/Id" },
         "match": { "oneOf": [{ "const": "FORMER" }, { "type": "null" }], "description": "Absent when the DID is the entry's current identifier; FORMER with `transitionUntil`; null when the entry held the DID before and the DID no longer matches it at the block's time, as the former identifier of a rotation with a zero transition does at the block of the rotation, where `includeIssuers` still follows it from the block before." },

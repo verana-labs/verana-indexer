@@ -41,7 +41,7 @@ describe('P11 L800-809 history envelope', () => {
 })
 
 describe('B45 L5424 timeline of MODULE_PARAMS: the GENESIS item and one item per update event, newest first', () => {
-  it.each(['vs', 'cs', 'ac', 'td', 'ds', 'xr', 'gf'])('module %s', async (mod) => {
+  it.each(['vs', 'cs', 'ac', 'td', 'ds', 'xr', 'gf', 'co', 'de', 'di', 'ec'])('module %s', async (mod) => {
     const updates = mod === 'gf' ? [] : updateHeights(rec1, mod as ModuleName)
     const body = expectOk(await get(api, q('MODULE_PARAMS', mod)))
     const heights = body.activity.map((i: any) => i.height)
@@ -80,10 +80,10 @@ describe('B45 L5424 timeline of MODULE_PARAMS: the GENESIS item and one item per
 
   it('P13 L811 changes hold the keys the update names with values after it, previous the values before', async () => {
     const vs = expectOk(await get(api, q('MODULE_PARAMS', 'vs', 'sort=id'))).activity
-    expect(vs[1].changes).toEqual({ vs_registration_deposit: '5' })
-    expect(vs[1].previous).toEqual({ vs_registration_deposit: '0' })
-    expect(vs[2].changes).toEqual({ vs_registration_deposit: '0' })
-    expect(vs[2].previous).toEqual({ vs_registration_deposit: '5' })
+    expect(vs[1].changes).toEqual({ vs_creation_fee: '5' })
+    expect(vs[1].previous).toEqual({ vs_creation_fee: '0' })
+    expect(vs[2].changes).toEqual({ vs_creation_fee: '0' })
+    expect(vs[2].previous).toEqual({ vs_creation_fee: '5' })
     const td = expectOk(await get(api, q('MODULE_PARAMS', 'td', 'sort=id'))).activity
     const upd = (h: number) => {
       const ev = eventsOf(rec1.block(h)).find(
@@ -198,7 +198,7 @@ const KEYS: [string, string, string[]][] = [
   ['FEE_GRANT', `999999/${ACCT}`, ['1', `${ACCT}`, '1/notanaccount', `abc/${ACCT}`, `1/${ACCT}/x`]],
   ['EXCHANGE_RATE_AUTHORIZATION', `999999/${ACCT}`, ['1', `${ACCT}`, '1/notanaccount', `abc/${ACCT}`]],
   ['VALIDATOR', ACCT, ['abc', makeAccount(7, 'cosmos'), `${ACCT}x`, '1']],
-  ['MODULE_PARAMS', 'vs', ['co', 'VS', 'xx', '1', 'vs/td', 'ds%20']],
+  ['MODULE_PARAMS', 'vs', ['CO', 'VS', 'xx', '1', 'vs/td', 'ds%20']],
   ['NETWORK_GOVERNANCE', 'network', ['x', 'NETWORK', '1', 'network/1']],
 ]
 
@@ -223,8 +223,9 @@ describe('A16 per-type key formats', () => {
     if (res.status === 404) expectProblem(res, 404)
   })
 
-  it('MODULE_PARAMS accepts exactly the module names ac, cs, ds, gf, td, vs, xr', async () => {
-    for (const m of ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']) expectOk(await get(api, q('MODULE_PARAMS', m)))
+  it('MODULE_PARAMS accepts exactly the module names ac, co, cs, de, di, ds, ec, gf, td, vs, xr', async () => {
+    for (const m of ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr'])
+      expectOk(await get(api, q('MODULE_PARAMS', m)))
   })
 
   it('DIGEST: standard base64 with padding of 48 or 64 bytes, percent-encoded; without item it is 404', async () => {

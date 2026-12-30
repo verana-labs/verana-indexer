@@ -30,6 +30,21 @@ const UNLISTED = {
   conformance: { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3', unknown: false },
   vtjscSigner: { code: null, rule: null, unknown: false },
 }
+// the stored verification methods, with their dates, and the identity of a credential and of a disregarded one
+const ISSUER_KEYS = [
+  {
+    verificationMethod: 'did:web:i.test#k',
+    digestSri: 'sha384-issuer',
+    expires: '2030-01-01T00:00:00Z',
+    revoked: null,
+  },
+]
+const VP_KEYS = [
+  { verificationMethod: `${DID}#k1`, digestSri: 'sha384-vp', expires: null, revoked: '2030-01-01T00:00:00Z' },
+]
+const SRI_1 = `sha384-${'a'.repeat(64)}`
+const SRI_2 = `sha384-${'b'.repeat(64)}`
+const SRI_9 = `sha384-${'c'.repeat(64)}`
 const DOC_TWO = { id: DID, verificationMethod: [{ id: `${DID}#k1`, type: 'Multikey', publicKeyMultibase: 'z6MkNew' }] }
 const FOREIGN = {
   id: 'did:web:other.test',
@@ -64,7 +79,14 @@ beforeAll(async () => {
       did_document_fetched_height: '10',
       did_document_artifact_id: String(one),
       services: JSON.stringify([
-        { id: `${DID}#svc`, type: 'DIDCommMessaging', serviceEndpoint: 'https://a.test/didcomm' },
+        {
+          id: `${DID}#svc`,
+          type: 'did-communication',
+          serviceEndpoint: 'https://a.test/didcomm',
+          priority: 0,
+          recipientKeys: [`${DID}#k1`],
+          accept: ['didcomm/v2'],
+        },
       ]),
     },
     {
@@ -99,7 +121,8 @@ beforeAll(async () => {
         fetchedAtBlock: 10,
         fetchedAtTime: '1000',
         credentialIds: ['urn:c:1'],
-        notYetValid: [{ id: 'urn:c:9', validFromNs: '7' }],
+        notYetValid: [{ id: 'urn:c:9', digestSri: SRI_9, validFromNs: '7', vtjscUrl: 'https://a.test/js9' }],
+        proofKeys: VP_KEYS,
       }),
     },
     {
@@ -119,6 +142,7 @@ beforeAll(async () => {
       endpoint: 'https://a.test/vp1',
       fetched: true,
       signature_valid: false,
+      detail: JSON.stringify({ credentialIds: ['urn:c:1'], proofKeys: null }),
     },
   ])
   await t.db('did_credential').insert([
@@ -136,7 +160,12 @@ beforeAll(async () => {
       valid_until_ns: '9223372036854775807',
       vtjsc_schema_id: '4',
       unlisted: JSON.stringify(UNLISTED),
-      detail: JSON.stringify({ datesValid: true, validFromNs: '5', validUntilNs: '317336745600000000000' }),
+      detail: JSON.stringify({
+        datesValid: true,
+        digestSri: SRI_1,
+        validFromNs: '5',
+        validUntilNs: '317336745600000000000',
+      }),
       claims: JSON.stringify({ name: 'A' }),
       digest_sha384: 'x384',
       digest_sha512: 'x512',
@@ -144,6 +173,7 @@ beforeAll(async () => {
       proof_valid: true,
       proof_method: 'did:web:i.test#k',
       proof_key: 'sha384-issuer',
+      proof_keys: JSON.stringify(ISSUER_KEYS),
     },
     {
       did: DID,
@@ -157,6 +187,7 @@ beforeAll(async () => {
       vtjsc_url: null,
       claims: null,
       linked_vp_ords: '{1}',
+      detail: JSON.stringify({ digestSri: SRI_2 }),
     },
     {
       did: DID,
@@ -199,8 +230,8 @@ afterAll(async () => {
 describe('DID Documents', () => {
   test('keys are the verification methods listed under assertionMethod, with id and digest (L5959)', () => {
     expect(didKeysOf(JSON.stringify(DOC_ONE), DID)).toEqual([
-      { id: `${DID}#k1`, digestSri: sriOracle(DOC_ONE.verificationMethod[0]) },
-      { id: `${DID}#k3`, digestSri: sriOracle(DOC_ONE.assertionMethod[1]) },
+      { id: `${DID}#k1`, digestSri: sriOracle(DOC_ONE.verificationMethod[0]), expires: null, revoked: null },
+      { id: `${DID}#k3`, digestSri: sriOracle(DOC_ONE.assertionMethod[1]), expires: null, revoked: null },
     ])
   })
 
@@ -220,13 +251,20 @@ describe('own evaluations in force at a block', () => {
     expect(await material('did:web:unknown.test', 100)).toBeNull()
   })
 
-  test('the first version: document, services, presentations and the credentials each carries', async () => {
+  test('the first version: document, services with every member, presentations and the credentials each carries', async () => {
     const m = (await material(DID, 19)) as DidMaterial
     expect(m.didDocumentFetchedAtBlock).toBe(10)
     expect(m.didDocumentError).toBeNull()
     expect(m.keys.map((k) => k.id)).toEqual([`${DID}#k1`, `${DID}#k3`])
     expect(m.services).toEqual([
-      { id: `${DID}#svc`, type: 'DIDCommMessaging', serviceEndpoint: 'https://a.test/didcomm' },
+      {
+        id: `${DID}#svc`,
+        type: 'did-communication',
+        serviceEndpoint: 'https://a.test/didcomm',
+        priority: 0,
+        recipientKeys: [`${DID}#k1`],
+        accept: ['didcomm/v2'],
+      },
     ])
     expect(m.presentations).toEqual([
       {
@@ -239,7 +277,8 @@ describe('own evaluations in force at a block', () => {
         error: null,
         credentialKeys: ['id-1'],
         credentialIds: ['urn:c:1'],
-        notYetValid: [{ id: 'urn:c:9', validFrom: 7n }],
+        notYetValid: [{ id: 'urn:c:9', digestSri: SRI_9, validFrom: 7n, vtjscUrl: 'https://a.test/js9' }],
+        proofKeys: VP_KEYS,
       },
       {
         serviceId: `${DID}#vpr-schemas-2-vtc-vp`,
@@ -252,11 +291,13 @@ describe('own evaluations in force at a block', () => {
         credentialKeys: ['id-1', 'id-2'],
         credentialIds: [],
         notYetValid: [],
+        proofKeys: null,
       },
     ])
     expect(m.credentials).toEqual([
       {
         key: 'id-1',
+        digestSri: SRI_1,
         id: 'urn:c:1',
         container: 'W3C_VTC',
         issuerDid: 'did:web:i.test',
@@ -269,12 +310,19 @@ describe('own evaluations in force at a block', () => {
         claims: { name: 'A' },
         digests: { sha384: 'x384', sha512: 'x512' },
         document: null,
-        proof: { ok: true, error: null, verificationMethod: 'did:web:i.test#k', digestSri: 'sha384-issuer' },
+        proof: {
+          ok: true,
+          error: null,
+          verificationMethod: 'did:web:i.test#k',
+          digestSri: 'sha384-issuer',
+          keys: ISSUER_KEYS,
+        },
         vtjscSchemaId: '4',
         unlisted: UNLISTED,
       },
       {
         key: 'id-2',
+        digestSri: SRI_2,
         id: null,
         container: 'OTHER',
         issuerDid: null,
@@ -300,7 +348,9 @@ describe('own evaluations in force at a block', () => {
     expect(m.didDocumentFetchedAtBlock).toBe(20)
     expect(m.didDocumentError).toBe('TIMEOUT')
     expect(m.keys).toEqual([])
-    expect(m.presentations.map((p) => [p.signatureValid, p.credentialKeys])).toEqual([[false, ['id-1']]])
+    expect(m.presentations.map((p) => [p.signatureValid, p.credentialKeys, p.credentialIds, p.proofKeys])).toEqual([
+      [false, ['id-1'], ['urn:c:1'], null],
+    ])
     expect(m.credentials[0].proof).toMatchObject({ ok: false, error: 'DID_DOCUMENT_NOT_FETCHED' })
     expect(await material(DID, 500)).toEqual(m)
   })

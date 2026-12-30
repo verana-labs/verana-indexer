@@ -16,7 +16,7 @@ export interface StatePointOptions {
 }
 
 // The point of a block: it must be processed, and inside an indexed segment. `head` only when it is the last processed
-// block and none is half applied.
+// block and none is being applied.
 export async function statePointAt(db: Db, height?: number, options: StatePointOptions = {}): Promise<StatePoint> {
   const state = await readApiState(db)
   const at = height ?? state.processedHeight
@@ -29,7 +29,8 @@ export async function statePointAt(db: Db, height?: number, options: StatePointO
   return {
     height: at,
     timeNs,
-    head: at === state.processedHeight && state.chainAppliedHeight === state.processedHeight,
+    head:
+      !options.beyondProcessed && at === state.processedHeight && state.chainAppliedHeight === state.processedHeight,
   }
 }
 

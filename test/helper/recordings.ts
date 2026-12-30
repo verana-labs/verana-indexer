@@ -20,6 +20,8 @@ export const M5B_SYNTHETIC_DIR = path.join(M5B_DIR, 'synthetic')
 export const M7_DIR = path.join(fixtures, 'm7')
 export const M7_SYNTHETIC_DIR = path.join(M7_DIR, 'synthetic')
 export const M9_DIR = path.join(fixtures, 'm9')
+// Creation fees, reserved identifiers and sponsored fees, with the node's REST answers
+export const CREATION_FEES_DIR = path.join(fixtures, 'creation_fees')
 export const RECORDINGS_DIR = override ?? M0_DIR
 export const M2_RECORDINGS_DIR = override ?? M2_DIR
 export const recordingFile = (name: string): string => path.join(RECORDINGS_DIR, name)
@@ -38,4 +40,5 @@ export const RECORDING_SETS: [string, string][] = override
       ['m6', M6_DIR],
       ['m5b', M5B_DIR],
       ['m7', M7_DIR],
+      ['creation_fees', CREATION_FEES_DIR],
     ]

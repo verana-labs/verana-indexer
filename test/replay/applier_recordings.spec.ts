@@ -9,7 +9,7 @@ import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb } from '../db/core/harness'
 import { NUMERIC_ENTITY } from '../fixtures/entities'
 import { RECORDING_SETS } from '../helper/recordings'
-import { readRecordingSet } from './recording_set'
+import { readRecordingSet, vprIdOf } from './recording_set'
 
 const fixtures = path.join(__dirname, '..', 'fixtures', 'v5')
 
@@ -128,7 +128,7 @@ describe('applier over the recordings', () => {
     expect(two.initialHeight).toBe(one.last + 1)
     expect(r.state).toMatchObject({
       history_complete: true,
-      vpr_id: one.chainId,
+      vpr_id: await vprIdOf(set.seg1.file),
       processed_height: String(two.last),
     })
     expect(r.genesisItems).toBe(r.first + r.fresh)

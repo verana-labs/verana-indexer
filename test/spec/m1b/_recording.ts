@@ -135,7 +135,7 @@ export function heightsOfEvent(rec: Recording, module: string, type: string): nu
 
 // Module params as the M1b methods serve them
 
-export type ModuleName = 'vs' | 'cs' | 'ac' | 'td' | 'ds' | 'xr'
+export type ModuleName = 'vs' | 'cs' | 'ac' | 'td' | 'ds' | 'xr' | 'co' | 'ec' | 'de' | 'di'
 export const UPDATE_TYPE: Record<ModuleName, string> = {
   vs: 'update_module_parameters',
   cs: 'update_module_parameters',
@@ -143,15 +143,13 @@ export const UPDATE_TYPE: Record<ModuleName, string> = {
   td: 'update_module_parameters',
   ds: 'update_module_parameters',
   xr: 'update_module_parameters',
+  co: 'update_module_parameters',
+  ec: 'update_module_parameters',
+  de: 'update_module_parameters',
+  di: 'update_module_parameters',
 }
 
-const DURATION_KEYS = new Set([
-  'vid_rotation_max_transition',
-  'vs_account_fee_period',
-  'epoch_length',
-  'unbonding_period',
-  'twap_window',
-])
+const DURATION_KEYS = new Set(['vid_rotation_max_transition', 'epoch_length', 'unbonding_period', 'twap_window'])
 
 // Go duration text ("1m", "1h30m", "60s") to the E5 form "<n>s"
 export function seconds(text: string): string {
@@ -166,7 +164,13 @@ export function seconds(text: string): string {
   return `${total}s`
 }
 
-const norm = (key: string, value: any) => (DURATION_KEYS.has(key) && typeof value === 'string' ? seconds(value) : value)
+// genesis carries them as uint64 text, the response as numbers
+const NUMBER_KEYS = new Set(['vs_max_published_credentials', 'vs_max_document_size'])
+
+const norm = (key: string, value: any) => {
+  if (NUMBER_KEYS.has(key)) return Number(value)
+  return DURATION_KEYS.has(key) && typeof value === 'string' ? seconds(value) : value
+}
 
 export interface ParamsView {
   params: Record<string, any>

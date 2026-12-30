@@ -4,6 +4,7 @@ import { createHash, sign as nodeSign } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
+import { ml_dsa44, ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import { parseDidDocument } from '../../../../src/resolver/material/did_document'
 import { readPresentation } from '../../../../src/resolver/material/presentation'
 import {
@@ -14,7 +15,7 @@ import {
   verifyDocument,
 } from '../../../../src/resolver/material/proof'
 import { readVtjsc, verifyVtjsc } from '../../../../src/resolver/material/vtjsc'
-import { createKey, jcsOracle, mbEncode, signDocument, sriOracle, vtc } from '../../../helper/resolver/signer'
+import { createKey, jcsOracle, mbEncode, signDocument, sriOracle, uEncode, vtc } from '../../../helper/resolver/signer'
 import { verifyDataIntegrity } from '../../../helper/resolver/verify'
 
 type Json = Record<string, any>
@@ -39,16 +40,12 @@ const CREDENTIAL = { purposes: ['assertionMethod'] }
 // the purpose the Credo vector of a presentation was signed for; the resolver accepts assertionMethod only
 const PRESENTATION = { purposes: ['authentication'] }
 
-describe.each([
-  ['ed25519', 'eddsa-jcs-2022', 'Ed25519'],
-  ['p256', 'ecdsa-jcs-2019', 'P-256'],
-  ['p384', 'ecdsa-jcs-2019', 'P-384'],
-])('Credo output, %s', (name, suite, keyType) => {
+describe.each([['ed25519', 'eddsa-jcs-2022', 'Ed25519']])('Credo output, %s', (name, suite, keyType) => {
   const f = credo[name]
   const look = listing(multikey(f))
 
-  test('credential and presentation verify, and the key used is reported', () => {
-    const vc = verifyDataIntegrity(enc(f.vc), look, CREDENTIAL)
+  test('credential and presentation verify, and the key used is reported', async () => {
+    const vc = await verifyDataIntegrity(enc(f.vc), look, CREDENTIAL)
     expect(vc).toEqual({
       code: 'OK',
       used: [
@@ -58,110 +55,118 @@ describe.each([
           keyType,
           publicKeyMultibase: f.did.slice(8),
           digestSri: sriOracle(multikey(f)),
+          expires: null,
+          revoked: null,
         },
       ],
     })
-    expect(verifyDataIntegrity(enc(f.vp), look, PRESENTATION).code).toBe('OK')
-    expect(verifyDataIntegrity(enc(f.vp.verifiableCredential[0]), look, CREDENTIAL).code).toBe('OK')
+    expect((await verifyDataIntegrity(enc(f.vp), look, PRESENTATION)).code).toBe('OK')
+    expect((await verifyDataIntegrity(enc(f.vp.verifiableCredential[0]), look, CREDENTIAL)).code).toBe('OK')
     expect(f.vc.proof.cryptosuite).toBe(suite)
   })
 
-  test('the document as bytes or as text', () => {
-    expect(verifyDataIntegrity(JSON.stringify(f.vc), look, CREDENTIAL).code).toBe('OK')
-    expect(verifyDataIntegrity(Buffer.from(JSON.stringify(f.vc, null, 2)), look, CREDENTIAL).code).toBe('OK')
+  test('the document as bytes or as text', async () => {
+    expect((await verifyDataIntegrity(JSON.stringify(f.vc), look, CREDENTIAL)).code).toBe('OK')
+    expect((await verifyDataIntegrity(Buffer.from(JSON.stringify(f.vc, null, 2)), look, CREDENTIAL)).code).toBe('OK')
   })
 
-  test('a changed document fails, in any member', () => {
+  test('a changed document fails, in any member', async () => {
     const t = clone(f.vc)
     t.credentialSubject.name = 'Tampered'
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toMatchObject({ code: 'SIGNATURE_INVALID' })
+    expect(await verifyDataIntegrity(enc(t), look, CREDENTIAL)).toMatchObject({ code: 'SIGNATURE_INVALID' })
     const u = clone(f.vc)
     u.validFrom = '2020-01-01T00:00:00Z'
-    expect(verifyDataIntegrity(enc(u), look, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(u), look, CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
     const w = clone(f.vc)
     w.extra = 1
-    expect(verifyDataIntegrity(enc(w), look, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(w), look, CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
     const p = clone(f.vc)
     p.proof.created = '2020-01-01T00:00:00Z'
-    expect(verifyDataIntegrity(enc(p), look, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(p), look, CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
   })
 
-  test('a presentation changed in its embedded credential fails', () => {
+  test('a presentation changed in its embedded credential fails', async () => {
     const t = clone(f.vp)
     t.verifiableCredential[0].credentialSubject.name = 'Tampered'
-    expect(verifyDataIntegrity(enc(t), look, PRESENTATION).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(t), look, PRESENTATION)).code).toBe('SIGNATURE_INVALID')
   })
 
-  test('another suite name fails as unsupported', () => {
+  test('another suite name fails as unsupported', async () => {
     for (const cryptosuite of [
       'eddsa-rdfc-2022',
       'ecdsa-rdfc-2019',
       'ecdsa-sd-2023',
       'bbs-2023',
-      'mldsa44-jcs-2024',
+      'ecdsa-jcs-2019',
+      'mldsa87-jcs-2024',
       'nope',
     ]) {
       const t = clone(f.vc)
       t.proof.cryptosuite = cryptosuite
-      expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
+      expect(await verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
         code: 'UNSUPPORTED_SUITE',
         detail: `cryptosuite ${cryptosuite}`,
       })
     }
   })
 
-  test('the other of the two supported suites fails on this key', () => {
-    const t = clone(f.vc)
-    t.proof.cryptosuite = suite === 'eddsa-jcs-2022' ? 'ecdsa-jcs-2019' : 'eddsa-jcs-2022'
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL).code).toBe('KEY_TYPE_MISMATCH')
+  test('the other supported suites fail on this key', async () => {
+    for (const cryptosuite of ['mldsa44-jcs-2024', 'mldsa65-jcs-2024']) {
+      const t = clone(f.vc)
+      t.proof.cryptosuite = cryptosuite
+      expect((await verifyDataIntegrity(enc(t), look, CREDENTIAL)).code).toBe('KEY_TYPE_MISMATCH')
+    }
   })
 
-  test('a presentation does not pass as a credential', () => {
-    expect(verifyDataIntegrity(enc(f.vp), look, CREDENTIAL)).toEqual({
+  test('a presentation does not pass as a credential', async () => {
+    expect(await verifyDataIntegrity(enc(f.vp), look, CREDENTIAL)).toEqual({
       code: 'PURPOSE_INVALID',
       detail: 'authentication',
     })
   })
 
-  test('a proof purpose the verifier did not accept', () => {
+  test('a proof purpose the verifier did not accept', async () => {
     const t = clone(f.vc)
     t.proof.proofPurpose = 'capabilityInvocation'
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL).code).toBe('PURPOSE_INVALID')
+    expect((await verifyDataIntegrity(enc(t), look, CREDENTIAL)).code).toBe('PURPOSE_INVALID')
   })
 
-  test('the key is not listed', () => {
-    expect(verifyDataIntegrity(enc(f.vc), () => undefined, CREDENTIAL)).toEqual({ code: 'KEY_NOT_FOUND', detail: f.vm })
+  test('the key is not listed', async () => {
+    expect(await verifyDataIntegrity(enc(f.vc), () => undefined, CREDENTIAL)).toEqual({
+      code: 'KEY_NOT_FOUND',
+      detail: f.vm,
+    })
   })
 
-  test('a key of another party', () => {
-    const other = credo[name === 'ed25519' ? 'p256' : 'ed25519']
+  test('a key of another party', async () => {
+    const other = credo.p256
     const wrong = { ...multikey(f), publicKeyMultibase: other.did.slice(8) }
-    expect(verifyDataIntegrity(enc(f.vc), () => wrong, CREDENTIAL).code).toBe('KEY_TYPE_MISMATCH')
+    expect((await verifyDataIntegrity(enc(f.vc), () => wrong, CREDENTIAL)).code).toBe('KEY_TYPE_MISMATCH')
   })
 
-  test('a corrupted or short signature', () => {
+  test('a corrupted or short signature', async () => {
     const t = clone(f.vc)
     const value: string = t.proof.proofValue
     t.proof.proofValue = value.slice(0, -1) + (value.endsWith('A') ? 'B' : 'A')
-    expect(['SIGNATURE_INVALID', 'MALFORMED']).toContain(verifyDataIntegrity(enc(t), look, CREDENTIAL).code)
+    expect(['SIGNATURE_INVALID', 'MALFORMED']).toContain((await verifyDataIntegrity(enc(t), look, CREDENTIAL)).code)
     const short = clone(f.vc)
     short.proof.proofValue = value.slice(0, 20)
-    expect(verifyDataIntegrity(enc(short), look, CREDENTIAL)).toEqual({
+    expect(await verifyDataIntegrity(enc(short), look, CREDENTIAL)).toEqual({
       code: 'SIGNATURE_INVALID',
       detail: 'signature length',
     })
     const bad = clone(f.vc)
     bad.proof.proofValue = `z${'0OIl'.repeat(10)}`
-    expect(verifyDataIntegrity(enc(bad), look, CREDENTIAL).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(enc(bad), look, CREDENTIAL)).code).toBe('MALFORMED')
     const prefix = clone(f.vc)
     prefix.proof.proofValue = `m${value.slice(1)}`
-    expect(verifyDataIntegrity(enc(prefix), look, CREDENTIAL).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(enc(prefix), look, CREDENTIAL)).code).toBe('MALFORMED')
   })
 
-  test('the proof context must lead the document context', () => {
+  test('the proof context must lead the document context', async () => {
     const t = clone(f.vc)
     t.proof['@context'] = ['https://example.org/other']
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
+    expect(await verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
       code: 'SIGNATURE_INVALID',
       detail: 'proof context is not a prefix of the document context',
     })
@@ -172,37 +177,37 @@ describe('what is not a signed document', () => {
   const f = credo.ed25519
   const look = listing(multikey(f))
 
-  test('no proof, not JSON, not an object', () => {
+  test('no proof, not JSON, not an object', async () => {
     const { proof: _p, ...bare } = f.vc
-    expect(verifyDataIntegrity(enc(bare), look, CREDENTIAL).code).toBe('NO_PROOF')
-    expect(verifyDataIntegrity('{', look, CREDENTIAL).code).toBe('MALFORMED')
-    expect(verifyDataIntegrity(new Uint8Array([0xff, 0xfe, 0x7b]), look, CREDENTIAL).code).toBe('MALFORMED')
-    expect(verifyDataIntegrity('[1]', look, CREDENTIAL).code).toBe('MALFORMED')
-    expect(verifyDataIntegrity('"x"', look, CREDENTIAL).code).toBe('MALFORMED')
-    expect(verifyDataIntegrity('null', look, CREDENTIAL).code).toBe('MALFORMED')
-    expect(verifyDocument(5, look, CREDENTIAL).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(enc(bare), look, CREDENTIAL)).code).toBe('NO_PROOF')
+    expect((await verifyDataIntegrity('{', look, CREDENTIAL)).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(new Uint8Array([0xff, 0xfe, 0x7b]), look, CREDENTIAL)).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity('[1]', look, CREDENTIAL)).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity('"x"', look, CREDENTIAL)).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity('null', look, CREDENTIAL)).code).toBe('MALFORMED')
+    expect((await verifyDocument(5, look, CREDENTIAL)).code).toBe('MALFORMED')
   })
 
-  test('a proof of another type', () => {
+  test('a proof of another type', async () => {
     const t = clone(f.vc)
     t.proof.type = 'Ed25519Signature2020'
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
+    expect(await verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
       code: 'UNSUPPORTED_SUITE',
       detail: 'proof type Ed25519Signature2020',
     })
     const s = clone(f.vc)
     s.proof = 'x'
-    expect(verifyDataIntegrity(enc(s), look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    expect((await verifyDataIntegrity(enc(s), look, CREDENTIAL)).code).toBe('UNSUPPORTED_SUITE')
   })
 
-  test('a proof with no proofValue or method', () => {
+  test('a proof with no proofValue or method', async () => {
     const { proofValue: _v, ...noValue } = f.vc.proof
-    expect(verifyDataIntegrity(enc({ ...f.vc, proof: noValue }), look, CREDENTIAL).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(enc({ ...f.vc, proof: noValue }), look, CREDENTIAL)).code).toBe('MALFORMED')
     const { verificationMethod: _m, ...noMethod } = f.vc.proof
-    expect(verifyDataIntegrity(enc({ ...f.vc, proof: noMethod }), look, CREDENTIAL).code).toBe('MALFORMED')
+    expect((await verifyDataIntegrity(enc({ ...f.vc, proof: noMethod }), look, CREDENTIAL)).code).toBe('MALFORMED')
   })
 
-  test('a proof set: every proof must verify', () => {
+  test('a proof set: every proof must verify', async () => {
     const key = createKey('ed25519', 'set')
     const vm = 'did:web:s.example#key-1'
     const unsigned = {
@@ -214,8 +219,8 @@ describe('what is not a signed document', () => {
     const one = signDocument(unsigned, { key, verificationMethod: vm }).proof as Json
     const two = signDocument(unsigned, { key, verificationMethod: vm, created: '2026-01-01T00:00:00Z' }).proof as Json
     const keyed = listing({ id: vm, type: 'Multikey', publicKeyMultibase: key.multibase })
-    expect(verifyDocument({ ...unsigned, proof: [one, two] }, keyed, CREDENTIAL)).toMatchObject({ code: 'OK' })
-    expect(verifyDocument({ ...unsigned, proof: [one, two] }, keyed, CREDENTIAL).used).toHaveLength(2)
+    expect(await verifyDocument({ ...unsigned, proof: [one, two] }, keyed, CREDENTIAL)).toMatchObject({ code: 'OK' })
+    expect((await verifyDocument({ ...unsigned, proof: [one, two] }, keyed, CREDENTIAL)).used).toHaveLength(2)
     const broken = {
       ...two,
       proofValue:
@@ -223,7 +228,9 @@ describe('what is not a signed document', () => {
         (signDocument(unsigned, { key, verificationMethod: vm, tamper: { badSignature: true } }).proof as Json)
           .proofValue,
     }
-    expect(verifyDocument({ ...unsigned, proof: [one, broken] }, keyed, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDocument({ ...unsigned, proof: [one, broken] }, keyed, CREDENTIAL)).code).toBe(
+      'SIGNATURE_INVALID'
+    )
   })
 })
 
@@ -233,30 +240,30 @@ describe('a proof that names a member of Object.prototype', () => {
   const names = Object.getOwnPropertyNames(Object.prototype)
   const unreadable = { toString: 1, valueOf: 1 }
 
-  test.each(names)('cryptosuite %s is an unsupported suite', (cryptosuite) => {
+  test.each(names)('cryptosuite %s is an unsupported suite', async (cryptosuite) => {
     const t = clone(f.vc)
     t.proof.cryptosuite = cryptosuite
-    expect(verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
+    expect(await verifyDataIntegrity(enc(t), look, CREDENTIAL)).toEqual({
       code: 'UNSUPPORTED_SUITE',
       detail: `cryptosuite ${cryptosuite}`,
     })
   })
 
-  test('a cryptosuite, type or purpose that cannot be read as text is a failed proof', () => {
+  test('a cryptosuite, type or purpose that cannot be read as text is a failed proof', async () => {
     const suite = clone(f.vc)
     suite.proof.cryptosuite = unreadable
-    expect(verifyDataIntegrity(enc(suite), look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    expect((await verifyDataIntegrity(enc(suite), look, CREDENTIAL)).code).toBe('UNSUPPORTED_SUITE')
     const type = clone(f.vc)
     type.proof.type = unreadable
-    expect(verifyDataIntegrity(enc(type), look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    expect((await verifyDataIntegrity(enc(type), look, CREDENTIAL)).code).toBe('UNSUPPORTED_SUITE')
     const purpose = clone(f.vc)
     purpose.proof.proofPurpose = unreadable
-    expect(verifyDataIntegrity(enc(purpose), look, CREDENTIAL).code).toBe('PURPOSE_INVALID')
+    expect((await verifyDataIntegrity(enc(purpose), look, CREDENTIAL)).code).toBe('PURPOSE_INVALID')
     let deep: unknown = 'x'
     for (let i = 0; i < 20000; i++) deep = [deep]
     const nested = clone(f.vc)
     nested.proof.cryptosuite = deep
-    expect(verifyDocument(nested, look, CREDENTIAL).code).toBe('UNSUPPORTED_SUITE')
+    expect((await verifyDocument(nested, look, CREDENTIAL)).code).toBe('UNSUPPORTED_SUITE')
   })
 
   describe('through the presentation and the VTJSC readers', () => {
@@ -278,10 +285,10 @@ describe('a proof that names a member of Object.prototype', () => {
       proofValue: `z${b58(new Uint8Array(64).fill(1))}`,
     })
 
-    test.each(names)('%s', (cryptosuite) => {
+    test.each(names)('%s', async (cryptosuite) => {
       if (!parsed) throw new Error('document')
       const vp = { type: ['VerifiablePresentation'], verifiableCredential: [], proof: proofOf(cryptosuite) }
-      expect(readPresentation(enc(vp), parsed)?.signature.code).toBe('UNSUPPORTED_SUITE')
+      expect((await readPresentation(enc(vp), parsed))?.signature.code).toBe('UNSUPPORTED_SUITE')
       const jsc = {
         type: ['VerifiableCredential', 'JsonSchemaCredential'],
         issuer: did,
@@ -290,32 +297,33 @@ describe('a proof that names a member of Object.prototype', () => {
       }
       const read = readVtjsc(enc(jsc), 'https://evil.example/jsc.json')
       if (!read) throw new Error('vtjsc')
-      expect(verifyVtjsc(read, parsed).code).toBe('UNSUPPORTED_SUITE')
+      expect((await verifyVtjsc(read, parsed)).code).toBe('UNSUPPORTED_SUITE')
     })
   })
 })
 
 describe('independent signers', () => {
-  test.each(['db-eddsa-jcs.json', 'db-ecdsa-jcs.json'])('digitalbazaar %s', (name) => {
-    const { didDoc, vc } = fixture(name)
+  test('digitalbazaar db-eddsa-jcs.json', async () => {
+    const { didDoc, vc } = fixture('db-eddsa-jcs.json')
     const vm = didDoc.verificationMethod[0]
-    expect(verifyDataIntegrity(enc(vc), (id) => (id === vm.id ? vm : undefined), CREDENTIAL).code).toBe('OK')
+    expect((await verifyDataIntegrity(enc(vc), (id) => (id === vm.id ? vm : undefined), CREDENTIAL)).code).toBe('OK')
     const t = clone(vc)
     t.credentialSubject.name = 'x'
-    expect(verifyDataIntegrity(enc(t), () => vm, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(t), () => vm, CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
   })
 
-  test.each(['ed2020-vc.json', 'rdfc-vc.json'])('%s is an unsupported suite', (name) => {
+  test.each(['ed2020-vc.json', 'rdfc-vc.json'])('%s is an unsupported suite', async (name) => {
     const { didDoc, vc } = fixture(name)
     const vm = didDoc.verificationMethod[0]
-    const verdict = verifyDataIntegrity(enc(vc), () => vm, CREDENTIAL)
+    const verdict = await verifyDataIntegrity(enc(vc), () => vm, CREDENTIAL)
     expect(verdict.code).toBe('UNSUPPORTED_SUITE')
   })
 
-  test.each<['ed25519' | 'p256', string]>([
+  test.each<['ed25519' | 'mldsa44' | 'mldsa65', string]>([
     ['ed25519', 'eddsa-jcs-2022'],
-    ['p256', 'ecdsa-jcs-2019'],
-  ])('the test signer, %s', (type, suite) => {
+    ['mldsa44', 'mldsa44-jcs-2024'],
+    ['mldsa65', 'mldsa65-jcs-2024'],
+  ])('the test signer, %s', async (type, suite) => {
     const key = createKey(type)
     const vm = {
       id: 'did:web:t.example#k',
@@ -330,7 +338,7 @@ describe('independent signers', () => {
       sign: { key, verificationMethod: vm.id },
     })
     expect((doc.proof as Json).cryptosuite).toBe(suite)
-    expect(verifyDataIntegrity(enc(doc), listing(vm), CREDENTIAL).code).toBe('OK')
+    expect((await verifyDataIntegrity(enc(doc), listing(vm), CREDENTIAL)).code).toBe('OK')
     const noContext = vtc({
       id: 'urn:uuid:9',
       issuer: 'did:web:t.example',
@@ -338,20 +346,26 @@ describe('independent signers', () => {
       sign: { key, verificationMethod: vm.id, proofContext: false },
     })
     expect((noContext.proof as Json)['@context']).toBeUndefined()
-    expect(verifyDataIntegrity(enc(noContext), listing(vm), CREDENTIAL).code).toBe('OK')
+    expect((await verifyDataIntegrity(enc(noContext), listing(vm), CREDENTIAL)).code).toBe('OK')
     const bad = vtc({
       id: 'urn:uuid:9',
       issuer: 'did:web:t.example',
       schemaUrl: 'https://t.example/s.json',
       sign: { key, verificationMethod: vm.id, tamper: { badSignature: true } },
     })
-    expect(verifyDataIntegrity(enc(bad), listing(vm), CREDENTIAL).code).toBe('SIGNATURE_INVALID')
+    expect((await verifyDataIntegrity(enc(bad), listing(vm), CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
     expect(
-      verifyDataIntegrity(enc(doc), listing({ ...vm, publicKeyMultibase: createKey(type).multibase }), CREDENTIAL).code
+      (
+        await verifyDataIntegrity(
+          enc(doc),
+          listing({ ...vm, publicKeyMultibase: createKey(type).multibase }),
+          CREDENTIAL
+        )
+      ).code
     ).toBe('SIGNATURE_INVALID')
   })
 
-  test('the proof options are taken from the proof alone, whatever the document context is', () => {
+  test('the proof options are taken from the proof alone, whatever the document context is', async () => {
     const key = createKey('ed25519')
     const vm = {
       id: 'did:web:t.example#k',
@@ -380,27 +394,10 @@ describe('independent signers', () => {
       return { ...unsecured, proof: { ...published, proofValue } }
     }
     const lookup = listing(vm)
-    expect(verifyDocument(secure(options, options), lookup, CREDENTIAL).code).toBe('OK')
+    expect((await verifyDocument(secure(options, options), lookup, CREDENTIAL)).code).toBe('OK')
     const withContext = { ...options, '@context': unsecured['@context'] }
-    expect(verifyDocument(secure(withContext, withContext), lookup, CREDENTIAL).code).toBe('OK')
-    expect(verifyDocument(secure(withContext, options), lookup, CREDENTIAL).code).toBe('SIGNATURE_INVALID')
-  })
-
-  test('a signature with a high S verifies as well', () => {
-    const { p256 } = credo
-    const vm = multikey(p256)
-    const n = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n
-    const raw = Buffer.from(base58Decode(p256.vc.proof.proofValue.slice(1)))
-    const s = BigInt(`0x${raw.subarray(32).toString('hex')}`)
-    const flipped = n - s
-    const high = s < n / 2n ? flipped : s
-    const low = s < n / 2n ? s : flipped
-    for (const value of [high, low]) {
-      const sig = Buffer.concat([raw.subarray(0, 32), Buffer.from(value.toString(16).padStart(64, '0'), 'hex')])
-      const t = clone(p256.vc)
-      t.proof.proofValue = `z${b58(sig)}`
-      expect(verifyDataIntegrity(enc(t), listing(vm), CREDENTIAL).code).toBe('OK')
-    }
+    expect((await verifyDocument(secure(withContext, withContext), lookup, CREDENTIAL)).code).toBe('OK')
+    expect((await verifyDocument(secure(withContext, options), lookup, CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
   })
 })
 
@@ -415,54 +412,254 @@ function b58(bytes: Uint8Array): string {
   return out
 }
 
-describe('key forms', () => {
-  test('Multikey of each curve, JWK, base58 of the 2018 type', () => {
-    for (const name of ['ed25519', 'p256', 'p384']) {
-      const f = credo[name]
-      expect(publicKeyOf(multikey(f))?.type).toBe({ ed25519: 'Ed25519', p256: 'P-256', p384: 'P-384' }[name])
-    }
-    const p256Doc = credo.p256.didDocument.verificationMethod[0]
-    const viaJwk = publicKeyOf(p256Doc)
-    const viaMultikey = publicKeyOf(multikey(credo.p256))
-    expect(viaJwk?.type).toBe('P-256')
-    expect(Buffer.from(viaJwk?.bytes ?? []).toString('hex')).toBe(Buffer.from(viaMultikey?.bytes ?? []).toString('hex'))
-    expect(publicKeyOf(credo.p384.didDocument.verificationMethod[0])?.type).toBe('P-384')
-    const ed2018 = credo.ed25519.didDocument.verificationMethod[0]
-    expect(ed2018.type).toBe('Ed25519VerificationKey2018')
-    expect(publicKeyOf(ed2018)?.type).toBe('Ed25519')
-    const raw = Buffer.from(base58Decode(credo.ed25519.did.slice(9)).subarray(2))
-    expect(
-      publicKeyOf({ id: 'x', publicKeyJwk: { kty: 'OKP', crv: 'Ed25519', x: raw.toString('base64url') } })?.type
-    ).toBe('Ed25519')
+// L6089, VT-SIG-2: an ecdsa proof is one of a suite outside the list
+describe('ecdsa-jcs-2019 no longer verifies', () => {
+  const unsupported = { code: 'UNSUPPORTED_SUITE', detail: 'cryptosuite ecdsa-jcs-2019' }
+
+  test.each(['p256', 'p384'])('the Credo %s credential', async (name) => {
+    const f = credo[name]
+    expect(await verifyDataIntegrity(enc(f.vc), listing(multikey(f)), CREDENTIAL)).toEqual(unsupported)
   })
 
-  test('each key form verifies', () => {
-    expect(
-      verifyDataIntegrity(enc(credo.p256.vc), listing(credo.p256.didDocument.verificationMethod[0]), CREDENTIAL).code
-    ).toBe('OK')
-    expect(
-      verifyDataIntegrity(enc(credo.p384.vc), listing(credo.p384.didDocument.verificationMethod[0]), CREDENTIAL).code
-    ).toBe('OK')
-    expect(
-      verifyDataIntegrity(enc(credo.ed25519.vc), listing(credo.ed25519.didDocument.verificationMethod[0]), CREDENTIAL)
-        .code
-    ).toBe('OK')
+  test('the digitalbazaar and the test signer credential', async () => {
+    const { didDoc, vc } = fixture('db-ecdsa-jcs.json')
+    expect(await verifyDataIntegrity(enc(vc), () => didDoc.verificationMethod[0], CREDENTIAL)).toEqual(unsupported)
+    const key = createKey('p256')
+    const vm = { id: 'did:web:t.example#k', type: 'Multikey', publicKeyMultibase: key.multibase }
+    const doc = signDocument({ id: 'urn:uuid:9' }, { key, verificationMethod: vm.id })
+    expect(await verifyDataIntegrity(enc(doc), listing(vm), CREDENTIAL)).toEqual(unsupported)
+  })
+})
+
+const VM = 'did:web:pq.example#k'
+const UNSECURED: Json = {
+  '@context': ['https://www.w3.org/ns/credentials/v2'],
+  id: 'urn:uuid:pq',
+  type: ['VerifiableCredential'],
+  issuer: 'did:web:pq.example',
+}
+const optionsOf = (cryptosuite: string): Json => ({
+  type: 'DataIntegrityProof',
+  cryptosuite,
+  verificationMethod: VM,
+  proofPurpose: 'assertionMethod',
+})
+// proof configuration hash, then document hash, as eddsa-jcs-2022 orders them
+const hashData = (hash: string, options: Json): Buffer =>
+  Buffer.concat([options, UNSECURED].map((o) => createHash(hash).update(jcsOracle(o), 'utf8').digest()))
+
+const PQ = [
+  { suite: 'mldsa44-jcs-2024', algorithm: ml_dsa44, header: [0x90, 0x24], hash: 'sha256', other: 'sha384', size: 2420 },
+  { suite: 'mldsa65-jcs-2024', algorithm: ml_dsa65, header: [0x91, 0x24], hash: 'sha384', other: 'sha256', size: 3309 },
+]
+
+describe.each(PQ)('$suite (VT-SIG-2, VT-SIG-10)', ({ suite, algorithm, header, hash, other, size }) => {
+  const keys = algorithm.keygen(new Uint8Array(32).fill(7))
+  const raw = Buffer.concat([Buffer.from(header), keys.publicKey])
+  const vm = { id: VM, type: 'Multikey', publicKeyMultibase: uEncode(raw) }
+  const options = optionsOf(suite)
+  const signature = algorithm.sign(hashData(hash, options), keys.secretKey)
+  const proof = { ...options, proofValue: uEncode(signature) }
+  const verdict = async (p: Json, key: VerificationMethod = vm) =>
+    await verifyDocument({ ...UNSECURED, proof: p }, listing(key), CREDENTIAL)
+
+  test('the signed test vector of the cryptosuite verifies, and fails once altered', async () => {
+    const vector = fixture(`signed-${suite}.json`)
+    const id: string = vector.proof.verificationMethod
+    const key = { id, type: 'Multikey', publicKeyMultibase: id.slice('did:key:'.length) }
+    expect(await verifyDocument(vector, listing(key), CREDENTIAL)).toMatchObject({ code: 'OK' })
+    expect((await verifyDocument({ ...vector, name: 'Altered' }, listing(key), CREDENTIAL)).code).toBe(
+      'SIGNATURE_INVALID'
+    )
+  })
+
+  test('the signature has the length of the table', async () => {
+    expect(signature.length).toBe(size)
+    expect(await verdict(proof)).toMatchObject({ code: 'OK', used: [{ verificationMethod: VM }] })
+  })
+
+  test('the hash of the other suite does not verify', async () => {
+    const wrong = uEncode(algorithm.sign(hashData(other, options), keys.secretKey))
+    expect((await verdict({ ...options, proofValue: wrong })).code).toBe('SIGNATURE_INVALID')
+  })
+
+  test('a signature made with a context string does not verify', async () => {
+    const context = new TextEncoder().encode(suite)
+    const wrong = uEncode(algorithm.sign(hashData(hash, options), keys.secretKey, { context }))
+    expect((await verdict({ ...options, proofValue: wrong })).code).toBe('SIGNATURE_INVALID')
+  })
+
+  test('a signature of another length or in another base', async () => {
+    for (const value of [signature.slice(0, -1), signature.slice(0, 64), Buffer.concat([signature, Buffer.alloc(1)])]) {
+      expect(await verdict({ ...options, proofValue: uEncode(value) })).toEqual({
+        code: 'SIGNATURE_INVALID',
+        detail: 'signature length',
+      })
+    }
+    expect((await verdict({ ...options, proofValue: mbEncode(signature) })).code).toBe('MALFORMED')
+    const padded = `u${Buffer.from(signature).toString('base64')}`
+    expect((await verdict({ ...options, proofValue: padded })).code).toBe('MALFORMED')
+  })
+
+  test('a key in another base, header or length verifies nothing', async () => {
+    for (const publicKeyMultibase of [
+      mbEncode(raw),
+      uEncode(keys.publicKey),
+      uEncode(raw.subarray(0, -1)),
+      uEncode(Buffer.concat([Buffer.from([0x92, 0x24]), keys.publicKey])),
+    ]) {
+      expect(publicKeyOf({ ...vm, publicKeyMultibase })).toBeNull()
+      expect((await verdict(proof, { ...vm, publicKeyMultibase })).code).toBe('KEY_TYPE_MISMATCH')
+    }
+  })
+})
+
+// L6089, VT-SIG-3 and VT-SIG-10: a key in another form verifies nothing
+describe('key forms', () => {
+  const key = createKey('ed25519', 'forms')
+  const raw = Buffer.from(base58Decode(key.multibase.slice(1)))
+  const vm = { id: VM, type: 'Multikey', publicKeyMultibase: key.multibase }
+  const signed = signDocument(UNSECURED, { key, verificationMethod: VM })
+  const code = async (method: VerificationMethod) => (await verifyDocument(signed, listing(method), CREDENTIAL)).code
+
+  test('a Multikey in base58-btc', async () => {
+    expect(publicKeyOf(vm)).toEqual({ type: 'Ed25519', bytes: Uint8Array.from(raw.subarray(2)) })
+    expect(await code(vm)).toBe('OK')
+  })
+
+  test.each<[string, Partial<VerificationMethod> & Record<string, unknown>]>([
+    [
+      'JsonWebKey2020',
+      { type: 'JsonWebKey2020', publicKeyMultibase: undefined, publicKeyJwk: key.publicKey.export({ format: 'jwk' }) },
+    ],
+    [
+      'JsonWebKey',
+      { type: 'JsonWebKey', publicKeyMultibase: undefined, publicKeyJwk: key.publicKey.export({ format: 'jwk' }) },
+    ],
+    ['Ed25519VerificationKey2020', { type: 'Ed25519VerificationKey2020' }],
+    [
+      'Ed25519VerificationKey2018',
+      {
+        type: 'Ed25519VerificationKey2018',
+        publicKeyMultibase: undefined,
+        publicKeyBase58: mbEncode(raw.subarray(2)).slice(1),
+      },
+    ],
+    ['no type', { type: undefined }],
+    ['the key in base64url', { publicKeyMultibase: uEncode(raw) }],
+    ['a P-256 key', { publicKeyMultibase: createKey('p256').multibase }],
+  ])('%s verifies nothing', async (_name, change) => {
+    const method = { ...vm, ...change } as VerificationMethod
+    expect(publicKeyOf(method)).toBeNull()
+    expect(await code(method)).toBe('KEY_TYPE_MISMATCH')
   })
 
   test('keys that are not usable', () => {
-    expect(publicKeyOf({ id: 'x' })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyMultibase: 'z' })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyMultibase: 'zabc' })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyMultibase: 'f00' })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyMultibase: `z${b58(Buffer.alloc(34, 1))}` })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyJwk: { kty: 'RSA', n: 'x', e: 'y' } })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyJwk: { kty: 'EC', crv: 'secp256k1', x: 'AA', y: 'AA' } })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'AAAA' } })).toBeNull()
-    expect(publicKeyOf({ id: 'x', publicKeyJwk: { kty: 'OKP', crv: 'Ed25519', x: '***' } })).toBeNull()
-    expect(publicKeyOf({ id: 'x', type: 'Multikey', publicKeyBase58: '3mJr7AoUXx2Wqd' })).toBeNull()
-    expect(publicKeyOf({ id: 'x', type: 'Ed25519VerificationKey2018', publicKeyBase58: '3mJr7AoUXx2Wqd' })).toBeNull()
+    for (const publicKeyMultibase of ['z', 'zabc', 'f00', 'u***', `z${b58(Buffer.alloc(34, 1))}`]) {
+      expect(publicKeyOf({ ...vm, publicKeyMultibase })).toBeNull()
+    }
   })
 
+  // VT-SIG-11: the two dates are read as `validFrom` is; their end is not tested here
+  test('the dates of the key are returned as UTC text, a past one included', async () => {
+    const dated = { ...vm, expires: '2000-01-01T01:00:00+01:00', revoked: '1999-06-01T12:00:00.5' }
+    expect(await verifyDocument(signed, listing(dated), CREDENTIAL)).toMatchObject({
+      code: 'OK',
+      used: [{ expires: '2000-01-01T00:00:00Z', revoked: '1999-06-01T12:00:00.500Z', digestSri: sriOracle(dated) }],
+    })
+  })
+
+  test('a key that many proofs name is read once', async () => {
+    let reads = 0
+    const counted = {
+      ...vm,
+      digestSri: sriOracle(vm),
+      get expires() {
+        reads++
+        return '2000-01-01T00:00:00Z'
+      },
+    }
+    const proof = Array.from({ length: 20 }, () => signed.proof)
+    expect((await verifyDocument({ ...signed, proof }, listing(counted), CREDENTIAL)).code).toBe('OK')
+    expect(reads).toBe(1)
+  })
+
+  test.each(['expires', 'revoked'])('a `%s` that is not a date: the key verifies nothing', async (name) => {
+    for (const value of ['tomorrow', '2030-01-01', '2030-02-30T00:00:00Z', '', 5, null]) {
+      expect(await code({ ...vm, [name]: value })).toBe('KEY_TYPE_MISMATCH')
+    }
+  })
+})
+
+// RFC 8032, 5.1.3 and 5.1.7: R and S that verify under these keys need no private key
+describe('an Ed25519 key of small order or in another encoding', () => {
+  const identity = Buffer.from(`01${'00'.repeat(31)}`, 'hex')
+  const above = Buffer.from(`ee${'ff'.repeat(30)}7f`, 'hex')
+  const signed = Buffer.from(`01${'00'.repeat(30)}80`, 'hex')
+
+  test.each([
+    ['the identity', identity, identity],
+    ['the identity as p + 1', above, identity],
+    ['the identity with a sign', signed, identity],
+    ['R as p + 1', identity, above],
+  ])('%s verifies nothing', async (_name, key, r) => {
+    const vm = { id: VM, type: 'Multikey', publicKeyMultibase: mbEncode(Buffer.concat([Buffer.from([0xed, 1]), key])) }
+    const proof = {
+      ...optionsOf('eddsa-jcs-2022'),
+      proofValue: mbEncode(Buffer.concat([r, Buffer.alloc(32)])),
+    }
+    expect((await verifyDocument({ ...UNSECURED, proof }, listing(vm), CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
+  })
+})
+
+describe('proof members (VT-SIG-4, VT-SIG-5)', () => {
+  const key = createKey('ed25519', 'members')
+  const vm = { id: VM, type: 'Multikey', publicKeyMultibase: key.multibase }
+  const sign = (extra: Json): Json => {
+    const options = { ...optionsOf('eddsa-jcs-2022'), ...extra }
+    return { ...options, proofValue: mbEncode(nodeSign(null, hashData('sha256', options), key.privateKey)) }
+  }
+  const verdict = async (proof: Json | Json[]) => await verifyDocument({ ...UNSECURED, proof }, listing(vm), CREDENTIAL)
+
+  test('a proof that holds `previousProof` does not verify, alone or in a set', async () => {
+    const chained = sign({ previousProof: 'urn:uuid:first' })
+    const failed = { code: 'SIGNATURE_INVALID', detail: 'previousProof' }
+    expect(await verdict(chained)).toEqual(failed)
+    expect(await verdict([sign({}), chained])).toEqual(failed)
+  })
+
+  test('`created`, `expires`, `domain`, `challenge` and `nonce` are not evaluated', async () => {
+    const past = sign({ created: 'never', expires: '2000-01-01T00:00:00Z', domain: 'a', challenge: 'b', nonce: 'c' })
+    expect((await verdict(past)).code).toBe('OK')
+  })
+
+  test('a suite or purpose that is an array of one name is no such name', async () => {
+    expect((await verdict(sign({ cryptosuite: ['eddsa-jcs-2022'] }))).code).toBe('UNSUPPORTED_SUITE')
+    expect((await verdict(sign({ proofPurpose: ['assertionMethod'] }))).code).toBe('PURPOSE_INVALID')
+  })
+
+  test('a long set: the time follows the size of the document, and the event loop keeps its turns', async () => {
+    const doc = { ...UNSECURED, data: 'x'.repeat(500_000) }
+    const options = optionsOf('eddsa-jcs-2022')
+    const digest = (o: Json) => createHash('sha256').update(jcsOracle(o), 'utf8').digest()
+    const signature = nodeSign(null, Buffer.concat([digest(options), digest(doc)]), key.privateKey)
+    const proof = Array.from({ length: 2000 }, () => ({ ...options, proofValue: mbEncode(signature) }))
+    let turns = 0
+    const timer = setInterval(() => turns++, 1)
+    const started = performance.now()
+    const read = await verifyDocument({ ...doc, proof }, listing(vm), CREDENTIAL)
+    clearInterval(timer)
+    expect(read.used).toHaveLength(2000)
+    expect(turns).toBeGreaterThan(1)
+    expect(performance.now() - started).toBeLessThan(10_000)
+  })
+
+  test('an empty set holds no proof', async () => {
+    expect((await verdict([])).code).toBe('NO_PROOF')
+  })
+})
+
+describe('base58', () => {
   test('base58', () => {
     expect([...base58Decode('')]).toEqual([])
     expect([...base58Decode('1112')]).toEqual([0, 0, 0, 1])

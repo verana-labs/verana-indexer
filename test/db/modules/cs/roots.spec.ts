@@ -59,7 +59,7 @@ beforeEach(async () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '0' },
+      creation_fee: { denom: 'uvna', amount: '0' },
       modified: T0,
     })
   })

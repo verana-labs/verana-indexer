@@ -2,12 +2,14 @@ import { pgArray } from '../../../core/pg_array'
 import type { Db } from '../../../core/types'
 
 // An open task is a live PENDING entry whose validator entry is live and owned by the corporation, whatever the entry's
-// own state; read at the response block.
+// own state, a renewal only while its window is open; read at the response block.
 
 // The response block; `current` reads the head versions
 export interface Point {
   height: number
   current: boolean
+  // the time of the response block
+  timeNs: bigint
 }
 
 export interface TaskRow {
@@ -46,8 +48,16 @@ export function tasksFrom(at: Point, corporationIds: string[]): Sql {
       JOIN accreditation_v w ON w.entry_id = a.validator_accreditation_id AND NOT w.deleted AND ${w.text}
       JOIN verifiable_service_v ws ON ws.entry_id = w.vs_id AND ws.corporation_id = ANY (?::int8[]) AND ${ws.text}
       JOIN credential_schema_v s ON s.entry_id = a.schema_id AND ${s.text}
-      WHERE a.onboarding_state = 'PENDING' AND NOT a.deleted AND ${a.text}`,
-    bindings: [...w.bindings, pgArray(corporationIds), ...ws.bindings, ...s.bindings, ...a.bindings],
+      WHERE a.onboarding_state = 'PENDING' AND NOT a.deleted AND ${a.text}
+        AND (a.effective_until IS NULL OR a.effective_until > ?::numeric)`,
+    bindings: [
+      ...w.bindings,
+      pgArray(corporationIds),
+      ...ws.bindings,
+      ...s.bindings,
+      ...a.bindings,
+      at.timeNs.toString(),
+    ],
   }
 }
 

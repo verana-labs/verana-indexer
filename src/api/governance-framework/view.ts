@@ -44,6 +44,7 @@ const documentOf = (d: Row): Body => ({
   url: d.url,
   digest_sri: d.digest_sri,
   modified: encodeTimeNs(toNs((d.modified ?? d.created) as string), 'sub'),
+  creation_fee: d.creation_fee ?? null,
 })
 
 interface Sibling {
@@ -67,7 +68,8 @@ export async function renderVersions(ctx: RouteCtx, rows: Row[], language?: stri
       'd.language_key',
       'd.url',
       'd.digest_sri',
-      'd.modified'
+      'd.modified',
+      'd.creation_fee'
     )) as Row[]
   const docsOf = new Map<string, Row[]>()
   for (const d of docRows) docsOf.set(String(d.gfv_id), [...(docsOf.get(String(d.gfv_id)) ?? []), d])

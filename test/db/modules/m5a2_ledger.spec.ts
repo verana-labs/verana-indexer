@@ -11,7 +11,17 @@ import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participati
 import { sanctionUnit } from '../../../src/modules/td/sanctions'
 import { TRUST_DEPOSIT } from '../../../src/modules/td/trust_deposit'
 import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
-import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
+import {
+  blk,
+  emptyBlocks,
+  exportDoc,
+  genesisDoc,
+  MemorySource,
+  SEC,
+  T0,
+  tx,
+  vev,
+} from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { depositSums, lastOfCorporation, lastOfParticipation } from '../../helper/m5a2_reads'
 import { items, makeApplier, openApplierDb } from '../core/apply/helpers'
@@ -812,7 +822,7 @@ describe('T18 E8 genesis and restart', () => {
     const next = exported()
     next.td.trust_deposits[0] = { ...next.td.trust_deposits[0], tu: '0.250000000000000000' }
     next.td.ecosystem_bars = []
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
     expect((await makeApplier(t, source, options as never).run()).error).toBeNull()
     const added = (await items(t.db)).slice(before)
     expect(added.filter((i) => i.entity_type === 'TRUST_DEPOSIT').map((i) => [i.origin, i.entity_key])).toEqual([

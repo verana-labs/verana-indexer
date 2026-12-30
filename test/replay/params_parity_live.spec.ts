@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { loadRoutes } from '../../src/api/framework/registry'
 import { type ApiFixture, openApiFixture } from '../db/api/harness'
-import { buildOracle, PARAMS_MODULES, type ParamsModule } from '../helper/params_oracle'
+import { buildOracle, normalize, PARAMS_MODULES, type ParamsModule } from '../helper/params_oracle'
 
 const chain = process.env.IDX5_LIVE_CHAIN
 const reuse = process.env.IDX5_LIVE_REUSE === '1'
@@ -153,7 +153,7 @@ live('params methods against the live node (needs IDX5_LIVE_CHAIN and IDX5_KIT, 
         }
         if (mod === 'ds') continue
         const node = await nodeParams(mod, height)
-        const nodeFields = (node.params ?? {}) as Record<string, unknown>
+        const nodeFields = normalize((node.params ?? {}) as Record<string, unknown>)
         for (const field of Object.keys({ ...nodeFields, ...body.params })) {
           if (canon(body.params[field]) !== canon(nodeFields[field])) {
             differences.push({ mod, height, field, node: nodeFields[field], indexer: body.params[field] })

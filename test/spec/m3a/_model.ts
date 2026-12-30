@@ -50,7 +50,7 @@ export interface Eco {
   language: string
   active_version: number
   acceptance_deadline: string | null
-  deposit: Coin | null
+  creation_fee: Coin | null
   archived_at: string | null
   history: HistRow[]
 }
@@ -85,6 +85,7 @@ export interface Schema {
   json_schema_digest_sri: string
   ecs_kind: string | null
   archived_at: string | null
+  creation_fee: Coin | null
 }
 
 export interface Rate {
@@ -95,6 +96,8 @@ export interface Rate {
   quote_asset: string
   rate: string
   rate_scale: number
+  anchor_rate: string
+  anchor_epoch: string
   validity_duration: string
   expires: string
   state: boolean
@@ -183,7 +186,7 @@ function atVer<T>(list: Ver<T>[] | undefined, h: number): T | undefined {
 const assetType = (v: any): string => (typeof v === 'number' ? PRICING_ASSET_TYPE[v] : String(v))
 
 export interface WorldOptions {
-  // `vpr_id` when the genesis states none: the chain id of the first segment (ruling A1)
+  // `vpr_id` when the genesis states none: the chain id of the first segment without its -<n> ending
   vprId?: string
   // time of the first block of the first segment is used for nothing; kept for symmetry
 }
@@ -216,7 +219,9 @@ export class World {
 
   constructor(chains: ChainR[], opts: WorldOptions = {}) {
     this.chains = chains
-    this.vpr = opts.vprId ?? chains[0].chainId
+    this.vpr =
+      opts.vprId ??
+      (chains[0].appState.gf?.network_governance?.vpr_id || chains[0].chainId.replace(/-[1-9][0-9]*$/, ''))
     this.firstHeight = chains[0].initialHeight
     this.lastHeight = chains[chains.length - 1].lastHeight
     chains.forEach((c, i) => {
@@ -359,7 +364,7 @@ export class World {
 
   // GENESIS items carry the full state of the entity and the item's own `modified` (L966, A6)
   ecoGenesis(e: Eco): Record<string, any> {
-    return { ...this.ecoStored(e), deposit: e.deposit, archived_at: e.archived_at }
+    return { ...this.ecoStored(e), creation_fee: e.creation_fee, archived_at: e.archived_at }
   }
 
   schemaStored(s: Schema): Record<string, any> {
@@ -444,7 +449,7 @@ export class World {
         language: e.language,
         active_version: e.active_version,
         acceptance_deadline: e.acceptance_deadline ?? null,
-        deposit: null,
+        creation_fee: known?.creation_fee ?? null,
         archived_at: null,
         history: [
           {
@@ -500,13 +505,15 @@ export class World {
       const known = this.schemaAt(s.id, h - 1)
       // a schema the index holds keeps its stored $id: a restart changes no $id (A1)
       const json = known ? keepId(s.json_schema, known.json_schema) : withId(s.json_schema, this.vpr, s.id)
-      const stored = this.schemaFrom(s, json, s.created, null)
+      const stored = { ...this.schemaFrom(s, json, s.created, null), creation_fee: known?.creation_fee ?? null }
       if (!known) {
         this.setSchema(s.id, h, stored)
         this.genesisItem(c, 'CREDENTIAL_SCHEMA', s.id, this.schemaStored(stored), first)
       } else if (JSON.stringify(this.withoutRoots(known)) !== JSON.stringify(this.withoutRoots(stored))) {
         this.setSchema(s.id, h, stored)
-        this.genesisItem(c, 'CREDENTIAL_SCHEMA', s.id, this.schemaStored(stored), first)
+        // the fee is not exported, so a restart item of a held schema has none (L5761)
+        const { creation_fee: _f, ...exported } = this.schemaStored(stored)
+        this.genesisItem(c, 'CREDENTIAL_SCHEMA', s.id, exported, first)
       }
     }
     // exchange rates and authorizations
@@ -521,6 +528,8 @@ export class World {
         quote_asset: r.quote_asset,
         rate: r.rate,
         rate_scale: r.rate_scale,
+        anchor_rate: r.anchor_rate,
+        anchor_epoch: r.anchor_epoch,
         validity_duration: r.validity_duration,
         expires: wholeSeconds(r.expires),
         state: r.state,
@@ -684,6 +693,7 @@ export class World {
       json_schema_digest_sri: digest,
       ecs_kind: ecsKindOf(digest),
       archived_at: null,
+      creation_fee: null,
     }
   }
 
@@ -850,7 +860,7 @@ export class World {
       language: body.language,
       active_version: 1,
       acceptance_deadline: null,
-      deposit: { denom: UVNA, amount: a.deposit },
+      creation_fee: { denom: UVNA, amount: a.creation_fee },
       archived_at: null,
       history: [
         {
@@ -868,7 +878,7 @@ export class World {
     const extra = { vs_ids: [eco.vs_id] }
     this.evItem(l, b, 'ECOSYSTEM', eco.id, {
       ...extra,
-      changes: { ...this.ecoStored(eco), deposit: eco.deposit, archived_at: null, modified: b.time },
+      changes: { ...this.ecoStored(eco), creation_fee: eco.creation_fee, archived_at: null, modified: b.time },
     })
     this.evItem(l, b, 'GOVERNANCE_FRAMEWORK_VERSION', a.gfv_id, { ...extra, changes: null })
     this.evItem(l, b, 'GOVERNANCE_FRAMEWORK_DOCUMENT', a.gfd_id, { ...extra, changes: null })
@@ -896,8 +906,8 @@ export class World {
     this.setEco(next.id, b.height, next)
     this.evItem(l, b, 'ECOSYSTEM', next.id, {
       vs_ids: [a.vs_id, a.former_vs_id],
-      changes: { vs_id: a.vs_id, modified: b.time },
-      previous: { vs_id: a.former_vs_id, modified: prevModified },
+      changes: { vs_id: a.vs_id, ecosystem_vs_history: next.history, modified: b.time },
+      previous: { vs_id: a.former_vs_id, ecosystem_vs_history: old.history, modified: prevModified },
     })
   }
 
@@ -952,7 +962,10 @@ export class World {
       root_accreditation_ids: [],
     }
     // the event's json_schema is the stored string, as emitted
-    const s = this.schemaFrom(raw, a.json_schema, a.now, anchoring)
+    const s = {
+      ...this.schemaFrom(raw, a.json_schema, a.now, anchoring),
+      creation_fee: { denom: UVNA, amount: a.creation_fee },
+    }
     this.setSchema(s.id, b.height, s)
     const eco = this.ecoAt(s.ecosystem_id, b.height)
     this.evItem(l, b, 'CREDENTIAL_SCHEMA', s.id, {
@@ -1026,6 +1039,9 @@ export class World {
       quote_asset: body.quote_asset,
       rate: String(body.rate),
       rate_scale: Number(body.rate_scale),
+      // the anchor of a new rate is the msg rate, its epoch the event's (L4776-L4787)
+      anchor_rate: String(body.rate),
+      anchor_epoch: a.anchor_epoch,
       validity_duration: body.validity_duration,
       expires: a.expires,
       state: false,
@@ -1070,6 +1086,10 @@ export class World {
     next.updated = a.updated
     next.expires = a.expires
     next.last_feeder = m.body.signer
+    next.anchor_rate = a.anchor_rate
+    next.anchor_epoch = a.anchor_epoch
+    const anchor = (['anchor_rate', 'anchor_epoch'] as const).filter((k) => next[k] !== old[k])
+    const anchorOf = (r: Rate) => Object.fromEntries(anchor.map((k) => [k, r[k]]))
     const f = this.flags(old, next, b.ns)
     this.setRate(next.id, b.height, next)
     const row = this.liveRow(next.id, m.body.signer)
@@ -1085,6 +1105,7 @@ export class World {
         updated: next.updated,
         expires: next.expires,
         last_feeder: next.last_feeder,
+        ...anchorOf(next),
         ...f.changes,
       },
       previous: {
@@ -1092,6 +1113,7 @@ export class World {
         updated: old.updated,
         expires: old.expires,
         last_feeder: old.last_feeder,
+        ...anchorOf(old),
         ...f.previous,
       },
     })
@@ -1234,7 +1256,7 @@ export function ecosystemJson(w: World, id: string, h: number): any {
     corporation_id: w.ownerOf(e.vs_id),
     modified: w.modifiedOf('ECOSYSTEM', id, h) ?? e.created,
     archived_at: e.archived_at,
-    deposit: e.deposit,
+    creation_fee: e.creation_fee,
     ecosystem_vs_history: e.history
       .filter((r) => asNum(r.from_height) <= h)
       .map((r) =>

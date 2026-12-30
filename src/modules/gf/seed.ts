@@ -1,10 +1,9 @@
 import { fieldOf } from '../../core/encode'
 import type { SeedCtx, SeedRecord, Trx } from '../../core/types'
 import { list, text, timeOf } from '../_values'
-import { documentRecord, idOrNull, listIn, versionRecord } from '../co/seed'
+import { documentRecord, idOrNull, listIn, nullFrameworkExtras, versionRecord } from '../co/seed'
 import {
   ECOSYSTEM_ACCEPTANCE_TYPE,
-  GOVERNANCE_FRAMEWORK_VERSION,
   GOVERNANCE_FRAMEWORK_VERSION_TYPE,
   NETWORK_GOVERNANCE_TYPE,
   NETWORK_KEY,
@@ -84,6 +83,7 @@ export async function seedGf(appState: unknown, ctx: SeedCtx): Promise<SeedRecor
       ngf_acceptance_deadline: timeOf(fieldOf(network, 'ngf_acceptance_deadline')),
     },
   }
+  await nullFrameworkExtras([...versions, ...documents], ctx)
   return [...seedGfParams(appState), ...versions, ...documents, ...acceptances, framework]
 }
 
@@ -121,20 +121,12 @@ function targetsOf(appState: unknown, versions: SeedRecord[], warn: (message: st
   return out
 }
 
-// The version in force of a subject takes the exported deadline; an indexed row is updated without an item
+// The version in force of a subject takes the exported deadline; the seed or compare of its record writes it
 export async function seedDeadlines(appState: unknown, ctx: SeedCtx): Promise<void> {
   await checkNoneMissing(ctx.trx, appState)
-  const { initialHeight } = ctx.genesis
   const versions = ctx.seeded(GOVERNANCE_FRAMEWORK_VERSION_TYPE)
   const byId = new Map(versions.map((v) => [v.key, v]))
   for (const target of targetsOf(appState, versions, (m) => ctx.log.warn(`gf genesis: ${m}`))) {
-    const current = await ctx.store.get(ctx.trx, GOVERNANCE_FRAMEWORK_VERSION, Number(target.id), initialHeight - 1)
-    if (current === null) {
-      if (target.deadline !== null) (byId.get(target.id) as SeedRecord).fields.acceptance_deadline = target.deadline
-    } else if (current.fields.acceptance_deadline !== target.deadline) {
-      await ctx.store.write(ctx.trx, GOVERNANCE_FRAMEWORK_VERSION, Number(target.id), initialHeight, {
-        acceptance_deadline: target.deadline,
-      })
-    }
+    ;(byId.get(target.id) as SeedRecord).fields.acceptance_deadline = target.deadline
   }
 }

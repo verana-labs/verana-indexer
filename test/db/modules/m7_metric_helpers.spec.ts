@@ -66,6 +66,13 @@ const peg = (height: number, value: string) =>
   })
 
 describe('the helpers of the metrics the statistics own', () => {
+  test('a corporation created without an identifier counts no service entry', async () => {
+    await block(t, 1, at(0), async () => addCorporationCreated(mc(), false))
+    expect(await current('GLOBAL', 0, 'verifiable_services')).toBe('0')
+    await block(t, 2, at(1), async () => addCorporationCreated(mc(), true))
+    expect(await current('GLOBAL', 0, 'verifiable_services')).toBe('1')
+  })
+
   test('every written key is in the spec table, and the covered metrics equal the entity state at every block', async () => {
     await peg(1, '2.000000000000000000')
     // 1: two corporations, each with its own service entry, and a third entry; an ecosystem, two schemas
@@ -78,8 +85,8 @@ describe('the helpers of the metrics the statistics own', () => {
       await entity('ecosystem', 1, 1, { archived: false })
       await entity('credential_schema', 1, 1, { ecosystem_id: 1, archived: false })
       await entity('credential_schema', 2, 1, { ecosystem_id: 1, archived: false })
-      addCorporationCreated(mc())
-      addCorporationCreated(mc())
+      addCorporationCreated(mc(), true)
+      addCorporationCreated(mc(), true)
       addVerifiableServiceRegistered(mc())
       addEcosystemCreated(mc(), 1)
       addSchemaCreated(mc(), 1, 1)

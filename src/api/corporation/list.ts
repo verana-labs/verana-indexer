@@ -101,7 +101,7 @@ export async function listCorporations(ctx: RouteCtx): Promise<Body> {
   const corporations = await renderCorporations(ctx, page.rows)
   await enrich(
     ctx,
-    corporations.map((body) => ({ body, vsId: String(body.vs_id) })),
+    corporations.map((body) => ({ body, vsId: body.vs_id === null ? null : String(body.vs_id) })),
     { names: true, trust }
   )
   return { corporations, ...page.cursor }

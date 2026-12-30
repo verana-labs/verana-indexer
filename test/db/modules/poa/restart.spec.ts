@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { valoperOf } from '../../../../src/modules/poa/keys'
-import { emptyBlocks, genesisDoc, MemorySource, SEC, T0 } from '../../../fixtures/core/apply/blocks'
+import { emptyBlocks, exportDoc, genesisDoc, MemorySource, SEC, T0 } from '../../../fixtures/core/apply/blocks'
 import type { TestDb } from '../../core/harness'
 import { addr, keyOf, makeApplier, openPoaDb, pubkey } from './_support'
 
@@ -41,10 +41,10 @@ async function firstSegment() {
   expect(result.error).toBeNull()
 }
 
-async function restart(app: unknown) {
+async function restart(app: object) {
   const result = await makeApplier(
     t,
-    new MemorySource(genesisDoc('test-2', 10, G2, app), emptyBlocks(10, 2, at(61), 'test-2'))
+    new MemorySource(exportDoc('test-2', 10, G2, app), emptyBlocks(10, 2, at(61), 'test-2'))
   ).run()
   expect(result.error).toBeNull()
 }

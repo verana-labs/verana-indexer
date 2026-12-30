@@ -224,7 +224,7 @@ describe('the TrustDeposit and EcosystemBar rows', () => {
     active_version: 1,
     acceptance_deadline: null,
     archived_at: null,
-    deposit: null,
+    creation_fee: null,
     modified: T0,
   })
 

@@ -39,7 +39,7 @@ export const CORPORATION: EntityDef = {
     stored('policy_address', 'text', encoders.text, { source: 'event policy_address' }),
     stored('created', 'time', encoders.time('seconds'), { source: 'event now' }),
     stored('language', 'text', encoders.text, { source: 'decoded MsgCreateCorporation language' }),
-    stored('vs_id', 'int8', encoders.int64, { source: 'event vs_id' }),
+    stored('vs_id', 'int8', encoders.int64, { nullable: true, source: 'event vs_id; null without an identifier' }),
     stored('active_version', 'int4', encoders.int32, { source: '1 at creation; increase event' }),
     stored('sponsor_corporation_id', 'int8', encoders.int64, {
       nullable: true,
@@ -50,6 +50,7 @@ export const CORPORATION: EntityDef = {
       nullable: true,
       source: 'null at creation; increase event',
     }),
+    stored('creation_fee', 'jsonb', encoders.json, { nullable: true, source: 'event creation_fee; null from genesis' }),
     modifiedField(),
     derived('vid', 'vid of vs_id at the response block'),
     derived('group_id', 'group of policy_address from the policy map'),

@@ -1,5 +1,6 @@
 import { encodeTimeNs } from '../../core/encode/time'
-import type { Ns } from './types'
+import { parseDateTimeStamp } from '../material/canonical'
+import type { Ns, PresentationRow, ProofKey, ProofOutcome } from './types'
 
 export const isoOf = (ns: Ns): string => encodeTimeNs(ns, 'sub')
 export const isoOrNull = (ns: Ns | null): string | null => (ns === null ? null : isoOf(ns))
@@ -32,7 +33,24 @@ export function latest(values: Ns[]): Ns | null {
   return out
 }
 
-export { isDid } from '../material/did_web'
+export { isDid, methodListed } from '../material/did_web'
+
+// The verification methods a verified proof set used; the columns stand for a set stored without its list
+export function usedKeys(p: ProofOutcome): ProofKey[] {
+  if (p.keys && p.keys.length > 0) return p.keys
+  if (p.verificationMethod === null || p.digestSri === null) return []
+  return [{ verificationMethod: p.verificationMethod, digestSri: p.digestSri, expires: null, revoked: null }]
+}
+
+// The end of a proof set: the earliest `expires` or `revoked` of its keys
+export const keysEnd = (keys: ProofKey[]): Ns | null =>
+  earliest(keys.flatMap((k) => [k.expires, k.revoked]).map((d) => parseDateTimeStamp(d)?.ns ?? null))
+
+export const endedAt = (end: Ns | null, at: Ns): boolean => end !== null && at >= end
+
+// `signatureValid` of a presentation at T: no longer signed from the end of a key of one of its proofs
+export const signedAt = (p: PresentationRow, at: Ns): boolean =>
+  p.signatureValid === true && !endedAt(keysEnd(p.proofKeys ?? []), at)
 
 // Keeps the first of each key, in order
 export function distinctBy<T>(items: T[], key: (item: T) => string): T[] {

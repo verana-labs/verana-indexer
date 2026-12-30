@@ -95,14 +95,18 @@ describe('B38 L5033, L5166 genesis items come first at the initial height', () =
     expect(genesis.length).toBeGreaterThanOrEqual(7)
     expect(items.slice(0, genesis.length).every((i) => i.origin === 'GENESIS')).toBe(true)
     const keys = genesis.filter((i) => i.entity_type === 'MODULE_PARAMS').map((i) => i.entity_key)
-    expect(new Set(keys)).toEqual(new Set(['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']))
+    expect(new Set(keys)).toEqual(new Set(['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']))
     for (const g of genesis) expect(g.height).toBe('1')
   })
 
   it.each([
     'ac',
+    'co',
     'cs',
+    'de',
+    'di',
     'ds',
+    'ec',
     'td',
     'vs',
     'xr',
@@ -128,7 +132,7 @@ describe('B38 L5033, L5166 genesis items come first at the initial height', () =
   })
 
   it('Genesis and restarts, step 3: an exported entity equal to the indexer state produces no GENESIS item (module params unchanged by the export)', () => {
-    const modules: ModuleName[] = ['ac', 'cs', 'ds', 'td', 'vs', 'xr']
+    const modules: ModuleName[] = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'td', 'vs', 'xr']
     const items919 = itemsAt(919).filter((i) => i.origin === 'GENESIS' && i.entity_type === 'MODULE_PARAMS')
     for (const m of modules) {
       const before = paramsAt(rec1, m, 918)

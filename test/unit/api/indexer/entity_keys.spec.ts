@@ -105,8 +105,9 @@ describe('entity_key formats (A16)', () => {
   })
 
   test('MODULE_PARAMS names a module, NETWORK_GOVERNANCE is network', () => {
-    for (const m of ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']) expect(key('MODULE_PARAMS', m)).toBe(m)
-    for (const bad of ['', 'co', 'VS', 'vs ', '1']) refuses('MODULE_PARAMS', bad)
+    for (const m of ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr'])
+      expect(key('MODULE_PARAMS', m)).toBe(m)
+    for (const bad of ['', 'poa', 'VS', 'vs ', '1']) refuses('MODULE_PARAMS', bad)
     expect(key('NETWORK_GOVERNANCE', 'network')).toBe('network')
     for (const bad of ['', 'Network', 'net']) refuses('NETWORK_GOVERNANCE', bad)
   })

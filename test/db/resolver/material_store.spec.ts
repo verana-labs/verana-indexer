@@ -102,11 +102,21 @@ describe('material store: reverse indexes', () => {
       schema: { code: null, rule: null, unknown: false },
       conformance: { code: 'CREDENTIAL_NOT_CONFORMANT', rule: 'TR-3', unknown: false },
       vtjscSigner: { code: null, rule: null, unknown: false },
+      vtjscKeys: [{ verificationMethod: 'did:web:a#k', digestSri: 'sha384-k', expires: null, revoked: null }],
     }
+    const keys = [
+      { verificationMethod: 'did:web:a#k', digestSri: 'sha384-k', expires: '2030-01-01T00:00:00Z', revoked: null },
+    ]
     const changed = {
       ...evaluation,
+      presentations: evaluation.presentations.map((p) => ({
+        ...p,
+        proofKeys: keys,
+        notYetValid: [{ id: null, digestSri: 'sha384-late', validFromNs: 7n, vtjscUrl: 'https://a.test/late.json' }],
+      })),
       credentials: evaluation.credentials.map((c) => ({
         ...c,
+        digestSri: 'sha384-held',
         datesValid: false,
         validFromNs: null,
         validUntilNs: 317336745600n * 1_000_000_000n,
@@ -125,8 +135,15 @@ describe('material store: reverse indexes', () => {
       datesValid: false,
       validUntilNs: 317336745600n * 1_000_000_000n,
       vtjscSchemaId: 7,
+      digestSri: 'sha384-held',
       unlisted: outcome,
     })
+    expect(back?.presentations[0]).toMatchObject({
+      proofKeys: keys,
+      notYetValid: [{ id: null, digestSri: 'sha384-late', validFromNs: 7n, vtjscUrl: 'https://a.test/late.json' }],
+    })
+    const [vp] = await t.db('did_linked_vp').where({ did: a.did, eval_from: '8', ord: 0 })
+    expect(vp.detail.proofKeys).toEqual(keys)
     const [row] = await t.db('did_credential').where({ did: a.did, eval_from: '8' })
     // the column is clamped to int8, the detail holds the exact value
     expect(row).toMatchObject({ vtjsc_schema_id: '7', unlisted: outcome, valid_until_ns: '9223372036854775807' })

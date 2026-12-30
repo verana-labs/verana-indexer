@@ -1,6 +1,7 @@
 import { encodeDec18, encodeInt64, fieldOf } from '../../core/encode'
 
-export type ParamType = 'dec' | 'uint64' | 'uint32' | 'duration' | 'bool' | 'string' | 'max_gas'
+// `number` is a uint64 served as a JSON number, null when the genesis does not carry it
+export type ParamType = 'dec' | 'uint64' | 'number' | 'uint32' | 'duration' | 'bool' | 'string' | 'max_gas'
 
 export interface ParamDef {
   // proto field name, also the name in `keys` and in the response
@@ -89,6 +90,9 @@ export function paramValue(type: ParamType, raw: unknown, form: ParamForm): unkn
       return decimal(raw, form)
     case 'uint64':
       return encodeInt64(String(raw ?? 0))
+    case 'number':
+      if ((raw === undefined || raw === null) && form === 'json') return null
+      return Number(encodeInt64(String(raw ?? 0)))
     case 'uint32':
       return Number(raw ?? 0)
     case 'duration':

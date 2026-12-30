@@ -90,14 +90,12 @@ describe('synthetic restart A: rows the export adds', () => {
   let ds: Dataset
   let w: World
   let fx: Fx
-  let genesisTime = ''
   let urls: string[] = []
   let policy: (id: string) => string
 
   beforeAll(async () => {
     if (!m0) return
     ds = edited(D, 'synth_a', (app, genesis) => {
-      genesisTime = genesis.genesis_time
       policy = (id: string) => corp(app, id).policy_address
       const fgT = app.de.fee_grants[0]
       app.de.fee_grants.push({
@@ -164,13 +162,14 @@ describe('synthetic restart A: rows the export adds', () => {
     await expectAgree(fx, w, h())
   })
 
-  it('A2 a fee grant with no period and an expiration before the genesis time is not imported: no row, no item', async () => {
+  it('L5753 a fee grant with no period and an expiration before the genesis time is seeded as an expired row', async () => {
     if (!m0) return
     const rows = await pages(fx, '/v5/delegation/fee-grants', 'fee_grants', `grantee=${a2}&include_deleted=true`)
-    expect(rows).toEqual([])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ deleted: false, expired: true, expiration: '2026-12-15T10:00:00Z' })
     const items = (await walkChanges(fx.api, h(), h())).flatMap((p) => p.body.activity)
-    expect(items.some((i: any) => i.entity_type === 'FEE_GRANT' && i.entity_key.endsWith(`/${a2}`))).toBe(false)
-    expect(parseNs(genesisTime)).toBeGreaterThan(parseNs('2026-12-15T10:00:00Z'))
+    const item = items.find((i: any) => i.entity_type === 'FEE_GRANT' && i.entity_key.endsWith(`/${a2}`))
+    expect(item?.origin).toBe('GENESIS')
   })
 
   it('an accepted_cgf_version of 0 is null in the row, in the item and in the acceptance list', async () => {
@@ -391,7 +390,11 @@ describe('synthetic genesis files of the recording', () => {
         const newInSynth = !w.fg.some(
           (r) => r.grantor === e.grantor_corporation_id && r.grantee === e.grantee && r.granted_height < w.segStarts[1]
         )
-        if (noPeriod && expired && newInSynth) expect(rows).toEqual([])
+        // every entry is seeded, an expired one included (L5753)
+        if (noPeriod && expired && newInSynth)
+          expect(rows.map((r: any) => [r.expired, r.deleted, r.granted_height])).toEqual([
+            [true, false, String(w.segStarts[1])],
+          ])
       }
     } finally {
       await close(fx)

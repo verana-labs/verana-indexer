@@ -43,7 +43,7 @@ beforeEach(async () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '0' },
+      creation_fee: { denom: 'uvna', amount: '0' },
       modified: T0,
     })
   })
@@ -133,6 +133,21 @@ describe('create_credential_schema (S3, S4, S12-S15, S24, S25)', () => {
     })
     expect(await jsonSchemaOf(t.db, 1, 10)).toBe(SCHEMA(1))
     expect(await jsonSchemaOf(t.db, 1, 9)).toBeNull()
+  })
+
+  test('creation_fee is the fee of the event, "0" included', async () => {
+    await create(10, 1, { creation_fee: '250' })
+    await create(11, 2, { creation_fee: '0' })
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 1, 10))?.fields.creation_fee).toEqual({
+      denom: 'uvna',
+      amount: '250',
+    })
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 2, 11))?.fields.creation_fee).toEqual({
+      denom: 'uvna',
+      amount: '0',
+    })
+    const [first] = await items()
+    expect(first.changes.creation_fee).toEqual({ denom: 'uvna', amount: '250' })
   })
 
   test('S12-S15 the computed fields come from the stored string; an essential schema digest sets ecs_kind', async () => {

@@ -292,7 +292,7 @@ describe('DE-QRY-4 Get Sponsorship', () => {
     expect(await one(6, 7, 150)).toMatchObject({ elected: true, active: false, expired: false, available_spend: null })
   })
 
-  test('S8 a period shows the node expiration; a finished cycle gives the spend_limit as available_spend', async () => {
+  test('S8 a period shows the node expiration; available_spend is the remaining_spend the node returns', async () => {
     answer = node(uvna(4), '2026-12-16T10:46:24.500Z')
     const ahead = await one(4, 5, 140)
     expect(ahead).toMatchObject({
@@ -303,8 +303,9 @@ describe('DE-QRY-4 Get Sponsorship', () => {
       active: true,
       expired: false,
     })
+    // the node has already reset a finished cycle: nothing is recomputed here, an ended cycle included
     answer = node(uvna(4), iso(time[110]))
-    expect((await one(4, 5, 140)).available_spend).toEqual(uvna(10))
+    expect((await one(4, 5, 140)).available_spend).toEqual(uvna(4))
     answer = node(uvna(4), iso(time[200] + 1_000_000_000n))
     expect((await one(4, 5, 200)).available_spend).toEqual(uvna(4))
     answer = () => null

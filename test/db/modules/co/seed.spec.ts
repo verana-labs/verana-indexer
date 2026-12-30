@@ -2,6 +2,7 @@ import { toBech32 } from '@cosmjs/encoding'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { policyAt } from '../../../../src/core/store/policy_map'
 import type { SeedCtx } from '../../../../src/core/types'
+import { CORPORATION, GOVERNANCE_FRAMEWORK_DOCUMENT } from '../../../../src/modules/co/entities'
 import { seedCorporations } from '../../../../src/modules/co/seed'
 import { openTestDb, type TestDb } from '../../core/harness'
 
@@ -113,6 +114,7 @@ describe('genesis corporations (C13)', () => {
       sponsor_corporation_id: null,
       accepted_ngf_version: 1,
       acceptance_deadline: null,
+      creation_fee: null,
     })
     expect(corporations[1].fields).toMatchObject({
       sponsor_corporation_id: '1',
@@ -154,7 +156,8 @@ describe('genesis corporations (C13)', () => {
     const documents = records.filter((r) => r.entityType === 'GOVERNANCE_FRAMEWORK_DOCUMENT')
     expect(documents.map((r) => [r.key, r.fields.gfv_id, r.fields.url])).toEqual([['2', '2', 'u2']])
     expect(documents[0].fields.created).toBe(GENESIS_SECONDS)
-    for (const r of versions) expect(r.fields).not.toHaveProperty('acceptance_deadline')
+    for (const r of versions) expect(r.fields.acceptance_deadline).toBeNull()
+    for (const r of documents) expect(r.fields.creation_fee).toBeNull()
   })
 
   test('C6 the policy of a corporation is mapped to its genesis group, anchored at the initial height', async () => {
@@ -162,6 +165,50 @@ describe('genesis corporations (C13)', () => {
     expect(await policyAt(t.db, addr(1), 1)).toMatchObject({ groupId: 2, corporationId: 1, council: false })
     expect(await policyAt(t.db, addr(2), 1)).toBeNull()
     expect(await policyAt(t.db, addr(9), 1)).toBeNull()
+  })
+
+  test('vs_id "0" is a corporation without an identifier', async () => {
+    const none = { ...state, co: { corporations: [{ ...state.co.corporations[0], vs_id: '0' }] } }
+    const records = await seedCorporations(none, ctx())
+    expect(records.find((r) => r.entityType === 'CORPORATION')?.fields.vs_id).toBeNull()
+  })
+
+  test('at a restart the fees the indexer holds are left out of the records, a new entry has none', async () => {
+    await t.store.write(t.db as never, CORPORATION, 1, 5, {
+      id: 1,
+      policy_address: addr(1),
+      created: GENESIS_SECONDS,
+      language: 'en',
+      vs_id: 1,
+      active_version: 1,
+      sponsor_corporation_id: null,
+      accepted_ngf_version: 1,
+      acceptance_deadline: null,
+      modified: GENESIS_SECONDS,
+      creation_fee: { denom: 'uvna', amount: '7' },
+    })
+    await t.store.write(t.db as never, GOVERNANCE_FRAMEWORK_DOCUMENT, 2, 5, {
+      id: 2,
+      gfv_id: 2,
+      created: GENESIS_SECONDS,
+      language: 'en',
+      url: 'u2',
+      digest_sri: 'd2',
+      modified: GENESIS_SECONDS,
+      creation_fee: { denom: 'uvna', amount: '8' },
+    })
+    const restart = {
+      trx: t.db,
+      store: t.store,
+      genesis: { initialHeight: 500, genesisTimeNs: GENESIS_NS },
+      seeded: () => [],
+    } as unknown as SeedCtx
+    const records = await seedCorporations(state, restart)
+    const of = (type: string, key: string) => records.find((r) => r.entityType === type && r.key === key)?.fields
+    expect(of('CORPORATION', '1')).not.toHaveProperty('creation_fee')
+    expect(of('CORPORATION', '2')?.creation_fee).toBeNull()
+    expect(of('GOVERNANCE_FRAMEWORK_DOCUMENT', '2')).not.toHaveProperty('creation_fee')
+    expect(of('GOVERNANCE_FRAMEWORK_VERSION', '2')?.acceptance_deadline).toBeNull()
   })
 
   test('a genesis without co or gf seeds nothing', async () => {

@@ -2,10 +2,10 @@ import { paramsEntity, seedParams, updateParamsHandler } from '../_params/module
 import type { ParamDef } from '../_params/param_values'
 
 export const VS_PARAMS: ParamDef[] = [
-  { name: 'vs_registration_deposit', type: 'uint64' },
-  { name: 'ecosystem_creation_deposit', type: 'uint64' },
+  { name: 'vs_creation_fee', type: 'uint64' },
   { name: 'vid_rotation_max_transition', type: 'duration' },
-  { name: 'vs_account_fee_period', type: 'duration' },
+  { name: 'vs_max_published_credentials', type: 'number' },
+  { name: 'vs_max_document_size', type: 'number' },
 ]
 
 export const VS_PARAMS_ENTITY = paramsEntity('vs', VS_PARAMS)

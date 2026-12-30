@@ -57,6 +57,7 @@ export function digestJson(fx: Fx, r: DigestRow, h: number, j: Joins, ids: Ids):
     revoked: revoked ? r.revoked : null,
     expires: r.expires,
     source: r.source,
+    creation_fee: r.creationFee,
     created_height: String(r.createdHeight),
     anchoring_record_id: r.anchorSeq === null ? null : (ids.rec.get(r.anchorSeq) ?? null),
     revoked_height: revoked ? String(r.revokedHeight) : null,

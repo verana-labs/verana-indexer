@@ -173,11 +173,12 @@ async function sqlBlocks(
   limit: number
 ): Promise<Page> {
   const found = await ports.changedBlocks(selector, bits, from, current, limit)
+  const ecsFrom = await ports.ecsFromHeights(found.blocks.map((b) => b.height))
   const blocks: Page['blocks'] = []
-  for (const b of found.blocks) {
+  for (const [i, b] of found.blocks.entries()) {
     const changes = b.envelopes.flatMap((e) => renderEnvelope(e, channels) ?? [])
     if (changes.length > 0) {
-      const ecsWhitelistFromHeight = String(await ports.ecsFromHeight(b.height))
+      const ecsWhitelistFromHeight = String(ecsFrom[i])
       blocks.push({ block: String(b.height), blockTime: timeText(b.timeNs), ecsWhitelistFromHeight, changes })
     }
   }
@@ -201,11 +202,12 @@ async function scanBlocks(
   while (at <= current) {
     const heights = await ports.heightsWithEnvelopes(at, current, CHUNK, bits, selector)
     if (heights.length === 0) break
-    for (const h of heights) {
+    const ecsFrom = await ports.ecsFromHeights(heights)
+    for (const [i, h] of heights.entries()) {
       const changes = await changesAt(h)
       if (changes.length === 0) continue
       if (blocks.length === limit) return { blocks, next: h }
-      const ecsWhitelistFromHeight = String(await ports.ecsFromHeight(h))
+      const ecsWhitelistFromHeight = String(ecsFrom[i])
       blocks.push({ block: String(h), blockTime: timeText(await ports.timeOf(h)), ecsWhitelistFromHeight, changes })
     }
     // fewer than a chunk: the scan reached the end of the range

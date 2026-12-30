@@ -65,18 +65,18 @@ describe('Q2 L1487 get by id', () => {
   })
 })
 
-describe('V9 L1449 deposit', () => {
+describe('L1481 creation_fee', () => {
   it('is null for an entry seeded from genesis', async () => {
-    expect(expectOk(await byId(1)).verifiable_service.deposit).toBeNull()
+    expect(expectOk(await byId(1)).verifiable_service.creation_fee).toBeNull()
   })
 
-  it('is the deposit attribute of register_verifiable_service in the native denom (A9)', async () => {
-    expect(expectOk(await byId(12)).verifiable_service.deposit).toEqual({ denom: 'uvna', amount: '5000000' })
+  it('is the creation_fee attribute of register_verifiable_service in the native denom (A9)', async () => {
+    expect(expectOk(await byId(12)).verifiable_service.creation_fee).toEqual({ denom: 'uvna', amount: '5000000' })
   })
 
-  it('is the deposit attribute of create_corporation for the own entry, a zero deposit kept as "0"', async () => {
-    expect(expectOk(await byId(5)).verifiable_service.deposit).toEqual({ denom: 'uvna', amount: '5000000' })
-    expect(expectOk(await byId(4)).verifiable_service.deposit).toEqual({ denom: 'uvna', amount: '0' })
+  it("is null for a corporation's own entry: its fee is in the corporation (L1959)", async () => {
+    expect(expectOk(await byId(5)).verifiable_service.creation_fee).toBeNull()
+    expect(expectOk(await byId(4)).verifiable_service.creation_fee).toBeNull()
   })
 })
 

@@ -257,14 +257,15 @@ live('M3b methods against the running services', () => {
     const py = (v: unknown): string => (typeof v === 'boolean' ? (v ? 'True' : 'False') : String(v))
     const tuple = (values: unknown[]): string => `(${values.map(py).join(', ')})`
 
-    test('the flip table is given', () => {
+    const withFlips = FLIPS ? test : test.skip
+    withFlips('the flip table is given', () => {
       expect(flips.length).toBeGreaterThan(0)
       out(
         `flips: ${flips.length} (${flips.filter((f) => f.kind === 'ecosystem').length} ecosystem, ${flips.filter((f) => f.kind === 'network').length} network)`
       )
     })
 
-    test('every flip: the tuple after it, at its block, and before it, at the block before', async () => {
+    withFlips('every flip: the tuple after it, at its block, and before it, at the block before', async () => {
       const first = new Set(chains.map((c) => c.initialHeight))
       let n = 0
       for (const f of flips) {

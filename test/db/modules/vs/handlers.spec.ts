@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { itemOfRow, renderIndexerEvents } from '../../../../src/api/indexer/indexer_event'
 import { matches, resolveFilter, routedOfRow, whereSql } from '../../../../src/api/indexer/selection'
 import { vsRoutingResolver } from '../../../../src/api/verifiable-service/routing'
+import { renderServices } from '../../../../src/api/verifiable-service/view'
 import { blockTimeNs } from '../../../../src/core/store/block_time'
 import { ensureBlockPartitions } from '../../../../src/core/store/partitions'
 import { corporationOf } from '../../../../src/core/store/policy_map'
@@ -67,7 +68,7 @@ const register = (
       vs_id: String(id),
       vid,
       corporation_id: String(corporation),
-      deposit: '5000000',
+      creation_fee: '5000000',
       now: iso(timeAt(height)),
       ...extra,
     }),
@@ -145,7 +146,7 @@ describe('register_verifiable_service', () => {
     expect(item.corporation_ids.map(String)).toEqual(['3'])
     expect(item.vid_refs.map(String)).toEqual([String(rows[0].id)])
     expect(item.accounts).toEqual([])
-    expect(item.attributes.deposit).toBe('5000000')
+    expect(item.attributes.creation_fee).toBe('5000000')
   })
 
   test('the vs_account is stored in lower case on register and on update', async () => {
@@ -236,9 +237,14 @@ describe('update_verifiable_service', () => {
     expect(fields).toMatchObject({ vs_account: '', msg_types: [], period: null, spend_limit: [], fee_spend_limit: [] })
   })
 
-  test('a spend limit with no message types is cleared with the rest', async () => {
+  test('a vs_account with no message types clears the configuration', async () => {
     const spend = [{ denom: 'uvna', amount: '9' }]
-    await update(11, 7, { vs_account: 'verana1xyz' }, config([], '3600s', [{ denom: 'uvna', amount: '1' }], spend))
+    await update(
+      11,
+      7,
+      { vs_account: 'verana1xyz' },
+      msg({ vsAccount: 'verana1xyz', vsAccountSpendLimit: spend, vsAccountPeriod: '3600s' })
+    )
     const fields = (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11))?.fields
     expect(fields).toMatchObject({
       vs_account: 'verana1xyz',
@@ -272,6 +278,101 @@ describe('update_verifiable_service', () => {
   })
 })
 
+describe('update_verifiable_service configuration and reserved identifier', () => {
+  const held = { vs_account: 'verana1xyz' }
+  const full = ['MSG_TYPE_STORE_DIGEST']
+  const next = 'MSG_TYPE_RECORD_CREDENTIAL_ISSUANCE'
+  const fields = async (h: number) => (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, h))?.fields
+  const lastItem = async () => (await items()).at(-1)
+  const only = (value: Record<string, unknown>) => msg(value)
+
+  beforeEach(async () => {
+    await register(10, 7, 'did:a', 3, held, config(full, '3600s', [{ denom: 'uvna', amount: '1' }]))
+  })
+
+  test('an entry starts with no reserved identifier', async () => {
+    expect((await fields(10))?.reserved_vid).toBeNull()
+  })
+
+  test('a reservation alone keeps the configuration', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r' }, only({ reservedVid: 'did:r' }))
+    expect(await fields(11)).toMatchObject({ reserved_vid: 'did:r', msg_types: full, period: BigInt(3600) })
+    expect(Object.keys((await lastItem()).changes).sort()).toEqual(['modified', 'reserved_vid'])
+    expect((await lastItem()).previous.reserved_vid).toBeNull()
+  })
+
+  test('a replaced and then a released reservation', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r' }, only({ reservedVid: 'did:r' }))
+    await update(
+      12,
+      7,
+      { ...held, reserved_vid: 'did:s', former_reserved_vid: 'did:r' },
+      only({ reservedVid: 'did:s' })
+    )
+    expect((await fields(12))?.reserved_vid).toBe('did:s')
+    await update(13, 7, { ...held, former_reserved_vid: 'did:s' }, only({ releaseReservedVid: true }))
+    expect(await fields(13)).toMatchObject({ reserved_vid: null, msg_types: full })
+    expect((await lastItem()).previous.reserved_vid).toBe('did:s')
+  })
+
+  test('an event that names neither attribute keeps the reservation', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r' }, only({ reservedVid: 'did:r' }))
+    await update(12, 7, held, config([next], '3600s', []))
+    expect(await fields(12)).toMatchObject({ reserved_vid: 'did:r', msg_types: [next] })
+  })
+
+  test('a reservation with a new configuration changes both', async () => {
+    await update(
+      11,
+      7,
+      { ...held, reserved_vid: 'did:r' },
+      msg({ reservedVid: 'did:r', vsAccount: 'verana1xyz', vsAccountMsgTypes: [next] })
+    )
+    expect(await fields(11)).toMatchObject({ reserved_vid: 'did:r', msg_types: [next], period: null })
+  })
+
+  test('clearing the account releases nothing', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r' }, only({ reservedVid: 'did:r' }))
+    await update(12, 7, {}, only({ clearVsAccount: true }))
+    expect(await fields(12)).toMatchObject({ vs_account: '', msg_types: [], reserved_vid: 'did:r' })
+  })
+
+  test('clearing the account with a release does both', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r' }, only({ reservedVid: 'did:r' }))
+    await update(12, 7, { former_reserved_vid: 'did:r' }, only({ clearVsAccount: true, releaseReservedVid: true }))
+    expect(await fields(12)).toMatchObject({ vs_account: '', msg_types: [], reserved_vid: null })
+  })
+
+  // a proposal whose first message changes nothing: its only event is attributed to that message
+  const firstMessage = only({ reservedVid: 'did:r' })
+
+  test('on the group path the msg attribute of the event decides the configuration', async () => {
+    const own = JSON.stringify({ vs_account: 'verana1xyz', vs_account_msg_types: [next] })
+    await update(11, 7, { ...held, msg: own }, firstMessage)
+    expect((await fields(11))?.msg_types).toEqual([next])
+  })
+
+  test('on the group path a msg attribute without an account leaves the configuration', async () => {
+    const own = JSON.stringify({ vs_account: '', vs_account_msg_types: [], reserved_vid: 'did:r' })
+    await update(11, 7, { ...held, reserved_vid: 'did:r', msg: own }, config([next], null, []))
+    expect(await fields(11)).toMatchObject({ msg_types: full, reserved_vid: 'did:r' })
+  })
+
+  test('a reservation fee does not become the creation fee of the entry', async () => {
+    await update(11, 7, { ...held, reserved_vid: 'did:r', creation_fee: '42' }, only({ reservedVid: 'did:r' }))
+    const [view] = await renderServices(
+      {
+        db: t.db,
+        height: 11,
+        view: { height: 11, current: false },
+        state: { processedHeight: 11, processedTimeNs: timeAt(11) },
+      } as never,
+      [await t.store.get(t.db, VERIFIABLE_SERVICE, 7, 11)] as never
+    )
+    expect(view).toMatchObject({ creation_fee: { denom: 'uvna', amount: '5000000' }, reserved_vid: 'did:r' })
+  })
+})
+
 describe('rotate_verifiable_identifier', () => {
   beforeEach(async () => {
     await register(10, 7, 'did:a', 3)
@@ -292,6 +393,17 @@ describe('rotate_verifiable_identifier', () => {
     expect(last.previous.vid).toBe('did:a')
     expect(last.vid_refs.map(String).sort()).toEqual([String(first.id), String(second.id)].sort())
     expect(last.vs_ids.map(String)).toEqual(['7'])
+  })
+
+  test('rotation swaps the identifier and the reserved one, back and forth', async () => {
+    const reserve = msg({ reservedVid: 'did:b' })
+    await update(11, 7, { reserved_vid: 'did:b' }, reserve)
+    await rotate(20, 7, 'did:a', 'did:b', 60)
+    const fields = async (h: number) => (await t.store.get(t.db, VERIFIABLE_SERVICE, 7, h))?.fields
+    expect(await fields(20)).toMatchObject({ vid: 'did:b', reserved_vid: 'did:a' })
+    await rotate(30, 7, 'did:b', 'did:a', 60)
+    expect(await fields(30)).toMatchObject({ vid: 'did:a', reserved_vid: 'did:b' })
+    expect((await items()).at(-1).previous.reserved_vid).toBe('did:a')
   })
 
   test('a zero window ends with the rotation', async () => {

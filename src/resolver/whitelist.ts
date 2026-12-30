@@ -81,6 +81,15 @@ export async function ecsWhitelistAt(db: Db, height: number): Promise<EcsVersion
   return row ? { entries: entriesOf(row), fromHeight: toRowNumber(row.from_height) } : null
 }
 
+// The first block of the version in force at each height, all from one read; null before the first one
+export async function versionStartsAt(db: Db, heights: readonly number[]): Promise<(number | null)[]> {
+  const rows = (await db('ecs_whitelist_version').orderBy('from_height', 'desc').select('from_height')) as {
+    from_height: string
+  }[]
+  const starts = rows.map((r) => toRowNumber(r.from_height))
+  return heights.map((h) => starts.find((s) => s <= h) ?? null)
+}
+
 // The entries of a version that are not void at the end of block `height`: an `Ecosystem` entry with the id exists and
 // was not created after the listing time, a valid date compared at full precision
 export async function idsInForce(db: Db, version: EcsVersion | null, height: number): Promise<string[]> {

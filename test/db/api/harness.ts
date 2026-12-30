@@ -17,6 +17,10 @@ export const FIRST_END = 918
 export const SECOND_START = 919
 export const LAST = 961
 
+// The activity items of the replay: the params of eleven modules at block 1, one item at block 37, two at block 919
+export const GENESIS_ITEMS = 11
+export const ITEMS = 14
+
 export interface Reply {
   status: number
   headers: Record<string, string>

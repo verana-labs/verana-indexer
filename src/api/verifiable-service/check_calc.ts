@@ -94,7 +94,7 @@ export const networkFee = (gasLimit: bigint, priceScaled: bigint): bigint =>
   (gasLimit * priceScaled + SCALE - 1n) / SCALE
 
 export interface Settlement {
-  // sum of fee x (1 - discount), not rounded, scaled
+  // sum of fee x (1 - discount), each share rounded down, scaled
   trustFees: bigint
   // null when a conversion finds no rate
   debit: CoinN[] | null
@@ -122,7 +122,7 @@ export async function settle(input: SettleInput): Promise<Settlement> {
   const { fees, discount, pricing, depositRate, vua } = input
   const keep = SCALE - discount
   let trustFees = 0n
-  for (const fee of fees) trustFees += fee * keep
+  for (const fee of fees) trustFees += floorMul(fee, keep) * SCALE
   const totals = new Map<string, bigint>()
   const add = (denom: string, amount: bigint): void => {
     if (amount > 0n) totals.set(denom, (totals.get(denom) ?? 0n) + amount)

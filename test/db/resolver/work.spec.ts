@@ -84,6 +84,11 @@ describe('resolver work of a block (R-EV31)', () => {
     expect(brief(rows)).toEqual(['FETCH_DID:VERIFIABLE_SERVICE:1', 'FETCH_DID:VERIFIABLE_SERVICE:2'])
   })
 
+  test('a corporation created without a vid fetches nothing', async () => {
+    const rows = await classify([item('co', 'create_corporation', { corporation_id: '1', vid: '' })])
+    expect(rows.filter((r) => r.kind === WORK_KIND.FETCH_DID)).toEqual([])
+  })
+
   test('an ecosystem create or update fetches its Ecosystem DID', async () => {
     const rows = await classify([
       item('ec', 'create_ecosystem', { ecosystem_id: '4' }),

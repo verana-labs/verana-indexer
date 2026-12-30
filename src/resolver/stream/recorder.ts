@@ -52,6 +52,13 @@ export function stable(v: unknown): string {
 
 const same = (a: unknown, b: unknown): boolean => stable(a ?? null) === stable(b ?? null)
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+// The texts of the items of a list whose order is no content
+const unordered = (v: unknown): string[] | null => (Array.isArray(v) ? v.map(stable).sort(cmp) : null)
+// Content that is a list, or lists by name: null when there is nothing in it, as for a pair that does not exist
+const orNone = (content: unknown): unknown => {
+  const lists = (Array.isArray(content) ? [content] : Object.values(content as Json)) as unknown[][]
+  return lists.some((l) => l.length > 0) ? content : null
+}
 
 // The matches of a DID at the view's block, one per entry
 const matchesOf = (view: StreamView, did: string) => view.resolver.cx.entriesOf(did)
@@ -80,22 +87,12 @@ export async function pairsOfEntry(view: StreamView, vsId: string): Promise<Pair
   return found.filter((d): d is string => d !== null).map((did) => ({ did, vsId }))
 }
 
-// The former identifiers that match no entry and kept the pair of this one
-async function lastHoldersOfEntry(view: StreamView, vsId: string): Promise<PairRef[]> {
-  const vids = await view.reads.vidsOf(vsId)
-  const found = await Promise.all(
-    vids.map(async (did) =>
-      (await matchesOf(view, did)).length === 0 && (await pairsOfDid(view, did)).some((p) => p.vsId === vsId)
-        ? did
-        : null
-    )
-  )
-  return found.filter((d): d is string => d !== null).map((did) => ({ did, vsId }))
-}
-
-async function lastHoldersOfCorporation(view: StreamView, corporationId: string): Promise<PairRef[]> {
-  const entries = await view.reads.entriesOfCorporation(corporationId)
-  return (await Promise.all(entries.map((vs) => lastHoldersOfEntry(view, vs)))).flat()
+// Every pair of the entry at the block: those of the identifiers it has, and those of the former ones that match no entry
+// and kept its pair
+async function allPairsOfEntry(view: StreamView, vsId: string): Promise<PairRef[]> {
+  const refs = (await view.reads.vidsOf(vsId)).map((did) => ({ did, vsId }))
+  const held = await Promise.all(refs.map((p) => isPair(view, p)))
+  return refs.filter((_, i) => held[i])
 }
 
 export async function pairsOfCorporation(view: StreamView, corporationId: string): Promise<PairRef[]> {
@@ -144,11 +141,6 @@ interface Subjects {
 }
 
 type ResolveBody = Json | null
-
-interface Fetched {
-  fetchedAtBlock?: unknown
-  fetchedAtTime?: unknown
-}
 
 // Pairs compared at once; the Resolve bodies of a chunk are dropped before the next one
 const RESOLVE_CHUNK = 128
@@ -237,24 +229,58 @@ class Recorder {
     return out
   }
 
-  // presentations and services as the Resolve body of the pair lists them; the fetch block and time of a presentation are
-  // not part of what is compared
-  private async materialContent(view: StreamView, p: PairRef, kind: 'presentations' | 'services') {
+  // The Linked VPs as Resolve derives them at T, with both forms of the credential set
+  private async linkedVps(view: StreamView, p: PairRef) {
+    const pe = await view.resolver.ev.pair(p)
+    const material = pe.local.material
+    if (!material) return []
+    const digests = new Map(material.credentials.map((c) => [c.key, c.digestSri]))
+    return view.resolver
+      .presentationsJson(pe)
+      .map((x, i) => ({
+        entry: `${x.serviceId}\u0000${x.endpoint}`,
+        signed: x.signatureValid === true,
+        byDigest: [...new Set(material.presentations[i].credentialKeys.map((k) => digests.get(k) ?? k))].sort(cmp),
+        byId: [...material.presentations[i].credentialIds].sort((a, b) => cmp(a ?? '', b ?? '')),
+        notYetValid: x.notYetValid,
+        verificationMethods: x.verificationMethods,
+      }))
+      .sort((a, b) => cmp(a.entry, b.entry))
+  }
+
+  // The stored records of the VTJSCs as `vtjscs` selects them, on an Ecosystem DID
+  private async records(view: StreamView, p: PairRef): Promise<unknown[]> {
+    const evidence = ((await this.body(view, p))?.evidence ?? null) as Json | null
+    return (evidence?.vtjscs as unknown[] | undefined) ?? []
+  }
+
+  // The credential sets compare by `digestSri` only when the entry is signed at the end of both blocks
+  private async presentationsChanged(prev: StreamView | null, cur: StreamView | null, p: PairRef): Promise<boolean> {
+    const before = prev ? await this.linkedVps(prev, p) : []
+    const after = cur ? await this.linkedVps(cur, p) : []
+    if (before.length !== after.length) return true
+    const changed = after.some((b, i) => {
+      const a = before[i]
+      const bySri = a.signed && b.signed
+      return !same(
+        [a.entry, bySri ? a.byDigest : a.byId, a.notYetValid, a.verificationMethods],
+        [b.entry, bySri ? b.byDigest : b.byId, b.notYetValid, b.verificationMethods]
+      )
+    })
+    if (changed) return true
+    return !same(prev ? await this.records(prev, p) : [], cur ? await this.records(cur, p) : [])
+  }
+
+  // The service entries, every verification method of the DID Document and those listed under `assertionMethod`
+  private async servicesContent(view: StreamView | null, p: PairRef): Promise<unknown> {
+    if (view === null) return null
     const m = await view.reader.material(p.did)
     const evidence = ((await this.body(view, p))?.evidence ?? null) as Json | null
-    if (kind === 'services') {
-      return {
-        services: [...(m?.services ?? [])].sort((a, b) => cmp(a.id, b.id)),
-        verificationMethods: evidence?.verificationMethods ?? null,
-      }
-    }
-    return {
-      presentations: (m?.presentations ?? []).map((x) => {
-        const { fetchedAtBlock: _block, fetchedAtTime: _time, ...rest } = x as typeof x & Fetched
-        return { ...rest, credentialKeys: [...x.credentialKeys].sort(cmp) }
-      }),
-      vtjscs: evidence?.vtjscs ?? null,
-    }
+    return orNone({
+      services: unordered(m?.services ?? []),
+      methods: m ? await view.reads.verificationMethods(p.did) : [],
+      assertionMethods: (evidence?.verificationMethods as unknown[] | undefined) ?? [],
+    })
   }
 
   // sources ----------------------------------------------------------------------------------------------------------------
@@ -300,13 +326,16 @@ class Recorder {
   // The pairs of the DIDs that identify an ecosystem as an identifier of the entry it moved from, within the window of
   // the move
   private async movedPairs(ecosystemIds: Iterable<string>): Promise<PairRef[]> {
-    const { cur } = this
+    const { cur, prev } = this
     const out: PairRef[] = []
-    for (const id of ecosystemIds) {
-      for (const move of (await cur.reader.ecosystem(id))?.moves ?? []) {
-        if (move.transitionUntil === null || cur.time >= move.transitionUntil) continue
-        for (const did of await cur.reads.vidsOf(move.formerVsId)) {
-          if ((await cur.reader.ecosystemsOf(did)).includes(id)) out.push(...(await pairsOfDid(cur, did)))
+    // a window can end at the block itself
+    for (const view of prev ? [cur, prev] : [cur]) {
+      for (const id of ecosystemIds) {
+        for (const move of (await view.reader.ecosystem(id))?.moves ?? []) {
+          if (move.transitionUntil === null || view.time >= move.transitionUntil) continue
+          for (const did of await view.reads.vidsOf(move.formerVsId)) {
+            if ((await view.reader.ecosystemsOf(did)).includes(id)) out.push(...(await pairsOfDid(view, did)))
+          }
         }
       }
     }
@@ -318,12 +347,18 @@ class Recorder {
     return e ? { did: e.currentVid, vsId } : null
   }
 
+  // The pairs of the entry that can have an envelope at the block: those it has, and those that departed at the block
+  private async envelopePairs(vsId: string): Promise<PairRef[]> {
+    const refs = (await this.cur.reads.vidsOf(vsId)).map((did) => ({ did, vsId }))
+    const kept = await Promise.all(refs.map(async (p) => (await isPair(this.cur, p)) || (await this.departed(p))))
+    return refs.filter((_, i) => kept[i])
+  }
+
   // the pairs of the entries at the block; a genesis also reaches the pairs the block before had
   private async entryPairs(vsIds: Iterable<string>, bits: Bit[], idx: number, both = false): Promise<void> {
     for (const vs of vsIds) {
-      const pairs = [...(await pairsOfEntry(this.cur, vs)), ...(await lastHoldersOfEntry(this.cur, vs))]
-      if (both && this.prev)
-        pairs.push(...(await pairsOfEntry(this.prev, vs)), ...(await lastHoldersOfEntry(this.prev, vs)))
+      const pairs = await this.envelopePairs(vs)
+      if (both && this.prev) pairs.push(...(await allPairsOfEntry(this.prev, vs)))
       for (const p of pairs) for (const b of bits) this.src.pair(p, b, idx)
     }
   }
@@ -333,6 +368,7 @@ class Recorder {
     const digest = digestOf(ev)
     await this.route(new Set([eventKey(ev)]), await this.subjects(ev), idx, {
       vs: a.vs_id,
+      accreditation: a.accreditation_id,
       identifiers: [a.vid, a.former],
       digests: digest ? [digest] : [],
     })
@@ -354,7 +390,7 @@ class Recorder {
     keys: ReadonlySet<string>,
     subj: Subjects,
     idx: number,
-    named: { vs?: string; identifiers: (string | undefined)[]; digests: readonly string[] },
+    named: { vs?: string; accreditation?: string; identifiers: (string | undefined)[]; digests: readonly string[] },
     genesis = false
   ): Promise<void> {
     const { cur } = this
@@ -364,9 +400,14 @@ class Recorder {
     if (has(IDENTIFIER)) {
       if (genesis) await this.entryPairs(subj.vs, ['identifiers'], idx, true)
       const vs = isId(named.vs) ? named.vs : [...subj.vs][0]
-      for (const did of named.identifiers) {
+      // a restart can give an entry a string that another entry holds or held last
+      const strings =
+        genesis && this.prev
+          ? (await Promise.all([...subj.vs].map((id) => cur.reads.vidsOf(id)))).flat()
+          : named.identifiers
+      for (const did of strings) {
         if (!did) continue
-        if (vs) this.src.pair({ did, vsId: vs }, 'identifiers', idx)
+        if (vs && !genesis) this.src.pair({ did, vsId: vs }, 'identifiers', idx)
         for (const p of await pairsOfDid(cur, did)) this.src.pair(p, 'identifiers', idx)
         // the pair a DID had at the block before and no longer has: the entry that held it last, when another entry takes the string
         if (this.prev) for (const p of await pairsOfDid(this.prev, did)) this.src.pair(p, 'identifiers', idx)
@@ -379,8 +420,7 @@ class Recorder {
     if (has(CORPORATION)) {
       for (const c of subj.corp) {
         this.src.corp(c, 'corporation', idx)
-        const pairs = [...(await pairsOfCorporation(cur, c)), ...(await lastHoldersOfCorporation(cur, c))]
-        for (const p of pairs) for (const b of reevaluate) this.src.pair(p, b, idx)
+        await this.entryPairs(await cur.reads.entriesOfCorporation(c), reevaluate, idx)
       }
     }
     if (has(DEPOSIT) || has(CORPORATION)) {
@@ -395,7 +435,11 @@ class Recorder {
     // accreditations: the entry and, for an exclusion, the entries below
     if (has(ACCREDITATION_ENTRY) || has(PARTICIPATION) || has(EXCLUSION)) {
       const entries = new Set<string>()
-      if (has(ACCREDITATION_ENTRY) || has(PARTICIPATION)) for (const vs of subj.vs) entries.add(vs)
+      // the entry named, or that of the accreditation named; the items also reach the validator's
+      if (has(ACCREDITATION_ENTRY) || has(PARTICIPATION)) {
+        const own = isId(named.accreditation) ? await this.accreditationVs(named.accreditation) : null
+        for (const vs of isId(named.vs) ? [named.vs] : own ? [own] : subj.vs) entries.add(vs)
+      }
       if (has(EXCLUSION)) {
         for (const c of subj.corp) for (const vs of await cur.reads.entriesOfCorporation(c)) entries.add(vs)
         for (const vs of await cur.reads.descendants([...subj.vs], [...subj.corp])) entries.add(vs)
@@ -457,7 +501,8 @@ class Recorder {
     const base = this.eventBase + this.block.events.length
     if (fetches.length === 0) return
     for (const [i, did] of fetches.entries()) {
-      for (const p of await pairsOfDid(this.cur, did)) {
+      const pairs = [...(await pairsOfDid(this.cur, did)), ...(this.prev ? await pairsOfDid(this.prev, did) : [])]
+      for (const p of pairs) {
         for (const b of ['trust', 'credentials', 'presentations', 'services'] as Bit[]) this.src.pair(p, b, base + i)
       }
     }
@@ -477,26 +522,32 @@ class Recorder {
   }
 
   // Per ecosystem whose schema a VTJSC record named before or after it changed at the block, the positions of the fetches
-  // that changed it: those whose material references the record, and that of the DID of the ecosystem, which reads its
-  // records again. Read from the stored records, so that a replayed block gives the same
+  // that changed it: those whose material references the record, and that of the DID of the ecosystem it named, which reads
+  // its records again. Read from the stored records, so that a replayed block gives the same
   private async recordFetches(fetches: readonly string[]): Promise<Map<string, Set<number>>> {
     const { cur, prev } = this
     const out = new Map<string, Set<number>>()
     const changes = await cur.reads.vtjscChanges()
     if (changes.length === 0) return out
     const references = await Promise.all(
-      fetches.map(async (did) => new Set(((await cur.reader.material(did))?.credentials ?? []).map((c) => c.vtjscUrl)))
+      fetches.map(async (did) => {
+        const m = await cur.reader.material(did)
+        // the VTJSC of a credential that is not yet valid is read too
+        const early = (m?.presentations ?? []).flatMap((p) => p.notYetValid)
+        return new Set([...(m?.credentials ?? []), ...early].map((c) => c.vtjscUrl))
+      })
     )
     for (const change of changes) {
-      const named = new Set<string>()
-      for (const id of [change.before, change.after]) {
-        if (id === null) continue
+      const ecosystemOf = async (id: string | null): Promise<string | null> => {
+        if (id === null) return null
         const schema = (await cur.reader.schema(id)) ?? (prev ? await prev.reader.schema(id) : null)
-        if (schema) named.add(schema.ecosystemId)
+        return schema?.ecosystemId ?? null
       }
+      const former = await ecosystemOf(change.before)
+      const named = new Set([former, await ecosystemOf(change.after)].filter((id): id is string => id !== null))
+      const owner = former === null ? null : (await cur.reader.ecosystem(former))?.vsId
+      const identifier = owner ? (await cur.resolver.cx.entry(owner))?.currentVid : undefined
       for (const ecosystemId of named) {
-        const owner = (await cur.reader.ecosystem(ecosystemId))?.vsId
-        const identifier = owner ? (await cur.resolver.cx.entry(owner))?.currentVid : undefined
         for (const [i, did] of fetches.entries()) {
           if (!references[i].has(change.url) && did !== identifier) continue
           const idxs = out.get(ecosystemId) ?? new Set<number>()
@@ -521,7 +572,7 @@ class Recorder {
     }
     const exists = async (v: StreamView | null) => v !== null && ((departed && v === cur) || (await isPair(v, p)))
     const gated = (f: (v: StreamView) => Promise<unknown>) => async (v: StreamView | null) =>
-      v !== null && (await exists(v)) ? f(v) : null
+      v !== null && (await exists(v)) ? orNone(await f(v)) : null
 
     if (sources.has('trust') || sources.has('credentials') || sources.has('identifiers')) {
       const body = await this.body(cur, p)
@@ -530,24 +581,15 @@ class Recorder {
       if (body && sources.has('trust') && !same(this.trustOf(before), this.trustOf(body))) {
         out.set('trust', this.trustPayload(body, p))
       }
-      if (sources.has('credentials') && !same(before?.credentials, body?.credentials)) out.set('credentials', true)
+      if (sources.has('credentials') && !same(unordered(before?.credentials ?? []), unordered(body?.credentials ?? [])))
+        out.set('credentials', true)
       const ids = (b: ResolveBody) => (b ? (b.evidence as Json).identifiers : null)
       if (sources.has('identifiers') && !same(ids(before), ids(body))) out.set('identifiers', true)
     }
-    if (
-      await compare(
-        'presentations',
-        gated((v) => this.materialContent(v, p, 'presentations'))
-      )
-    )
+    const held = async (v: StreamView | null) => ((await exists(v)) ? v : null)
+    if (sources.has('presentations') && (await this.presentationsChanged(await held(prev), await held(cur), p)))
       out.set('presentations', true)
-    if (
-      await compare(
-        'services',
-        gated((v) => this.materialContent(v, p, 'services'))
-      )
-    )
-      out.set('services', true)
+    if (await compare('services', async (v) => this.servicesContent(await held(v), p))) out.set('services', true)
     for (const dep of [false, true]) {
       const bit: Bit = dep ? 'accreditationsDeposit' : 'accreditations'
       if (
@@ -626,6 +668,16 @@ class Recorder {
     return [...by.entries()].sort(([a], [b]) => a - b).map(([i, bits]) => ({ ...this.triggers[i], bits: [...bits] }))
   }
 
+  // The pairs of a corporation that a read does not expand its bits to: their DID does not match their entry at the block
+  private async unmatchedPairs(corporationId: string): Promise<PairRef[]> {
+    const { cur } = this
+    const out: PairRef[] = []
+    for (const vs of await cur.reads.entriesOfCorporation(corporationId))
+      for (const p of await this.envelopePairs(vs))
+        if (!(await matchesOf(cur, p.did)).some((e) => e.vsId === vs)) out.push(p)
+    return out
+  }
+
   // the pair was one at the block before, and the DID matches other entries now but not the entry
   private async departed(p: PairRef): Promise<boolean> {
     if (this.prev === null || (await matchesOf(this.cur, p.did)).length === 0) return false
@@ -683,12 +735,7 @@ class Recorder {
         corporations.push({ corporationId, bit, triggers })
       }
     }
-    // a corporation bit reaches the pairs the corporation owns at the read; the pairs of former identifiers that match no
-    // entry are not among them
-    return {
-      pairs: await expandRecord({ pairs, corporations }, (c) => lastHoldersOfCorporation(this.cur, c)),
-      corporations,
-    }
+    return { pairs: await expandRecord({ pairs, corporations }, (c) => this.unmatchedPairs(c)), corporations }
   }
 }
 

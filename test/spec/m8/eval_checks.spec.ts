@@ -823,6 +823,22 @@ describe('a record that no vtjscs lists (L5970)', () => {
     expect((await probe(world(40, fixed))).failure).toBeNull()
   })
 
+  it('a record once listed is read as it is now, also when its copy resolves no more or names an unlisted schema', async () => {
+    const failed = stored({ vtjscSigner: { code: 'VTJSC_SIGNATURE_INVALID', rule: 'TR-3', unknown: false } })
+    const dropped = (s: State) =>
+      void Object.assign(vtj(s, '3'), { resolves: false, vprRef: null, vprSchemaId: null, digestSri: null })
+    const otherEcosystem = (s: State) => {
+      renamed(s)
+      vtj(s, '3').listedFrom = { '9': 60 }
+    }
+    for (const fixed of [stored(), failed])
+      for (const now of [dropped, otherEcosystem]) {
+        const p = await probe(world(60, fixed, now))
+        expect(p).toMatchObject({ trusted: false, schemaId: null, ecsKind: null })
+        expect(failureOf(p)).toEqual({ rule: 'TR-3', code: 'SCHEMA_NOT_RESOLVED' })
+      }
+  })
+
   it('a record that a vtjscs lists names its schema for the credential only when it is the stored one', async () => {
     const s = world(0, null, renamed)
     expect(failureOf(await probe(s))).toEqual({ rule: 'TR-3', code: 'SCHEMA_NOT_RESOLVED' })

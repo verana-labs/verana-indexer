@@ -8,6 +8,7 @@ import ec from '../../../../src/modules/ec'
 import { vsRowsOf, windowEndOf } from '../../../../src/modules/ec/vs_history'
 import gf from '../../../../src/modules/gf'
 import vs from '../../../../src/modules/vs'
+import { nodeGenesis } from '../../../unit/modules/params/node_genesis'
 import { blockCtx, openTestDb, type TestDb } from '../../core/harness'
 
 const SEC = BigInt(1_000_000_000)
@@ -72,11 +73,12 @@ const params = {
   vs_account_fee_period: '86400s',
 }
 
-const state = (ecosystems: unknown[], versions: unknown[] = [], documents: unknown[] = []) => ({
-  vs: { params, verifiable_services: [service(1, 1), service(2, 1), service(3, 2)] },
-  ec: { ecosystems },
-  gf: { params: { gf_acceptance_grace_min: '2592000s' }, versions, documents },
-})
+const state = (ecosystems: unknown[], versions: unknown[] = [], documents: unknown[] = []) =>
+  nodeGenesis({
+    vs: { params, verifiable_services: [service(1, 1), service(2, 1), service(3, 2)] },
+    ec: { ecosystems },
+    gf: { params: { gf_acceptance_grace_min: '2592000s' }, versions, documents },
+  })
 
 async function seed(height: number, timeNs: bigint, appState: unknown, restart: boolean) {
   const genesis: GenesisInfo = {
@@ -126,7 +128,7 @@ describe('restart reads', () => {
 })
 
 describe('genesis ecosystems', () => {
-  test('E8 E28 each ecosystem is seeded with one GENESIS item, deposit and archived_at null', async () => {
+  test('E8 E28 each ecosystem is seeded with one GENESIS item, creation_fee and archived_at null', async () => {
     await seed(1, GENESIS_TIME, state([ecosystem(1, 1), ecosystem(2, 3, { archived: true })]), false)
     expect(await live('1')).toMatchObject({
       vs_id: '1',
@@ -135,15 +137,21 @@ describe('genesis ecosystems', () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: null,
+      creation_fee: null,
     })
-    expect(await live('2')).toMatchObject({ archived: true, archived_at: null, deposit: null })
+    expect(await live('2')).toMatchObject({ archived: true, archived_at: null, creation_fee: null })
     const items = await genesisItems('ECOSYSTEM')
     expect(items.map((i) => [i.entity_key, i.previous, i.attributes, i.event_type])).toEqual([
       ['1', {}, {}, null],
       ['2', {}, {}, null],
     ])
-    expect(items[0].changes).toMatchObject({ id: '1', vs_id: '1', language: 'en', archived_at: null, deposit: null })
+    expect(items[0].changes).toMatchObject({
+      id: '1',
+      vs_id: '1',
+      language: 'en',
+      archived_at: null,
+      creation_fee: null,
+    })
     expect(items[0].vs_ids).toEqual(['1'])
     expect(items[0].corporation_ids).toEqual(['1'])
   })
@@ -203,6 +211,33 @@ describe('genesis ecosystems', () => {
   })
 })
 
+describe('the fields of the frameworks the export lacks', () => {
+  const deadline = '2026-02-01T00:00:00Z'
+  const world = () => state([ecosystem(1, 1, { acceptance_deadline: deadline })], [gfv(2, 1)], [gfd(3, 2)])
+  const version = () => t.db('governance_framework_version_v').where('entry_id', '2').whereNull('valid_to').first()
+  const document = () => t.db('governance_framework_document_v').where('entry_id', '3').whereNull('valid_to').first()
+
+  test('a first genesis: no document fee, and the version item carries the subject deadline', async () => {
+    await seed(1, GENESIS_TIME, world(), false)
+    expect((await version()).acceptance_deadline).toBe(ns(deadline).toString())
+    expect((await document()).creation_fee).toBeNull()
+    const [gfvItem] = await genesisItems('GOVERNANCE_FRAMEWORK_VERSION')
+    expect(gfvItem.changes.acceptance_deadline).toBe(deadline)
+    expect((await genesisItems('GOVERNANCE_FRAMEWORK_DOCUMENT'))[0].changes.creation_fee).toBeNull()
+  })
+
+  test('a restart keeps the document fee and the deadline, with no item', async () => {
+    await seed(1, GENESIS_TIME, world(), false)
+    const fee = { denom: 'uvna', amount: '7' }
+    await t.db('governance_framework_document_v').where('entry_id', '3').update({ creation_fee: fee })
+    await seed(10, RESTART_TIME, world(), true)
+    expect((await document()).creation_fee).toEqual(fee)
+    expect((await version()).acceptance_deadline).toBe(ns(deadline).toString())
+    expect(await genesisItems('GOVERNANCE_FRAMEWORK_VERSION')).toHaveLength(1)
+    expect(await genesisItems('GOVERNANCE_FRAMEWORK_DOCUMENT')).toHaveLength(1)
+  })
+})
+
 describe('restart from an export', () => {
   const first = async () => {
     await seed(1, GENESIS_TIME, state([ecosystem(1, 1), ecosystem(2, 3)]), false)
@@ -210,24 +245,24 @@ describe('restart from an export', () => {
     await t
       .db('ecosystem_v')
       .where('entry_id', '1')
-      .update({ deposit: { denom: 'uvna', amount: '5' } })
+      .update({ creation_fee: { denom: 'uvna', amount: '5' } })
   }
 
-  test('E26 an equal ecosystem gives no item and keeps its deposit', async () => {
+  test('E26 an equal ecosystem gives no item and keeps its creation fee', async () => {
     await first()
     await seed(10, RESTART_TIME, state([ecosystem(1, 1), ecosystem(2, 3)]), true)
     expect(await genesisItems('ECOSYSTEM')).toHaveLength(2)
-    expect((await live('1')).deposit).toEqual({ denom: 'uvna', amount: '5' })
+    expect((await live('1')).creation_fee).toEqual({ denom: 'uvna', amount: '5' })
   })
 
-  test('E26 a different ecosystem gets a GENESIS item with the exported state and keeps the deposit', async () => {
+  test('E26 a different ecosystem gets a GENESIS item with the exported state and keeps the creation fee', async () => {
     await first()
     await seed(10, RESTART_TIME, state([ecosystem(1, 1, { language: 'fr' }), ecosystem(2, 3)]), true)
     const items = await genesisItems('ECOSYSTEM')
     expect(items).toHaveLength(3)
     expect(items[2]).toMatchObject({ entity_key: '1', height: '10', previous: {} })
     expect(items[2].changes).toMatchObject({ language: 'fr', vs_id: '1' })
-    expect(await live('1')).toMatchObject({ language: 'fr', deposit: { denom: 'uvna', amount: '5' } })
+    expect(await live('1')).toMatchObject({ language: 'fr', creation_fee: { denom: 'uvna', amount: '5' } })
   })
 
   test('E26 the archive time stays while the flag is the same and clears when the export differs', async () => {
@@ -277,7 +312,7 @@ describe('restart from an export', () => {
   test('a new ecosystem in the export is created with its first row at created', async () => {
     await first()
     await seed(10, RESTART_TIME, state([ecosystem(1, 1), ecosystem(2, 3), ecosystem(3, 2)]), true)
-    expect(await live('3')).toMatchObject({ vs_id: '2', deposit: null, archived_at: null })
+    expect(await live('3')).toMatchObject({ vs_id: '2', creation_fee: null, archived_at: null })
     const [row] = await vsRowsOf(t.db, [3], 10)
     expect(row.from).toBe(ns('2026-01-02T00:00:00Z'))
   })

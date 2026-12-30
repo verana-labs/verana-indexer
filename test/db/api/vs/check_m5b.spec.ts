@@ -38,8 +38,9 @@ afterAll(async () => {
   await fx?.close()
 })
 
-const check = async (q: string): Promise<{ status: number; json: Any }> => {
-  const res = await fetch(`${base}/v5/verifiable-service/check?${q}`)
+const check = async (q: string, height?: string): Promise<{ status: number; json: Any }> => {
+  const headers: Record<string, string> = height === undefined ? {} : { 'at-block-height': height }
+  const res = await fetch(`${base}/v5/verifiable-service/check?${q}`, { headers })
   return { status: res.status, json: await res.json() }
 }
 const VALIDATE = 'MSG_TYPE_VALIDATE_ONBOARDING'
@@ -49,11 +50,18 @@ const reasons = async (q: string): Promise<string[]> => (await check(q)).json.re
 
 describe('Validate Onboarding', () => {
   test('a pending entry of the validator is offered the action', async () => {
-    const r = await check(`vs_id=10&msg_type=${VALIDATE}&id=7`)
+    // the block of the renewal request of entry 7, inside its window
+    const entry = await fx.t.db('accreditation_v').where('entry_id', '7').whereNull('valid_to').first()
+    const open = await fx.t.db('blocks').where('time_ns', '>=', entry.modified).min('height as h').first()
+    const r = await check(`vs_id=10&msg_type=${VALIDATE}&id=7`, String(open?.h))
     expect(r.status).toBe(200)
     expect(r.json.reasons).toEqual(['VS_ACCOUNT_NOT_AUTHORIZED'])
     expect(r.json.transaction_required).toBe(true)
     expect(r.json.fees).toBeNull()
+  })
+
+  test('a renewal whose window has ended is WRONG_STATE', async () => {
+    expect(await reasons(`vs_id=10&msg_type=${VALIDATE}&id=7`)).toEqual(['WRONG_STATE', 'VS_ACCOUNT_NOT_AUTHORIZED'])
   })
 
   test('an entry that is already validated is WRONG_STATE', async () => {

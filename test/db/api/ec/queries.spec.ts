@@ -34,7 +34,7 @@ describe('ES-QRY-1 get', () => {
       active_version: row.active_version,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: row.deposit,
+      creation_fee: row.creation_fee,
     })
     expect(reply.json.ecosystem.created).toBe(
       new Date(Number(BigInt(row.created) / 1000000n)).toISOString().replace('.000Z', 'Z')
@@ -315,20 +315,8 @@ describe('A22 ecosystem ids of verifiable services and corporations', () => {
 describe('A21 a string taken or given up in the block of a move', () => {
   const VID = 'did:test:same-block'
   const MOVE = 90
-  let moveItem: string
-  const vsItem = async (id: string, attributes: Record<string, string>, eventType: string) => {
-    const copy = await fx.t.db('activity_items').where({ id: moveItem }).first()
-    await fx.t.db('activity_items').insert({
-      ...copy,
-      id,
-      entity_type: 'VERIFIABLE_SERVICE',
-      entity_key: '13',
-      event_type: eventType,
-      attributes,
-    })
-  }
-  const closedRow = (acquired: number, replaced: number) =>
-    fx.t.db('vid_history').insert({
+  const listed = async (acquired: number, replaced: number): Promise<string[]> => {
+    await fx.t.db('vid_history').insert({
       vs_id: '13',
       vid: VID,
       acquired_at: '1',
@@ -337,53 +325,21 @@ describe('A21 a string taken or given up in the block of a move', () => {
       replaced_height: String(replaced),
       transition_until: '2',
     })
-  const listed = async (): Promise<string[]> =>
-    ids(await fx.get(`${LIST}?vid=${encodeURIComponent(VID)}&include_former=true&limit=1024`, at(150)))
-  const clean = async () => {
-    await fx.t.db('vid_history').where({ vid: VID }).delete()
-    await fx.t.db('activity_items').whereIn('id', ['8000000', '8000001']).delete()
+    try {
+      return ids(await fx.get(`${LIST}?vid=${encodeURIComponent(VID)}&include_former=true&limit=1024`, at(150)))
+    } finally {
+      await fx.t.db('vid_history').where({ vid: VID }).delete()
+    }
   }
 
-  beforeAll(async () => {
-    const item = await fx.t
-      .db('activity_items')
-      .where({ entity_type: 'ECOSYSTEM', entity_key: '1', event_type: 'update_ecosystem', height: String(MOVE) })
-      .first()
-    moveItem = item.id
-  })
-  afterAll(async () => {
-    await clean()
+  test('E15 a string the former entry holds at the end of the block identifies the ecosystem', async () => {
+    expect(await listed(MOVE, 120)).toEqual(['1'])
+    expect(await listed(80, MOVE + 1)).toEqual(['1'])
   })
 
-  test('E15 a string taken by the former entry before the move identifies the ecosystem', async () => {
-    await clean()
-    await closedRow(MOVE, 120)
-    await vsItem('8000000', { vid: VID }, 'create_verifiable_service')
-    await fx.t.db('activity_items').where({ id: moveItem }).update({ id: '8000001' })
-    try {
-      expect(await listed()).toEqual(['1'])
-    } finally {
-      await fx.t.db('activity_items').where({ id: '8000001' }).update({ id: moveItem })
-    }
-  })
-
-  test('E15 a string taken by the former entry after the move does not', async () => {
-    await clean()
-    await closedRow(MOVE, 120)
-    await vsItem('8000000', { vid: VID }, 'create_verifiable_service')
-    expect(await listed()).toEqual([])
-  })
-
-  test('E15 a string given up by the former entry after the move still identifies the ecosystem, before the move it does not', async () => {
-    await clean()
-    await closedRow(80, MOVE)
-    await vsItem('8000000', { former: VID }, 'rotate_verifiable_identifier')
-    expect(await listed()).toEqual(['1'])
-    await fx.t.db('activity_items').where({ id: moveItem }).update({ id: '8000001' })
-    try {
-      expect(await listed()).toEqual([])
-    } finally {
-      await fx.t.db('activity_items').where({ id: '8000001' }).update({ id: moveItem })
-    }
+  test('E15 a string given up in the block, or taken after it, does not', async () => {
+    expect(await listed(80, MOVE)).toEqual([])
+    expect(await listed(MOVE, MOVE)).toEqual([])
+    expect(await listed(MOVE + 1, 120)).toEqual([])
   })
 })

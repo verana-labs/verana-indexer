@@ -20,6 +20,7 @@ import {
   ev,
   listWorld,
   mkAccreditation,
+  mkService,
   point,
   sameInstant,
   svc,
@@ -710,6 +711,18 @@ describe('ecosystems, presentations, services channels', () => {
     })
     expect(ids(keyOut)).toEqual([`${DID.b}|3`])
   })
+  it('a member of a service entry other than id, type and serviceEndpoint changes: services', async () => {
+    const out = await run({
+      mut: (c, p) => {
+        const entry = { id: `${DID.a}#chat`, type: 'DIDCommMessaging', serviceEndpoint: 'https://a.test/x' }
+        ev(p, DID.a).services.push({ ...entry, ...{ priority: 0 } })
+        ev(c, DID.a).services.push({ ...entry, ...{ priority: 1 } })
+      },
+      block: { fetches: [DID.a] },
+      channels: ['services'],
+    })
+    expect(ids(out)).toEqual([`${DID.a}|2`])
+  })
   it('channels other than trust, statistics and service carry a signal only (a boolean)', async () => {
     const out = await run({
       mut: (c) => {
@@ -1260,5 +1273,173 @@ describe('order of envelopes and of triggers (A12)', () => {
       channels: ['statistics'],
     })
     expect(out[0].triggers[0].txHash).toBeNull()
+  })
+})
+
+describe('the sources of a block that are not on the pair of the event or of the fetch', () => {
+  const A2 = 'did:web:a2.test'
+  const NINE = 'did:web:nine.test'
+  // entry 2 left DID.a at block 50 for A2, in a window until `until`; entry 9 has its own identifier
+  const rotated = (until: string) => {
+    const s = baseline()
+    svc(s, '2').vids = [
+      { vid: DID.a, acquiredHeight: 10, replacedHeight: 50, transitionUntil: until },
+      { vid: A2, acquiredHeight: 50, replacedHeight: null, transitionUntil: null },
+    ]
+    s.services.push(mkService('9', '3', NINE))
+    return s
+  }
+  // entry 9 has DID.a from `height`
+  const takenBy9 = (until: string, height: number) => {
+    const s = rotated(until)
+    svc(s, '9').vids = [
+      { vid: NINE, acquiredHeight: 10, replacedHeight: height, transitionUntil: T(height) },
+      { vid: DID.a, acquiredHeight: height, replacedHeight: null, transitionUntil: null },
+    ]
+    return s
+  }
+  const web = (s: State) =>
+    ev(s, DID.a).services.push({ id: `${DID.a}#web`, type: 'LinkedDomains', serviceEndpoint: 'https://a.test' })
+
+  it('a fetch at the block where the window of a pair ends, the DID current of another entry: the pair that departs has it too', async () => {
+    const out = await run({
+      prev: () => takenBy9(T(100), 60),
+      cur: () => takenBy9(T(100), 60),
+      mut: web,
+      block: { fetches: [DID.a] },
+      channels: ['trust', 'services'],
+    })
+    expect(set(pairOf(out, DID.a, '2'))).toEqual(['services', 'trust'])
+    expect(pairOf(out, DID.a, '2').trust).toMatchObject({ vsId: '2', match: null })
+    expect(set(pairOf(out, DID.a, '9'))).toEqual(['services'])
+  })
+
+  it.each([
+    ['in its window', T(200)],
+    ['after its window', T(60)],
+  ])('a GENESIS item that gives an entry the string another entry held, %s: identifiers of the former holder', async (_label, until) => {
+    const genesis = [
+      { entityType: 'VERIFIABLE_SERVICE', vsIds: ['9'], corporationIds: ['3'], ecosystemIds: [], digests: [] },
+    ]
+    const out = await run({
+      prev: () => rotated(until),
+      cur: () => takenBy9(until, 100),
+      block: { genesis },
+      channels: ['identifiers'],
+    })
+    expect(ids(out)).toEqual([`${DID.a}|2`, `${DID.a}|9`, `${NINE}|9`])
+    for (const e of out) expect(e.triggers.map((t: any) => t.kind)).toEqual(['GENESIS'])
+  })
+
+  it('an event of an entry is no source of the trust of its validator, whose credential ends at the block', async () => {
+    const ending = () => {
+      const s = baseline()
+      cr(s, 'sc-a').validUntil = T(100)
+      return s
+    }
+    const started = E('ac', 'start_onboarding', { vs_id: '4', accreditation_id: '77', schema_id: '1' })
+    const at = (vsIds: string[]) =>
+      run({ prev: ending, cur: ending, block: { events: [{ ...started, vsIds }] }, channels: ['trust', 'credentials'] })
+    expect(await at(['4', '2'])).toEqual([])
+    // the entry of the event has it
+    const own = { ...started, attrs: { ...started.attrs, vs_id: '2' } }
+    const out = await run({ prev: ending, cur: ending, block: { events: [own] }, channels: ['trust', 'credentials'] })
+    expect(ids(out)).toEqual([`${DID.a}|2`])
+  })
+
+  it.each([
+    ['renew_onboarding', {}],
+    ['validate_onboarding', { effective_from: '2026-01-01T00:00:00Z' }],
+    ['set_accreditation_effective_until', { effective_until: '2027-01-01T00:00:00Z' }],
+  ])('%s, which names only the accreditation, is no source for the entry of its validator', async (type, attrs) => {
+    const under = () => {
+      const s = baseline()
+      cr(s, 'sc-a').validUntil = T(100)
+      s.accreditations.push(
+        mkAccreditation('10', '2', '4', 'ISSUER_GRANTOR'),
+        mkAccreditation('11', '4', '4', 'ISSUER', { validatorAccreditationId: '10' })
+      )
+      return s
+    }
+    const of = (accreditation_id: string) =>
+      run({
+        prev: under,
+        cur: under,
+        block: { events: [{ ...E('ac', type, { accreditation_id, ...attrs }), vsIds: ['4', '2'] }] },
+        channels: ['trust', 'credentials'],
+      })
+    expect(await of('11')).toEqual([])
+    // the entry of the accreditation has it
+    expect(ids(await of('10'))).toEqual([`${DID.a}|2`])
+  })
+
+  it('the same credentials and services in another order are no change', async () => {
+    const out = await run({
+      prev: () => {
+        const s = baseline()
+        web(s)
+        return s
+      },
+      mut: (c) => {
+        web(c)
+        ev(c, DID.a).credentials.reverse()
+        ev(c, DID.a).presentations.reverse()
+        ev(c, DID.a).services.reverse()
+      },
+      block: { fetches: [DID.a] },
+    })
+    expect(out).toEqual([])
+  })
+
+  it('a record first read for a credential not yet valid: presentations of the Ecosystem DID', async () => {
+    const row = {
+      serviceId: `${DID.a}#vpr-schemas-9-vtc-vp`,
+      endpoint: 'https://a.test/vp/9.json',
+      fetched: true,
+      signatureValid: true,
+      error: null,
+      credentialKeys: [],
+      notYetValid: [{ id: 'urn:uuid:1', validFrom: T(300), vtjscUrl: vtj(withProbe(), '3').url }],
+    }
+    const probed = () => {
+      const s = withProbe()
+      ev(s, DID.a).presentations.push(row)
+      return s
+    }
+    const out = await run({
+      prev: probed,
+      cur: probed,
+      mut: (c) => {
+        vtj(c, '3').digestSri = 'sha384-changed'
+      },
+      block: { fetches: [DID.a] },
+      channels: ['presentations'],
+      selector: { dids: [DID.ecs] },
+    })
+    expect(ids(out)).toEqual([`${DID.ecs}|1`])
+    expect(out[0].triggers).toEqual([{ kind: 'FETCH', event: null, txHash: null, did: DID.a }])
+  })
+
+  it('a record an Ecosystem DID reads again and that now names a schema of another ecosystem: presentations of both', async () => {
+    const two = () => {
+      const s = withProbe()
+      s.services.push(mkService('8', '1', 'did:web:eco8.test'))
+      s.ecosystems.push({ ...s.ecosystems[0], id: '8', vsId: '8', vsHistory: [] })
+      s.schemas.push({ ...s.schemas[0], id: '80', ecosystemId: '8' })
+      return s
+    }
+    const out = await run({
+      prev: two,
+      cur: two,
+      mut: (c) => {
+        const record = vtj(c, '3')
+        record.vprRef = (record.vprRef as string).replace(/[0-9]+$/, '80')
+        record.signerDid = 'did:web:eco8.test'
+        record.listedFrom = { '8': 100 }
+      },
+      block: { fetches: [DID.ecs] },
+      channels: ['presentations'],
+    })
+    expect(ids(out)).toEqual([`${DID.ecs}|1`, 'did:web:eco8.test|8'])
   })
 })

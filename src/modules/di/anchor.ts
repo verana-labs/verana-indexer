@@ -1,5 +1,5 @@
 import { writeEntity } from '../../core/activity/write_entity'
-import type { ActivityItem, Fields, HandlerCtx } from '../../core/types'
+import type { ActivityItem, Coin, Fields, HandlerCtx } from '../../core/types'
 import { endDigest, isDue, liveDigest } from './end'
 import { DIGEST, type DigestSource } from './entities'
 import { armDigestExpiry } from './expiry'
@@ -15,6 +15,8 @@ export interface DigestInput {
   source: Exclude<DigestSource, 'GENESIS'>
   // the exchange record that created the row, for an issuance
   anchoringRecordId: number | null
+  // paid by `store_digest` only
+  creationFee?: Coin | null
 }
 
 // The whole state of a new row: nothing revoked, nothing ended
@@ -30,6 +32,7 @@ export function newDigestFields(input: DigestInput, height: number): Fields {
     source: input.source,
     created_height: height,
     anchoring_record_id: input.anchoringRecordId,
+    creation_fee: input.creationFee ?? null,
     revoked_height: null,
     revoked_tx_hash: null,
     revoked_by_corporation_id: null,

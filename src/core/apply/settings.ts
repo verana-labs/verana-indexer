@@ -2,7 +2,6 @@ export interface ApplierSettings {
   chainRpc: string
   previousChainRpc: string
   genesisFile: string
-  vprId: string
   partitionStep: number
   commitBlocks: number
   commitMs: number
@@ -23,7 +22,6 @@ export function applierSettings(env: NodeJS.ProcessEnv = process.env): ApplierSe
     chainRpc: env.CHAIN_RPC || env.RPC_ENDPOINT || '',
     previousChainRpc: env.PREVIOUS_CHAIN_RPC || '',
     genesisFile: env.GENESIS_FILE || '',
-    vprId: env.VPR_ID || '',
     partitionStep: int(env.PARTITION_STEP, 1_000_000),
     commitBlocks: int(env.APPLY_COMMIT_BLOCKS, 500),
     commitMs: int(env.APPLY_COMMIT_MS, 2000),

@@ -1,7 +1,6 @@
 // The checks of a credential (IDX-VT-EVAL-3) as data: their order, what each one needs and fails with when an input is
 // missing, and whether it counts in the names rule. The tests themselves are in credential.ts. Reordering checks,
-// moving a failure code or moving an exclusion position is a change of one line here. The rule ids TR-2 and TR-3 follow
-// the indexer spec as it states them; only verifiable-trust-spec#94, still open, words them.
+// moving a failure code or moving an exclusion position is a change of one line here.
 import type { FailureCode } from './types'
 
 export type CheckId =

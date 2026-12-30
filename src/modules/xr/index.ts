@@ -5,6 +5,7 @@ import { seedXr, seedXrRows } from './genesis'
 import {
   createExchangeRate,
   grantExchangeRateAuthorization,
+  rescaleExchangeRate,
   revokeExchangeRateAuthorization,
   setExchangeRateState,
   updateExchangeRate,
@@ -15,6 +16,7 @@ const handlers = {
   'xr/update_module_parameters': xrUpdateParams,
   'xr/create_exchange_rate': createExchangeRate,
   'xr/update_exchange_rate': updateExchangeRate,
+  'xr/rescale_exchange_rate': rescaleExchangeRate,
   'xr/set_exchange_rate_state': setExchangeRateState,
   'xr/grant_exchange_rate_authorization': grantExchangeRateAuthorization,
   'xr/revoke_exchange_rate_authorization': revokeExchangeRateAuthorization,

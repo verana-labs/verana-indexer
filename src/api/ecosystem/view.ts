@@ -1,10 +1,10 @@
-import { encodeInt64, encodeTimeNs } from '../../core/encode'
+import { encodeInt64 } from '../../core/encode'
 import { columnOf, persistedFields } from '../../core/store/entity_table'
 import { fromDb } from '../../core/store/values'
 import type { Fields, Json } from '../../core/types'
 import { readScopeCounters } from '../../modules/ac/derived/u2_counters'
 import { ECOSYSTEM } from '../../modules/ec/entities'
-import { vsRowsOf } from '../../modules/ec/vs_history'
+import { vsRowBody, vsRowsOf } from '../../modules/ec/vs_history'
 import { fiatValue } from '../../modules/td/rounding'
 import { countersAt } from '../exchange/counters'
 import { atHeight, type Body, modifiedOf, type RouteCtx } from '../framework'
@@ -21,9 +21,6 @@ export const fieldsOfRow = (row: Row): Fields => {
   return fields
 }
 
-const time = (ns: bigint | null): string | null => (ns === null ? null : encodeTimeNs(ns, 'sub'))
-const height = (h: number | null): string | null => (h === null ? null : encodeInt64(h))
-
 // Versions of a table in force at the response block
 export const versions = (ctx: RouteCtx, table: string, alias: string) =>
   atHeight(ctx.db(`${table} as ${alias}`), ctx.view, { alias, current: true })
@@ -33,15 +30,7 @@ async function historyOf(ctx: RouteCtx, ids: string[]): Promise<Map<string, Body
   const out = new Map<string, Body[]>()
   for (const row of await vsRowsOf(ctx.db, ids, ctx.height)) {
     const list = out.get(String(row.ecosystemId)) ?? []
-    list.push({
-      ecosystem_id: String(row.ecosystemId),
-      vs_id: String(row.vsId),
-      from: time(row.from),
-      from_height: height(row.fromHeight),
-      until: time(row.until),
-      until_height: height(row.untilHeight),
-      transition_until: time(row.transitionUntil),
-    })
+    list.push(vsRowBody(row))
     out.set(String(row.ecosystemId), list)
   }
   return out
@@ -140,7 +129,7 @@ export async function renderEcosystems(ctx: RouteCtx, rows: Row[]): Promise<Body
       corporation_id: entry ? encodeInt64(String(entry.corporation_id)) : null,
       modified: modifiedOf(fields),
       archived_at: encoded(fields, 'archived_at'),
-      deposit: encoded(fields, 'deposit'),
+      creation_fee: encoded(fields, 'creation_fee'),
       ecosystem_vs_history: history.get(String(r.entry_id)) ?? [],
       issued: exchanged.get(String(r.entry_id))?.issued ?? 0,
       verified: exchanged.get(String(r.entry_id))?.verified ?? 0,

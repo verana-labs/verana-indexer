@@ -20,6 +20,8 @@ const RATE_FIELDS = [
   'quote_asset',
   'rate',
   'rate_scale',
+  'anchor_rate',
+  'anchor_epoch',
   'validity_duration',
   'expires',
   'state',

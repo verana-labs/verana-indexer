@@ -220,7 +220,15 @@ export interface ProofSpec {
   verificationMethod: string | null
   key: string | null
   // every verification method the proofs used, when there are several; `verificationMethod` and `key` are the first
-  keys?: { verificationMethod: string; key: string }[]
+  keys?: KeyUseSpec[]
+}
+
+// A verification method a proof used, with its two dates
+export interface KeyUseSpec {
+  verificationMethod: string
+  key: string
+  expires?: Iso | null
+  revoked?: Iso | null
 }
 
 export interface CredentialSpec {
@@ -255,12 +263,14 @@ export interface PresentationSpec {
   fetchedAtBlock?: number | null
   fetchedAtTime?: Iso | null
   signatureValid: boolean | null
+  // the verification methods its proofs verified with, when signed; `{did}#k1` without dates when absent
+  proofKeys?: KeyUseSpec[]
   error: FetchErrorCode | null
   credentialKeys: string[]
   // every credential id it carries, those disregarded included; the ids of `credentialKeys` when absent
   credentialIds?: (string | null)[]
   // the credentials it carries that are disregarded for a `validFrom` later than the time of the fetch
-  notYetValid?: { id: string | null; validFrom: Iso }[]
+  notYetValid?: { id: string | null; validFrom: Iso; vtjscUrl?: string }[]
 }
 
 // The own evaluation of one DID in force at the block (IDX-VT-EVAL-12)
@@ -270,6 +280,10 @@ export interface EvaluationSpec {
   didDocumentError: FetchErrorCode | null
   // verification methods the DID Document in force lists
   keys: string[]
+  // methods the document holds outside `assertionMethod`
+  otherKeys?: string[]
+  // the dates of those that have one, by method id
+  keyDates?: Record<string, { expires?: Iso | null; revoked?: Iso | null }>
   // service entries that are not LinkedVerifiablePresentation
   services: { id: string; type: string | string[]; serviceEndpoint: unknown }[]
   presentations: PresentationSpec[]
@@ -325,6 +339,9 @@ export interface EventSpec {
   type: string
   txHash: string | null
   attrs: Record<string, string>
+  // the entries and corporations its items route to
+  vsIds?: string[]
+  corporationIds?: string[]
 }
 
 // What happened at the block: the entities the GENESIS items name by entity type (a genesis block only), events in

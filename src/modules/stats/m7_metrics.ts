@@ -18,10 +18,10 @@ export function addCorporationCounted(ctx: MetricsCtx): void {
   addAll(ctx, [GLOBAL], 'corporations', 1)
 }
 
-// create_corporation: the corporation and its own service entry
-export function addCorporationCreated(ctx: MetricsCtx): void {
+// create_corporation: the corporation, and its own service entry when it was created with an identifier
+export function addCorporationCreated(ctx: MetricsCtx, hasEntry: boolean): void {
   addCorporationCounted(ctx)
-  addAll(ctx, [GLOBAL], 'verifiable_services', 1)
+  if (hasEntry) addAll(ctx, [GLOBAL], 'verifiable_services', 1)
 }
 
 // register_verifiable_service

@@ -42,14 +42,13 @@ export const RESOLVER = set(
   'co/create_corporation'
 )
 
-// The owner corporation changes
+// The owner corporation changes; a document added belongs to a version that is not active yet, here and in ECOSYSTEM
 export const CORPORATION = set(
   'co/update_corporation',
   'co/set_sponsor',
   'de/revoke_sponsorship',
   'gf/accept_governance_framework_version',
   'gf/increase_active_governance_framework_version',
-  'gf/add_governance_framework_document',
   'td/slash_trust_deposit',
   'td/repay_slash',
   'td/set_corporation_exclusion',
@@ -83,7 +82,6 @@ export const ECOSYSTEM = set(
   'cs/create_credential_schema',
   'cs/update_credential_schema',
   'cs/archive_credential_schema',
-  'gf/add_governance_framework_document',
   'gf/increase_active_governance_framework_version'
 )
 
@@ -104,11 +102,7 @@ export const DIGEST = set('di/revoke_digest', 'ac/credential_issuance')
 // The events that create or change an entity of a seeded type: a GENESIS item of that type is a source of the channels
 // these events are a source of, and of no other. A type that no event of a channel changes is absent.
 const BAR = set(...PARTICIPATION, ...EXCLUSION)
-const GOVERNANCE = set(
-  'gf/accept_governance_framework_version',
-  'gf/increase_active_governance_framework_version',
-  'gf/add_governance_framework_document'
-)
+const GOVERNANCE = set('gf/accept_governance_framework_version', 'gf/increase_active_governance_framework_version')
 const TRUST_DEPOSIT = set(
   'td/mint_trust_units',
   'td/slash_trust_deposit',

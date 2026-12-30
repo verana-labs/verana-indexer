@@ -15,7 +15,7 @@ type Row = Record<string, unknown>
 
 const SUBMITTED = 'PROPOSAL_STATUS_SUBMITTED'
 const ACCEPTED = 'PROPOSAL_STATUS_ACCEPTED'
-const SUCCESS = 'PROPOSAL_EXECUTOR_RESULT_SUCCESS'
+const NOT_RUN = 'PROPOSAL_EXECUTOR_RESULT_NOT_RUN'
 
 export const time = (raw: unknown): string => encodeTimeNs(BigInt(String(raw)), 'sub')
 export const idOrNull = (raw: unknown): string | null => (raw === null || raw === undefined ? null : String(raw))
@@ -136,7 +136,7 @@ export async function proposalBodies(ctx: RouteCtx, rows: Row[], voteOf: string 
     const tally: TallyResult = live(status) ? tallyVotes(counted) : (r.final_tally_result as TallyResult)
     const policy = group ? parsePolicy(group.decision_policy) : null
     const submit = BigInt(String(r.submit_time))
-    const waiting = status === SUBMITTED || (status === ACCEPTED && r.executor_result !== SUCCESS)
+    const waiting = status === SUBMITTED || (status === ACCEPTED && r.executor_result === NOT_RUN)
     const body: Body = {
       id: String(r.id),
       group_policy_address: r.group_policy_address,

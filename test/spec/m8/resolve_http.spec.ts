@@ -308,14 +308,14 @@ describe('evidence', () => {
     expect(sc.subject).toMatchObject({ did: DID.a, vsId: '2', match: 'CURRENT' })
   })
 
-  it('evidence.verificationMethods lists the assertionMethod methods with id and digestSri (L6083)', async () => {
+  it('evidence.verificationMethods lists the assertionMethod methods with id, digestSri and dates (L6210)', async () => {
     const res = await resolve({ did: DID.a, evidence: true })
     expect(res.json.evidence.verificationMethods).toEqual([
-      { id: `${DID.a}#k1`, digestSri: modelDigest(`${DID.a}#k1`) },
+      { id: `${DID.a}#k1`, digestSri: modelDigest(`${DID.a}#k1`), expires: null, revoked: null },
     ])
   })
 
-  it('evidence.vtjscs of an Ecosystem DID holds the records of its schemas, archived included, by url (L6084)', async () => {
+  it('evidence.vtjscs of an Ecosystem DID holds the records of its schemas, archived included, by url (L6211)', async () => {
     const res = await resolve({ did: DID.ecs, evidence: true })
     conforms('response', undefined, res.json)
     expect(res.json.evidence.vtjscs).toEqual(
@@ -325,7 +325,9 @@ describe('evidence', () => {
         digestSriMatches: true,
         issuer: DID.ecs,
         proofFailure: null,
-        verificationMethod: { id: `${DID.ecs}#k1`, digestSri: modelDigest(`${DID.ecs}#k1`) },
+        verificationMethods: [
+          { id: `${DID.ecs}#k1`, digestSri: modelDigest(`${DID.ecs}#k1`), expires: null, revoked: null },
+        ],
         error: null,
       }))
     )

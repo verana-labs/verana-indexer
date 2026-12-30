@@ -63,7 +63,7 @@ describe('registry shape helper', () => {
       'IndexerVersion',
       {
         app_version: '5.0.0',
-        spec_version: '5.0.0-draft.1',
+        spec_version: '5.0.0-draft.2',
         environment: { network: { chain_id: 'c', app_name: 'veranad', node_version: '1', cosmos_sdk_version: '0.54' } },
       },
       M1B

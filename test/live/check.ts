@@ -47,6 +47,7 @@ async function main(): Promise<void> {
     const versions = (
       await db.raw(
         `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'entry_id'
          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE '%\\_v' ORDER BY 1`
       )
     ).rows as { relname: string }[]

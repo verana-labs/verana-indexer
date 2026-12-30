@@ -1,4 +1,4 @@
-// Every JSON example of the spec that the vendored schemas cover validates against them (spec 3ce1f15)
+// Every JSON example of the spec that the vendored schemas cover validates against them (spec 70385d7)
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ValidateFunction } from 'ajv/dist/2020'
@@ -13,7 +13,7 @@ interface Example {
 }
 
 const examples = JSON.parse(
-  readFileSync(path.join(process.cwd(), 'test', 'fixtures', 'v5', 'examples', 'spec-3ce1f15.json'), 'utf8')
+  readFileSync(path.join(process.cwd(), 'test', 'fixtures', 'v5', 'examples', 'spec-70385d7.json'), 'utf8')
 ) as Example[]
 
 const find = (line: number): Example => {
@@ -70,10 +70,10 @@ describe('the JSON examples of the spec', () => {
   })
 })
 
-describe('what the 3ce1f15 schemas add', () => {
-  const block = (): any => copy(find(6723).example)
+describe('what the 70385d7 schemas add', () => {
+  const block = (): any => copy(find(6917).example)
 
-  it('a block message names the first block of the WL-ECS version in force (L6898)', () => {
+  it('a block message names the first block of the WL-ECS version in force (L7092)', () => {
     const v = validator('changes', 'BlockMessage')
     expect(check(v, block())).toBe(true)
     const without = block()
@@ -83,17 +83,17 @@ describe('what the 3ce1f15 schemas add', () => {
     expect(check(v, { ...block(), ecsWhitelistFromHeight: null })).toBe(false)
   })
 
-  it('each block of a List Changes response names it too (L6930)', () => {
+  it('each block of a List Changes response names it too (L7124)', () => {
     const v = validator('changes', 'ListChangesResponse')
-    const page = copy(find(6841).example) as any
+    const page = copy(find(7035).example) as any
     expect(check(v, page)).toBe(true)
     delete page.blocks[0].ecsWhitelistFromHeight
     expect(check(v, page)).toBe(false)
   })
 
-  it('a presentation carries the block and time of its fetch, null when it was not fetched (L6116)', () => {
+  it('a presentation carries the block and time of its fetch, null when it was not fetched (L6241)', () => {
     const v = validator('response', 'Presentation')
-    const fetched = copy((find(6162).example as any).presentations[0])
+    const fetched = copy((find(6287).example as any).presentations[0])
     expect(check(v, fetched)).toBe(true)
     for (const member of ['fetchedAtBlock', 'fetchedAtTime']) {
       const missing = copy(fetched)
@@ -108,6 +108,7 @@ describe('what the 3ce1f15 schemas add', () => {
       fetchedAtBlock: null,
       fetchedAtTime: null,
       signatureValid: null,
+      verificationMethods: null,
       credentialIds: [],
       error: 'UNREACHABLE',
     }
@@ -128,9 +129,9 @@ describe('what the 3ce1f15 schemas add', () => {
     expect(check(v, { rule: 'TR-2', code: 'CREDENTIAL_DATE_OTHER' })).toBe(false)
   })
 
-  it('match is null when the entry held the DID and no longer matches it (L6585)', () => {
+  it('match is null when the entry held the DID and no longer matches it (L6778)', () => {
     const v = validator('changes', 'TrustChange')
-    const trust = copy(find(6723).example as any).changes.find((c: any) => c.trust && c.trust.match === undefined).trust
+    const trust = copy(find(6917).example as any).changes.find((c: any) => c.trust && c.trust.match === undefined).trust
     expect(check(v, trust)).toBe(true)
     expect(check(v, { ...trust, match: null })).toBe(true)
     expect(check(v, { ...trust, match: null, transitionUntil: '2026-12-02T00:00:00Z' })).toBe(false)

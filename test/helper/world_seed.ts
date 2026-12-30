@@ -28,7 +28,7 @@ import type {
 } from '../spec/m8/_contract'
 import { documentOf, identityOf, instantNs, modelDigest, modelMethod, schemaTextOf, timeAt } from '../spec/m8/_world'
 import { notifyProcessed, startApi, syncRecording } from './api_harness'
-import { fetchOf, presentedIds, storedSchemaOf, storedVtjsc } from './m8_seams'
+import { digestSriOf, fetchOf, keyOfModel, presentedIds, storedSchemaOf, storedVtjsc } from './m8_seams'
 
 type Row = Record<string, unknown>
 
@@ -322,7 +322,7 @@ export async function seedWorld(db: Knex, timeline: Timeline): Promise<SeedRepor
             active_version: e.activeVersion,
             acceptance_deadline: ns(graceDeadline(s, e.id)),
             archived_at: e.archived ? ns(e.created) : null,
-            deposit: null,
+            creation_fee: null,
             modified: ns(e.created),
           },
         })
@@ -800,11 +800,11 @@ async function seedMaterial(
   for (const v of evals) {
     const e = v.extra as EvaluationSpec
     let artifact: string | null = null
-    if (e.keys.length > 0) {
+    if (e.keys.length + (e.otherKeys?.length ?? 0) > 0) {
       const doc = {
         '@context': ['https://www.w3.org/ns/did/v1'],
         id: e.did,
-        verificationMethod: e.keys.map(modelMethod),
+        verificationMethod: [...e.keys, ...(e.otherKeys ?? [])].map(modelMethod),
         assertionMethod: e.keys,
       }
       const bytes = Buffer.from(JSON.stringify(doc), 'utf8')
@@ -854,7 +854,16 @@ async function seedMaterial(
           fetchedAtBlock: fetchOf(clockOf, e, p).fetchedAtBlock,
           fetchedAtTime: fetchOf(clockOf, e, p).fetchedAtTime?.toString() ?? null,
           credentialIds: presentedIds(e, p),
-          notYetValid: (p.notYetValid ?? []).map((n) => ({ id: n.id, validFromNs: ns(n.validFrom) })),
+          notYetValid: (p.notYetValid ?? []).map((n) => ({
+            id: n.id,
+            digestSri: digestSriOf(n.id ?? ''),
+            validFromNs: ns(n.validFrom),
+            vtjscUrl: n.vtjscUrl ?? null,
+          })),
+          proofKeys:
+            p.fetched && p.signatureValid === true
+              ? (p.proofKeys ?? [{ verificationMethod: `${e.did}#k1`, key: `${e.did}#k1` }]).map(keyOfModel)
+              : null,
         }),
       })
     })
@@ -879,29 +888,43 @@ async function seedMaterial(
         proof_error: null,
         proof_method: c.proof.verificationMethod,
         proof_key: c.proof.key === null ? null : modelDigest(c.proof.key),
+        proof_keys: c.proof.keys ? jsonOf(c.proof.keys.map(keyOfModel)) : null,
         vtjsc_schema_id: storedSchemaOf(stateAt(v.from), vprId, c),
         unlisted: c.unlisted === undefined || c.unlisted === null ? null : jsonOf(c.unlisted),
         detail: jsonOf({
           document: documentOf(c),
+          digestSri: digestSriOf(identityOf(c)),
           datesValid: c.datesValid ?? true,
           validFromNs: ns(c.validFrom),
           validUntilNs: ns(c.validUntil),
         }),
       })
-      const own = e.presentations.some(
+      const own = e.presentations.filter(
         (p) =>
           p.credentialKeys.includes(c.key) &&
           p.fetched &&
           p.signatureValid === true &&
           SELF_PRESENTATION.test(p.serviceId)
       )
-      if (own && c.vtjscUrl !== null) {
+      if (own.length > 0 && c.vtjscUrl !== null) {
         const schemaId = storedSchemaOf(stateAt(v.from), vprId, c)
-        presented.set(`${c.vtjscUrl}|${schemaId}|${e.did}|${v.from}`, {
+        const unlisted = c.unlisted ?? null
+        const ends: (bigint | null)[] = own.map((p) => {
+          const dates = (p.proofKeys ?? []).flatMap((k) => [k.expires, k.revoked]).flatMap((d) => (d ? [ns(d)] : []))
+          return dates.map((d) => BigInt(d as string)).sort((a, b) => (a < b ? -1 : 1))[0] ?? null
+        })
+        const key = [c.vtjscUrl, schemaId, e.did, v.from, unlisted !== null, unlisted?.schemaId ?? null].join('|')
+        const held = presented.get(key)
+        if (held) ends.push(held.keys_end_ns === null ? null : BigInt(held.keys_end_ns as string))
+        const end = ends.includes(null) ? null : (ends as bigint[]).sort((a, b) => (a < b ? 1 : -1))[0]
+        presented.set(key, {
           url: c.vtjscUrl,
           schema_id: schemaId,
           did: e.did,
           eval_from: String(v.from),
+          unlisted: unlisted !== null,
+          unlisted_schema_id: unlisted?.schemaId ?? null,
+          keys_end_ns: end === null ? null : String(end),
         })
       }
       if (c.issuerDid !== null) {
@@ -944,6 +967,7 @@ async function seedMaterial(
             proof_error: null,
             proof_method: r.proof.verificationMethod,
             proof_key: r.proof.key === null ? null : modelDigest(r.proof.key),
+            proof_keys: r.proof.keys ? jsonOf(r.proof.keys.map(keyOfModel)) : null,
             detail: jsonOf({}),
           },
         })
@@ -1085,7 +1109,8 @@ export async function advance(api: Api, snapshot: Snapshot): Promise<void> {
   w.timeline.snapshots.push(snapshot)
   w.timeline.head = snapshot.height
   await w.db.transaction(async (trx) => {
-    await trx.raw(`TRUNCATE ${w.seeded.map((t) => `"${t}"`).join(', ')}`)
+    // TRUNCATE would lock out the readers of the live streams
+    await trx.raw(w.seeded.map((t) => `DELETE FROM "${t}"`).join(';'))
     await seedWorld(trx, w.timeline)
     await recordSnapshot(trx, snapshot)
   })

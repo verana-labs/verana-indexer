@@ -155,7 +155,7 @@ describe('a reference that points to nothing (L5825)', () => {
   })
 })
 
-describe('definitions and dependencies are no 2020-12 keywords (L5832)', () => {
+describe('members of earlier drafts (L5862)', () => {
   it('definitions holds no subschema: a reference into it points to nothing', () => {
     expect(
       fails(doc({ definitions: { n: { type: 'integer' } }, properties: { a: { $ref: '#/definitions/n' } } }))
@@ -166,10 +166,32 @@ describe('definitions and dependencies are no 2020-12 keywords (L5832)', () => {
     expect(fails(doc({ definitions: { n: { $anchor: 'k' } }, properties: { a: { $ref: '#k' } } }))).toBe(true)
   })
 
-  it('dependencies asserts nothing', () => {
-    const schema = doc({ dependencies: { a: ['b'] } })
-    expect(passes(schema, { a: 1 })).toBe(true)
-    expect(passes(doc({ dependencies: { a: { required: ['b'] } } }), { a: 1 })).toBe(true)
+  it.each([
+    'definitions',
+    'dependencies',
+    '$recursiveAnchor',
+    '$recursiveRef',
+  ])('a member %s of the root or of a subschema fails, whatever its value (L5862)', (name) => {
+    for (const value of [{}, true, null, '#', 1, []]) {
+      expect(fails(doc({ [name]: value }))).toBe(true)
+      expect(fails(doc({ properties: { a: { [name]: value } } }))).toBe(true)
+      expect(fails(doc({ $defs: { d: { allOf: [{ [name]: value }] } } }))).toBe(true)
+    }
+  })
+
+  it.each([
+    'definitions',
+    'dependencies',
+    '$recursiveAnchor',
+    '$recursiveRef',
+  ])('a property named %s, or the member inside a data value, is not concerned (L5868)', (name) => {
+    expect(clean(doc({ properties: { [name]: { type: 'string' } } }))).toBe(true)
+    expect(clean(doc({ const: { [name]: {} } }))).toBe(true)
+    expect(clean(doc({ 'x-ext': { [name]: {} } }))).toBe(true)
+  })
+
+  it('a $recursiveRef string outside the schema fails at any depth (L5868)', () => {
+    expect(fails(doc({ const: { $recursiveRef: 'https://x.test/s' } }))).toBe(true)
   })
 
   it('dependentRequired and dependentSchemas still apply', () => {

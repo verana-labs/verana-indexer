@@ -5,7 +5,9 @@
 import { withinLimit } from './linear_regexp'
 
 type Json = Record<string, unknown>
+export type Subschema = Json | boolean
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isSubschema = (v: unknown): v is Subschema => isObject(v) || typeof v === 'boolean'
 
 // The keywords of JSON Schema 2020-12 whose value is a subschema, a list of them, or a map to them
 const SINGLE = [
@@ -27,20 +29,29 @@ const MAP = ['properties', 'patternProperties', 'dependentSchemas', '$defs']
 const SAME_SINGLE = ['not', 'if', 'then', 'else']
 const SAME_LIST = ['allOf', 'anyOf', 'oneOf']
 const SAME_MAP = ['dependentSchemas']
+// those that apply a subschema to an item, a member or a member name of the instance
+const INSIDE_SINGLE = [
+  'additionalProperties',
+  'items',
+  'contains',
+  'propertyNames',
+  'unevaluatedItems',
+  'unevaluatedProperties',
+]
+const INSIDE_LIST = ['prefixItems']
+const INSIDE_MAP = ['properties', 'patternProperties']
 
 const REFERENCES = ['$ref', '$dynamicRef', '$recursiveRef']
 const ANCHORS = ['$anchor', '$dynamicAnchor']
 
+// The schema is a parsed JSON text: no object is in two places of it
 export interface Document {
-  root: unknown
-  // JSON Pointer of each subschema that is an object, and the node
-  at: Map<string, Json>
-  // JSON Pointer of each subschema that is a boolean
-  leaves: Set<string>
-  // the name of each `$anchor` and `$dynamicAnchor` that a subschema holds, to its pointer
-  anchors: Map<string, string>
-  // the pointers that carry a `$dynamicAnchor`, by name
-  dynamicAnchors: Map<string, string[]>
+  // the root and each subschema that is an object, before those inside it
+  nodes: Json[]
+  // the subschema that holds each `$anchor` or `$dynamicAnchor`, by name
+  anchors: Map<string, Json>
+  // the subschemas that hold a `$dynamicAnchor`, by name
+  dynamicAnchors: Map<string, Json[]>
   // the members of the whole JSON document that the rules read
   members: Members
 }
@@ -54,23 +65,21 @@ interface Members {
   patterns: string[]
 }
 
-const escapeToken = (t: string): string => t.replace(/~/g, '~0').replace(/\//g, '~1')
-
-function childrenOf(node: Json, pointer: string): { pointer: string; node: unknown }[] {
-  const out: { pointer: string; node: unknown }[] = []
-  for (const k of SINGLE) if (k in node) out.push({ pointer: `${pointer}/${k}`, node: node[k] })
-  for (const k of LIST) {
-    const list = node[k]
-    if (Array.isArray(list)) for (const [i, n] of list.entries()) out.push({ pointer: `${pointer}/${k}/${i}`, node: n })
+function subschemasOf(node: Json, single: string[], list: string[], map: string[]): Subschema[] {
+  const values: unknown[] = single.map((k) => (Object.hasOwn(node, k) ? node[k] : undefined))
+  for (const k of [...list, ...map]) {
+    const inside = node[k]
+    if (Array.isArray(inside) === list.includes(k) && typeof inside === 'object' && inside !== null)
+      for (const value of Object.values(inside)) values.push(value)
   }
-  for (const k of MAP) {
-    const map = node[k]
-    if (isObject(map))
-      for (const [name, n] of Object.entries(map))
-        out.push({ pointer: `${pointer}/${k}/${escapeToken(name)}`, node: n })
-  }
-  return out
+  return values.filter(isSubschema)
 }
+
+// The subschemas directly inside one
+export const childrenOf = (node: Json): Subschema[] => subschemasOf(node, SINGLE, LIST, MAP)
+
+// The subschemas that one applies to what is inside the instance
+const insideOf = (node: Json): Json[] => subschemasOf(node, INSIDE_SINGLE, INSIDE_LIST, INSIDE_MAP).filter(isObject)
 
 // every object member of the document, at any depth
 function membersOf(root: unknown): Members {
@@ -90,7 +99,7 @@ function membersOf(root: unknown): Members {
       if (ANCHORS.includes(key) && typeof value === 'string') names.add(value)
       if (key === 'multipleOf' && typeof value === 'number' && !Number.isInteger(value)) m.nonIntegerMultipleOf++
       if (key === 'pattern' && typeof value === 'string') m.patterns.push(value)
-      if (key === 'patternProperties' && isObject(value)) m.patterns.push(...Object.keys(value))
+      if (key === 'patternProperties' && isObject(value)) for (const name of Object.keys(value)) m.patterns.push(name)
       stack.push(value)
     }
     m.anchorNames.push(...names)
@@ -100,45 +109,59 @@ function membersOf(root: unknown): Members {
 
 export function documentOf(root: unknown): Document | null {
   if (!isObject(root)) return null
-  const doc: Document = {
-    root,
-    at: new Map(),
-    leaves: new Set(),
-    anchors: new Map(),
-    dynamicAnchors: new Map(),
-    members: membersOf(root),
-  }
-  const stack: { node: Json; pointer: string }[] = [{ node: root, pointer: '' }]
+  const doc: Document = { nodes: [], anchors: new Map(), dynamicAnchors: new Map(), members: membersOf(root) }
+  const stack: Json[] = [root]
   while (stack.length > 0) {
-    const cur = stack.pop() as (typeof stack)[number]
-    doc.at.set(cur.pointer, cur.node)
-    if (typeof cur.node.$anchor === 'string' && !doc.anchors.has(cur.node.$anchor))
-      doc.anchors.set(cur.node.$anchor, cur.pointer)
-    if (typeof cur.node.$dynamicAnchor === 'string') {
-      const name = cur.node.$dynamicAnchor
-      doc.dynamicAnchors.set(name, [...(doc.dynamicAnchors.get(name) ?? []), cur.pointer])
-      if (!doc.anchors.has(name)) doc.anchors.set(name, cur.pointer)
+    const node = stack.pop() as Json
+    doc.nodes.push(node)
+    if (typeof node.$anchor === 'string' && !doc.anchors.has(node.$anchor)) doc.anchors.set(node.$anchor, node)
+    if (typeof node.$dynamicAnchor === 'string') {
+      const name = node.$dynamicAnchor
+      const held = doc.dynamicAnchors.get(name)
+      if (held === undefined) doc.dynamicAnchors.set(name, [node])
+      else held.push(node)
+      if (!doc.anchors.has(name)) doc.anchors.set(name, node)
     }
-    for (const c of childrenOf(cur.node, cur.pointer).reverse()) {
-      if (isObject(c.node)) stack.push({ node: c.node, pointer: c.pointer })
-      else if (typeof c.node === 'boolean') doc.leaves.add(c.pointer)
-    }
+    for (const child of childrenOf(node)) if (isObject(child)) stack.push(child)
   }
   return doc
 }
 
-// The pointer of the root or subschema a reference that starts with `#` names; null when it names none
-function targetOf(doc: Document, reference: string): string | null {
+// The root or the subschema that a reference that starts with `#` leads to; null when it leads to none
+export function targetOf(doc: Document, reference: string): Subschema | null {
   if (!reference.startsWith('#')) return null
   let fragment: string
   try {
     fragment = decodeURIComponent(reference.slice(1))
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof URIError) return null
+    throw error
   }
-  if (fragment === '') return ''
-  if (fragment.startsWith('/')) return doc.at.has(fragment) || doc.leaves.has(fragment) ? fragment : null
-  return doc.anchors.get(fragment) ?? null
+  if (fragment === '') return doc.nodes[0]
+  if (!fragment.startsWith('/')) return doc.anchors.get(fragment) ?? null
+  return subschemaAt(doc.nodes[0], fragment.slice(1).split('/'))
+}
+
+// The subschema at the tokens of a JSON Pointer, each step of which leads to a subschema
+function subschemaAt(root: Json, tokens: string[]): Subschema | null {
+  let node: unknown = root
+  for (let i = 0; i < tokens.length; i++) {
+    const keyword = tokens[i]
+    if (!isObject(node) || !Object.hasOwn(node, keyword)) return null
+    const value = node[keyword]
+    if (SINGLE.includes(keyword)) {
+      node = value
+      continue
+    }
+    const token = tokens[++i]
+    if (token === undefined) return null
+    if (LIST.includes(keyword) && Array.isArray(value)) node = /^(?:0|[1-9][0-9]*)$/.test(token) ? value[+token] : null
+    else if (MAP.includes(keyword) && isObject(value)) {
+      const name = token.replace(/~1/g, '/').replace(/~0/g, '~')
+      node = !/~(?![01])/.test(token) && Object.hasOwn(value, name) ? value[name] : null
+    } else return null
+  }
+  return isSubschema(node) ? node : null
 }
 
 const referencesOf = (node: Json): { keyword: '$ref' | '$dynamicRef'; value: string }[] =>
@@ -165,57 +188,85 @@ const nonIntegerMultipleOf = (doc: Document): boolean => doc.members.nonIntegerM
 // one anchor name given to two subschemas, by `$anchor` or `$dynamicAnchor`
 const sharedAnchor = (doc: Document): boolean => new Set(doc.members.anchorNames).size < doc.members.anchorNames.length
 
-// the edges of a subschema to those it applies at the same instance location
-function edgesOf(doc: Document, pointer: string): string[] {
-  const node = doc.at.get(pointer)
-  if (node === undefined) return []
-  const out: string[] = []
-  for (const k of SAME_SINGLE) if (isObject(node[k]) || typeof node[k] === 'boolean') out.push(`${pointer}/${k}`)
-  for (const k of SAME_LIST) {
-    const list = node[k]
-    if (Array.isArray(list)) for (const i of list.keys()) out.push(`${pointer}/${k}/${i}`)
-  }
-  for (const k of SAME_MAP) {
-    const map = node[k]
-    if (isObject(map)) for (const name of Object.keys(map)) out.push(`${pointer}/${k}/${escapeToken(name)}`)
-  }
+const DEPRECATED = ['definitions', 'dependencies', '$recursiveAnchor', '$recursiveRef']
+
+// the root or a subschema has a member of an earlier draft, whatever its value
+const deprecatedMember = (doc: Document): boolean =>
+  doc.nodes.some((node) => DEPRECATED.some((name) => Object.hasOwn(node, name)))
+
+// the subschemas that one applies at the same instance location
+function edgesOf(doc: Document, node: Json): Json[] {
+  const out = subschemasOf(node, SAME_SINGLE, SAME_LIST, SAME_MAP)
   for (const r of referencesOf(node)) {
     const target = targetOf(doc, r.value)
     if (target !== null) out.push(target)
     // a `$dynamicRef` reaches every `$dynamicAnchor` of its name
     if (r.keyword === '$dynamicRef' && r.value.startsWith('#'))
-      out.push(...(doc.dynamicAnchors.get(r.value.slice(1)) ?? []))
+      for (const holder of doc.dynamicAnchors.get(r.value.slice(1)) ?? []) out.push(holder)
   }
-  return out
+  return out.filter(isObject)
 }
 
-// a subschema reaches itself through references and same-location keywords; recursion under `properties`, `items` and
-// `propertyNames`, and two paths to one subschema, are not a loop
-function structuralLoop(doc: Document): boolean {
-  const state = new Map<string, 1 | 2>()
-  for (const start of doc.at.keys()) {
+// The root and the subschemas, each after those it applies at the same instance location. Null when one reaches itself
+// through references and same-location keywords; recursion under `properties`, `items` and `propertyNames`, and two paths
+// to one subschema, are not such a loop
+export function sameLocationOrder(doc: Document): Json[] | null {
+  const order: Json[] = []
+  const state = new Map<Json, 1 | 2>()
+  for (const start of doc.nodes) {
     if (state.has(start)) continue
-    const stack: { pointer: string; edges: string[]; next: number }[] = [
-      { pointer: start, edges: edgesOf(doc, start), next: 0 },
-    ]
+    const stack = [{ node: start, edges: edgesOf(doc, start), next: 0 }]
     state.set(start, 1)
     while (stack.length > 0) {
       const top = stack[stack.length - 1]
       if (top.next >= top.edges.length) {
-        state.set(top.pointer, 2)
+        state.set(top.node, 2)
+        order.push(top.node)
         stack.pop()
         continue
       }
       const to = top.edges[top.next++]
       const seen = state.get(to)
-      if (seen === 1) return true
+      if (seen === 1) return null
       if (seen === 2) continue
       state.set(to, 1)
-      stack.push({ pointer: to, edges: edgesOf(doc, to), next: 0 })
+      stack.push({ node: to, edges: edgesOf(doc, to), next: 0 })
     }
   }
-  return false
+  return order
 }
+
+// The subschemas that the root can apply at each of the first levels of an instance, the instance itself being the first
+export function appliedAt(doc: Document, levels: number): Set<Json>[] {
+  const numbers = new Map(doc.nodes.map((node, i) => [node, i]))
+  const edges = new Map<Json, Json[]>()
+  const applied: Set<Json>[] = []
+  // the level at which each set began, by the numbers of the subschemas that it began with
+  const known = new Map<string, number>()
+  let here = new Set([doc.nodes[0]])
+  while (applied.length < levels && here.size > 0) {
+    const key = Array.from(here, (node) => numbers.get(node) as number)
+      .sort((a, b) => a - b)
+      .join()
+    const before = known.get(key)
+    if (before !== undefined) {
+      const period = applied.length - before
+      while (applied.length < levels) applied.push(applied[applied.length - period])
+      return applied
+    }
+    known.set(key, applied.length)
+    // the set grows while it is read
+    for (const node of here) {
+      if (!edges.has(node)) edges.set(node, edgesOf(doc, node))
+      for (const next of edges.get(node) as Json[]) here.add(next)
+    }
+    applied.push(here)
+    here = new Set([...here].flatMap(insideOf))
+  }
+  return applied
+}
+
+const structuralLoop = (doc: Document): boolean => sameLocationOrder(doc) === null
 
 // a `pattern` or a key of `patternProperties` outside the limit
 const patternOutsideLimit = (doc: Document): boolean => doc.members.patterns.some((p) => !withinLimit(p))
@@ -225,6 +276,7 @@ export const RULES: readonly { name: string; fails: (doc: Document) => boolean }
   { name: 'reference outside the schema', fails: outsideReference },
   { name: 'reference to nothing', fails: danglingReference },
   { name: 'non-integer multipleOf', fails: nonIntegerMultipleOf },
+  { name: 'deprecated member', fails: deprecatedMember },
   { name: 'shared anchor', fails: sharedAnchor },
   { name: 'structural loop', fails: structuralLoop },
   { name: 'pattern outside the limit', fails: patternOutsideLimit },

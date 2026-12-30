@@ -72,10 +72,9 @@ describe('XR-QRY-3 step 3: the rate of the pair (L4666-4670)', () => {
     expect(expectOk(await price(SYP_KHR, b, 510)).price).toBe(String(priceOf(BigInt(b), '1234567', 6)))
   })
 
-  it('A17: an amount whose product overflows 256 bits is 400', async () => {
-    expectOk(await price(USD_UVNA, '1'))
-    expectProblem(await price(USD_UVNA, (10n ** 72n).toString()), 400)
-    expectProblem(await price(USD_UVNA, (10n ** 90n).toString()), 400)
+  it('L4875 the product is exact beyond 256 bits, and an amount beyond 256 bits is served', async () => {
+    for (const a of [10n ** 72n, 10n ** 90n])
+      expect(expectOk(await price(USD_UVNA, a.toString())).price).toBe(String(a * 1000000n))
   })
 
   it('404 when no rate exists for the pair: the reverse pair, an unknown pair, a pair of another type', async () => {

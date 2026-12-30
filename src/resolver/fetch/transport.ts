@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer'
-import { promises as dns } from 'node:dns'
 import { isIP, type LookupFunction } from 'node:net'
 import { type Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -7,6 +6,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { Agent } from 'undici'
 import { isRefusedAddress } from './address'
 import { FETCH_TIMEOUT_MS, MAX_BODY_BYTES, MAX_REDIRECTS } from './limits'
+import { type NameResolver, publicNames, systemNames } from './names'
 
 export type FetchErrorCode =
   | 'SCHEME_NOT_ALLOWED'
@@ -20,10 +20,14 @@ export type FetchResult =
   | { ok: true; bytes: Buffer; finalUrl: string; contentType: string | null }
   | { ok: false; code: FetchErrorCode }
 
-export type ResolvedAddress = { address: string; family: 4 | 6 }
-export type NameResolver = (hostname: string) => Promise<ResolvedAddress[]>
+export interface FetchLimits {
+  // the body limit after content decoding
+  maxBytes?: number
+  // when the 10 seconds started, on the `performance.now` clock, for a fetch that shares them with an earlier one
+  since?: number
+}
 
-export interface FetchOptions {
+export interface FetchOptions extends FetchLimits {
   // Local test network only.
   allowPrivate?: boolean
   // Local test network only: names (or suffixes with a leading dot) that may resolve to private addresses.
@@ -40,10 +44,7 @@ function discard(body: Readable) {
 const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308])
 const MAX_ENCODING_LAYERS = 4
 
-const systemResolver: NameResolver = async (hostname) => {
-  const found = await dns.lookup(hostname, { all: true, verbatim: true })
-  return found.map((f) => ({ address: f.address, family: f.family === 6 ? 6 : 4 }))
-}
+const askNameServers = publicNames()
 
 function decoders(header: string | string[] | undefined) {
   const raw = Array.isArray(header) ? header.join(',') : (header ?? '')
@@ -71,8 +72,10 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
   const privateHosts = (opts.allowPrivateHosts ?? []).map((h) => h.toLowerCase())
   const privateName = (name: string) =>
     privateHosts.some((h) => (h.startsWith('.') ? name.toLowerCase().endsWith(h) : name.toLowerCase() === h))
-  const resolve = opts.testing?.resolve ?? systemResolver
   const timeoutMs = opts.testing?.timeoutMs ?? FETCH_TIMEOUT_MS
+  const elapsed = opts.since === undefined ? 0 : performance.now() - opts.since
+  const maxBytes = opts.maxBytes ?? MAX_BODY_BYTES
+  if (elapsed >= timeoutMs) return { ok: false, code: 'TIMEOUT' }
   const abort = new AbortController()
   let failure: FetchErrorCode | null = null
   const fail = (code: FetchErrorCode) => {
@@ -83,19 +86,26 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
   const timer = setTimeout(() => {
     fail('TIMEOUT')
     abort.abort()
-  }, timeoutMs)
+  }, timeoutMs - elapsed)
+  // undici looks at the signal only once a connection is open
+  const stopped = new Promise<never>((_, reject) => {
+    abort.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+  })
+  stopped.catch(() => undefined)
 
   const agent = new Agent({
     connect: {
       ca: opts.testing?.ca,
       lookup: ((hostname, options, cb) => {
-        resolve(hostname).then(
+        const local = allowPrivate || privateName(hostname)
+        const names = opts.testing?.resolve ?? (local ? systemNames : askNameServers)
+        names(hostname, abort.signal).then(
           (found) => {
             const family = Number(options.family) || 0
             const list = family ? found.filter((f) => f.family === family) : found
             if (list.length === 0)
               return cb(Object.assign(new Error(`no address for ${hostname}`), { code: 'ENOTFOUND' }), '', 4)
-            if (!allowPrivate && !privateName(hostname) && list.some((f) => isRefusedAddress(f.address))) {
+            if (!local && list.some((f) => isRefusedAddress(f.address))) {
               fail('ADDRESS_NOT_ALLOWED')
               return cb(Object.assign(new Error('address not allowed'), { code: 'ADDRESS_NOT_ALLOWED' }), '', 4)
             }
@@ -122,13 +132,15 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
       const host = current.hostname.replace(/^\[|\]$/g, '')
       if (isIP(host) && !allowPrivate && isRefusedAddress(host)) return { ok: false, code: fail('ADDRESS_NOT_ALLOWED') }
 
-      const res = await agent.request({
+      const answer = agent.request({
         origin: current.origin,
         path: current.pathname + current.search,
         method: 'GET',
         headers: { 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'verana-indexer' },
         signal: abort.signal,
       })
+      answer.catch(() => undefined)
+      const res = await Promise.race([answer, stopped])
 
       if (REDIRECT_STATUS.has(res.statusCode)) {
         discard(res.body)
@@ -157,7 +169,7 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
       const sink = new Writable({
         write(chunk: Buffer, _enc, done) {
           total += chunk.length
-          if (total > MAX_BODY_BYTES) {
+          if (total > maxBytes) {
             fail('TOO_LARGE')
             return done(new Error('too large'))
           }
@@ -178,6 +190,7 @@ export async function fetchResource(url: string, opts: FetchOptions = {}): Promi
     return { ok: false, code: failure ?? 'UNREACHABLE' }
   } finally {
     clearTimeout(timer)
-    await agent.destroy().catch(() => undefined)
+    // it ends only with the connection attempt, which can outlast the time of the fetch
+    void agent.destroy().catch(() => undefined)
   }
 }

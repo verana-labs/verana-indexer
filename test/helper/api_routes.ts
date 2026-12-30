@@ -22,7 +22,7 @@ import {
 } from '../../src/api/framework'
 import { parseFieldRegistry } from './registry_shape'
 
-export const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr'] as const
+export const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr'] as const
 
 // Registry objects of the test routes: block_height and the payload are M1b, `later` belongs to M2
 export const TEST_REGISTRY = parseFieldRegistry(

@@ -74,6 +74,10 @@ export const CREDENTIAL_SCHEMA: EntityDef = {
       nullable: true,
       source: 'block time of the archive that set archived; null otherwise and for a genesis schema',
     }),
+    stored('creation_fee', 'jsonb', encoders.json, {
+      nullable: true,
+      source: 'event creation_fee as a Coin; null from genesis',
+    }),
     modifiedField(),
     derived('json_schema', 'credential_schema_json, the string the node stored; never changes'),
   ],

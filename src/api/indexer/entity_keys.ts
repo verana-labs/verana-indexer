@@ -80,7 +80,7 @@ const validator: Parser<string> = (raw) => {
   return fail('must be a bech32 account or operator address')
 }
 
-const moduleName = enumParser(['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr'])
+const moduleName = enumParser(['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr'])
 
 const network: Parser<string> = (raw) => (raw === 'network' ? raw : fail('must be "network"'))
 

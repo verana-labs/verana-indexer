@@ -41,20 +41,24 @@ export const versionOfRow = (row: Record<string, unknown>): Version => ({
   fields: fieldsOfRow(row),
 })
 
-// The registration deposit of each entry: the `deposit` attribute of its creating event, null for a seeded entry
-async function depositsOf(db: Db, ids: number[], at: number): Promise<Map<number, Json>> {
+// The creation fee of each registered entry, from its registration event; a corporation's own entry and a seeded one
+// have none
+async function creationFeesOf(db: Db, ids: number[], at: number): Promise<Map<number, Json>> {
   const out = new Map<number, Json>()
   if (ids.length === 0) return out
   const rows = (await db('activity_items')
     .where('entity_type', 'VERIFIABLE_SERVICE')
     .whereIn('entity_key', ids.map(String))
-    .whereIn('event_type', ['register_verifiable_service', 'create_corporation'])
+    .where('event_type', 'register_verifiable_service')
     .where('height', '<=', String(at))
-    .whereRaw("attributes->>'deposit' IS NOT NULL")
+    .whereRaw("attributes->>'creation_fee' IS NOT NULL")
     .distinctOn('entity_key')
     .orderBy([{ column: 'entity_key' }, { column: 'id' }])
-    .select('entity_key', db.raw("attributes->>'deposit' as deposit"))) as { entity_key: string; deposit: string }[]
-  for (const r of rows) out.set(Number(r.entity_key), { denom: 'uvna', amount: encodeInt64(r.deposit) })
+    .select('entity_key', db.raw("attributes->>'creation_fee' as creation_fee"))) as {
+    entity_key: string
+    creation_fee: string
+  }[]
+  for (const r of rows) out.set(Number(r.entity_key), { denom: 'uvna', amount: encodeInt64(r.creation_fee) })
   return out
 }
 
@@ -131,7 +135,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     list.push(row)
     former.set(row.vsId, list)
   }
-  const deposits = await depositsOf(ctx.db, ids, ctx.height)
+  const fees = await creationFeesOf(ctx.db, ids, ctx.height)
   const identifiers = await identifiersOf(ctx, versions)
   const ecosystems = await ecosystemIdsOf(ctx, ids)
   const allowances = await feeAllowancesOf(ctx, versions)
@@ -151,6 +155,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     id: encoded(v, 'id'),
     corporation_id: encoded(v, 'corporation_id'),
     vid: v.fields.vid as string,
+    reserved_vid: (v.fields.reserved_vid ?? null) as string | null,
     vs_account: v.fields.vs_account as string,
     msg_types: v.fields.msg_types as string[],
     period: encoded(v, 'period'),
@@ -158,7 +163,7 @@ export async function renderServices(ctx: RouteCtx, versions: Version[]): Promis
     fee_spend_limit: v.fields.fee_spend_limit as Json,
     created: encoded(v, 'created'),
     modified: modifiedOf(v.fields),
-    deposit: deposits.get(v.entryId) ?? null,
+    creation_fee: fees.get(v.entryId) ?? null,
     corporation_identifier: identifiers.has(v.entryId),
     former_vids: (former.get(v.entryId) ?? []).map(rowFields) as Json[],
     ecosystem_ids: ecosystems.get(v.entryId) ?? [],

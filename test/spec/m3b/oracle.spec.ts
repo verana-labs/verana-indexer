@@ -167,6 +167,8 @@ describe('oracle: the edited genesis files of the synthetic specs', () => {
         'ECOSYSTEM_ACCEPTANCE/10/28',
         'GOVERNANCE_FRAMEWORK_DOCUMENT/6',
         'GOVERNANCE_FRAMEWORK_DOCUMENT/600',
+        // the version in force whose subject deadline the export changes
+        'GOVERNANCE_FRAMEWORK_VERSION/1',
         'GOVERNANCE_FRAMEWORK_VERSION/500',
         'NETWORK_GOVERNANCE/network',
       ].sort()

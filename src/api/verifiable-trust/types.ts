@@ -56,8 +56,8 @@ export interface VtPorts {
   timeOf(height: number): Promise<bigint>
   // the first indexed block after `height`, null when there is none
   nextHeight(height: number): Promise<number | null>
-  // the first block of the WL-ECS version in force at a block
-  ecsFromHeight(height: number): Promise<number>
+  // the first block of the WL-ECS version in force at each of the blocks
+  ecsFromHeights(heights: readonly number[]): Promise<number[]>
 }
 
 export interface Selector {

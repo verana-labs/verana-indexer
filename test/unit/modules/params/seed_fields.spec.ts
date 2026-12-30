@@ -5,11 +5,14 @@ import { sameState } from '../../../../src/core/genesis/seed'
 import { loadRegistry, type Registry } from '../../../../src/core/registry'
 import { persistedFields } from '../../../../src/core/store/entity_table'
 import type { EntityDef, SeedCtx } from '../../../../src/core/types'
+import { nodeGenesis } from './node_genesis'
 
-const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']
 // the xr rates read the store at the block before the genesis
 const seedCtx = {
-  store: { get: async () => null },
+  trx: { raw: async () => ({ rows: [] }) },
+  seeded: () => [],
+  store: { get: async () => null, list: async () => [] },
   genesis: { initialHeight: 1, genesisTimeNs: 0n, vprId: 'vna-idx5-1' },
 } as unknown as SeedCtx
 
@@ -19,7 +22,7 @@ let appState: unknown
 beforeAll(async () => {
   registry = await loadRegistry()
   const file = path.join(__dirname, '..', '..', '..', 'fixtures', 'v5', 'seg2.jsonl.gz')
-  appState = ((await new RecordingSource(file).header()).genesis as { app_state: unknown }).app_state
+  appState = nodeGenesis(((await new RecordingSource(file).header()).genesis as { app_state: unknown }).app_state)
 })
 
 describe('params seeders name every stored field (restart compare reads only the named fields)', () => {

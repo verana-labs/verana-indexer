@@ -41,7 +41,6 @@ export default class ApplierService extends BaseService {
       source: new RpcSource(settings.chainRpc),
       previousSource: settings.previousChainRpc ? new RpcSource(settings.previousChainRpc) : undefined,
       genesisFile: settings.genesisFile || undefined,
-      vprId: settings.vprId || undefined,
       commitBlocks: settings.commitBlocks,
       commitMs: settings.commitMs,
       partitionStep: settings.partitionStep,

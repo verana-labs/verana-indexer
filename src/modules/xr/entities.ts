@@ -25,6 +25,14 @@ export const EXCHANGE_RATE: EntityDef = {
     stored('quote_asset', 'text', encoders.text, { source: 'decoded quote_asset' }),
     stored('rate', 'numeric', encoders.text, { source: 'decoded rate of the create or the last update, uint64' }),
     stored('rate_scale', 'int4', encoders.int32, { source: 'decoded rate_scale' }),
+    stored('anchor_rate', 'numeric', encoders.text, {
+      nullable: true,
+      source: 'rate of the create, then the anchor_rate of each update and rescale event, uint64',
+    }),
+    stored('anchor_epoch', 'numeric', encoders.text, {
+      nullable: true,
+      source: 'anchor_epoch of the create or last update event, uint64',
+    }),
     stored('validity_duration', 'int8', encoders.duration, { source: 'decoded validity_duration, seconds' }),
     stored('expires', 'time', encoders.time('seconds'), { source: 'event expires of the create or the last update' }),
     stored('state', 'bool', encoders.bool, { source: 'false at creation; decoded state of set_exchange_rate_state' }),

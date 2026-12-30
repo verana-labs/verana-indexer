@@ -1,11 +1,12 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of fixtures
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from '@jest/globals'
 import { digestJcs, jcs, sha256Hex } from '../../../../src/resolver/material/canonical'
 import { credentialLinkedVps, lookupIn, parseDidDocument } from '../../../../src/resolver/material/did_document'
 import { readPresentation } from '../../../../src/resolver/material/presentation'
-import { createKey, didDocument, vp } from '../../../helper/resolver/signer'
+import { createKey, didDocument, jcsOracle, vp } from '../../../helper/resolver/signer'
 
 const credo = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../fixtures/resolver/credo.json'), 'utf8'))
 const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o))
@@ -13,44 +14,48 @@ const bytes = (o: unknown) => new TextEncoder().encode(JSON.stringify(o))
 // IDX-VT-EVAL-12 (L5972): a Linked VP signed for `authentication`, as VS Agent 2.1.0 signs it, is disregarded with its
 // credentials; one signed for `assertionMethod` with a method the DID Document lists there counts
 describe('Linked VPs signed by the Credo build of the VS Agent', () => {
-  test.each(['ed25519', 'p256', 'p384'])('%s: signed for authentication, disregarded', (name) => {
+  test.each([
+    ['ed25519', { code: 'PURPOSE_INVALID', detail: 'authentication' }],
+    ['p256', { code: 'UNSUPPORTED_SUITE', detail: 'cryptosuite ecdsa-jcs-2019' }],
+    ['p384', { code: 'UNSUPPORTED_SUITE', detail: 'cryptosuite ecdsa-jcs-2019' }],
+  ])('%s: signed for authentication, disregarded', async (name, verdict) => {
     const f = credo[name]
     const doc = parseDidDocument(bytes(f.didDocument), f.did)
     if (!doc) throw new Error('document')
-    const read = readPresentation(bytes(f.vp), doc)
+    const read = await readPresentation(bytes(f.vp), doc)
     expect(read?.signatureValid).toBe(false)
-    expect(read?.signature).toEqual({ code: 'PURPOSE_INVALID', detail: 'authentication' })
+    expect(read?.signature).toEqual(verdict)
     expect(read?.credentialIds).toEqual([f.vc.id])
     expect(read?.credentials).toEqual([])
   })
 
-  test('a Linked VP signed for assertionMethod with a method listed there counts', () => {
+  test('a Linked VP signed for assertionMethod with a method listed there counts', async () => {
     const did = 'did:web:holder.example'
     const key = createKey('ed25519', 'p1')
     const doc = parseDidDocument(bytes(didDocument({ did, keys: [{ fragment: 'k', key }] })), did)
     if (!doc) throw new Error('document')
     const presentation = vp({ holder: did, credentials: [], sign: { key, verificationMethod: `${did}#k` } })
-    expect(readPresentation(bytes(presentation), doc)?.signatureValid).toBe(true)
+    expect((await readPresentation(bytes(presentation), doc))?.signatureValid).toBe(true)
     const tampered = { ...presentation, holder: 'did:web:other.example' }
-    expect(readPresentation(bytes(tampered), doc)?.signature.code).toBe('SIGNATURE_INVALID')
+    expect((await readPresentation(bytes(tampered), doc))?.signature.code).toBe('SIGNATURE_INVALID')
   })
 
-  test('a method listed only under authentication does not verify a Linked VP', () => {
+  test('a method listed only under authentication does not verify a Linked VP', async () => {
     const did = 'did:web:holder.example'
     const key = createKey('ed25519', 'p2')
     const raw = didDocument({ did, keys: [{ fragment: 'k', key }] }) as Record<string, unknown>
     const doc = parseDidDocument(bytes({ ...raw, assertionMethod: [] }), did)
     if (!doc) throw new Error('document')
     const presentation = vp({ holder: did, credentials: [], sign: { key, verificationMethod: `${did}#k` } })
-    expect(readPresentation(bytes(presentation), doc)?.signature.code).toBe('KEY_NOT_FOUND')
+    expect((await readPresentation(bytes(presentation), doc))?.signature.code).toBe('KEY_NOT_FOUND')
   })
 
-  test.each(['ed25519', 'p256', 'p384'])('%s: the credential read from a verdict known as OK', (name) => {
+  test.each(['ed25519', 'p256', 'p384'])('%s: the credential read from a verdict known as OK', async (name) => {
     const f = credo[name]
     const doc = parseDidDocument(bytes(f.didDocument), f.did)
     expect(doc).not.toBeNull()
     if (!doc) return
-    const read = readPresentation(bytes(f.vp), doc, { code: 'OK' })
+    const read = await readPresentation(bytes(f.vp), doc, { code: 'OK' })
     expect(read?.signatureValid).toBe(true)
     expect(read?.credentialIds).toEqual([f.vc.id])
     const [c] = read?.credentials ?? []
@@ -70,21 +75,61 @@ describe('Linked VPs signed by the Credo build of the VS Agent', () => {
     // the presentation altered after signing
   })
 
-  test('a verdict already known is not computed again', () => {
+  test('a verdict already known is not computed again', async () => {
     const f = credo.ed25519
     const doc = parseDidDocument(bytes(f.didDocument), f.did)
     if (!doc) throw new Error('document')
-    expect(readPresentation(bytes(f.vp), doc, { code: 'SIGNATURE_INVALID' })?.credentials).toEqual([])
-    expect(readPresentation(bytes(f.vp), doc, { code: 'OK' })?.credentials).toHaveLength(1)
+    expect((await readPresentation(bytes(f.vp), doc, { code: 'SIGNATURE_INVALID' }))?.credentials).toEqual([])
+    expect((await readPresentation(bytes(f.vp), doc, { code: 'OK' }))?.credentials).toHaveLength(1)
   })
 
-  test('not a JSON object', () => {
+  test('not a JSON object', async () => {
     const f = credo.ed25519
     const doc = parseDidDocument(bytes(f.didDocument), f.did)
     if (!doc) throw new Error('document')
-    expect(readPresentation(new TextEncoder().encode('[1]'), doc)).toBeNull()
-    expect(readPresentation(new TextEncoder().encode('nope'), doc)).toBeNull()
-    expect(readPresentation(new Uint8Array([0xff]), doc)).toBeNull()
+    expect(await readPresentation(new TextEncoder().encode('[1]'), doc)).toBeNull()
+    expect(await readPresentation(new TextEncoder().encode('nope'), doc)).toBeNull()
+    expect(await readPresentation(new Uint8Array([0xff]), doc)).toBeNull()
+  })
+})
+
+// IDX-VT-EVAL-12 (L6085): identity and digestSri of each carried element
+describe('the identity and digestSri of a credential', () => {
+  const sri = (text: string) => `sha384-${createHash('sha384').update(text, 'utf8').digest('base64')}`
+  const carried = async (...elements: unknown[]) => {
+    const did = 'did:web:holder.example'
+    const key = createKey('ed25519', 'p3')
+    const doc = parseDidDocument(bytes(didDocument({ did, keys: [{ fragment: 'k', key }] })), did)
+    if (!doc) throw new Error('document')
+    const sign = { key, verificationMethod: `${did}#k` }
+    const read = await readPresentation(bytes(vp({ holder: did, credentials: elements, sign })), doc)
+    return read?.credentials ?? []
+  }
+
+  test('another container, an object or a string, is the JCS form of the element as it appears', async () => {
+    const object = { type: 'EnvelopedVerifiableCredential', id: 'data:application/dc+sd-jwt,eyJ~' }
+    const text = 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln~'
+    const read = await carried(object, text)
+    for (const [i, element] of [object, text].entries()) {
+      expect(read[i]).toMatchObject({
+        format: 'OTHER',
+        identity: sha256Hex(jcsOracle(element)),
+        digestSri: sri(jcsOracle(element)),
+        digestSha384: null,
+        digestSha512: null,
+      })
+    }
+  })
+
+  test('a W3C VTC has its digestJCS under sha384', async () => {
+    const vtc = { type: ['VerifiableCredential', 'VerifiableTrustCredential'], id: 'urn:uuid:1' }
+    expect((await carried(vtc))[0].digestSri).toBe(sri(jcsOracle(vtc)))
+  })
+
+  test('two credentials of one id differ in digestSri', async () => {
+    const [a, b] = await carried({ id: 'urn:x', n: 1 }, { id: 'urn:x', n: 2 })
+    expect(a.id).toBe(b.id)
+    expect(a.digestSri).not.toBe(b.digestSri)
   })
 })
 

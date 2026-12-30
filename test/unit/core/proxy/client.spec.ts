@@ -316,6 +316,13 @@ describe('ProxyClient circuit breaker', () => {
     expect(calls).toHaveLength(20)
   })
 
+  it('X2 a height whose state the node never held does not open the breaker', async () => {
+    const message = 'failed to load state at height 1609; no commit info found (latest height: 1700)'
+    const { client, calls } = make(() => json({ code: 2, message }, 500), { breakerThreshold: 2 })
+    for (let i = 0; i < 6; i++) expect(await client.get(`/x?i=${i}`, 5)).toBeNull()
+    expect(calls.length).toBe(6)
+  })
+
   it('X2 a missing entry answered with HTTP 500 collections not found does not open the breaker', async () => {
     const { client, calls } = make(() =>
       json({ code: 13, message: 'collections: not found: key \'("a", "b")\' of type Grant', details: [] }, 500)

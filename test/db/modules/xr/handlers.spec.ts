@@ -5,6 +5,7 @@ import { EXCHANGE_RATE, EXCHANGE_RATE_AUTHORIZATION } from '../../../../src/modu
 import {
   createExchangeRate,
   grantExchangeRateAuthorization,
+  rescaleExchangeRate,
   revokeExchangeRateAuthorization,
   setExchangeRateState,
   updateExchangeRate,
@@ -70,6 +71,7 @@ const create = (height: number, id: number, validity = 60, over: Record<string, 
       xr_id: String(id),
       updated: iso(timeAt(height)),
       expires: iso(timeAt(height) + BigInt(validity) * SEC),
+      anchor_epoch: '5',
     },
     msg('MsgCreateExchangeRate', {
       signer: COUNCIL,
@@ -84,7 +86,9 @@ const create = (height: number, id: number, validity = 60, over: Record<string, 
     })
   )
 
-const update = (height: number, id: number, rate: string, signer = FEEDER, validity = 60) =>
+const ANCHOR = { anchor_rate: '1100000', anchor_epoch: '5' }
+
+const update = (height: number, id: number, rate: string, signer = FEEDER, validity = 60, anchor = ANCHOR) =>
   run(
     updateExchangeRate,
     height,
@@ -93,6 +97,7 @@ const update = (height: number, id: number, rate: string, signer = FEEDER, valid
       xr_id: String(id),
       updated: iso(timeAt(height)),
       expires: iso(timeAt(height) + BigInt(validity) * SEC),
+      ...anchor,
     },
     msg('MsgUpdateExchangeRate', { signer, id: String(id), rate }),
     { origin: 'TX' }
@@ -180,6 +185,8 @@ describe('create_exchange_rate (X2, X13)', () => {
       quote_asset: 'uvna',
       rate: '1100000',
       rate_scale: 6,
+      anchor_rate: '1100000',
+      anchor_epoch: '5',
       validity_duration: '60s',
       expires: iso(timeAt(10) + 60n * SEC),
       state: false,
@@ -293,6 +300,7 @@ describe('update_exchange_rate (X3, X8, X14, X24, A4)', () => {
         xr_id: '1',
         updated: iso(timeAt(20)),
         expires: iso(timeAt(80)),
+        ...ANCHOR,
         msg: JSON.stringify({ signer: FEEDER, id: '1', rate: '1300000' }),
       },
       { module: 'xr' }
@@ -314,7 +322,7 @@ describe('update_exchange_rate (X3, X8, X14, X24, A4)', () => {
         name === 'create' ? createExchangeRate : updateExchangeRate,
         20,
         name === 'create' ? 'create_exchange_rate' : 'update_exchange_rate',
-        { xr_id: name === 'create' ? '2' : '1', updated: iso(timeAt(20)), expires: iso(timeAt(80)) },
+        { xr_id: name === 'create' ? '2' : '1', updated: iso(timeAt(20)), expires: iso(timeAt(80)), ...ANCHOR },
         msg(name === 'create' ? 'MsgCreateExchangeRate' : 'MsgUpdateExchangeRate', fields),
         { origin: 'TX' }
       )
@@ -324,6 +332,59 @@ describe('update_exchange_rate (X3, X8, X14, X24, A4)', () => {
 
   test('an update of a rate the index does not hold fails', async () => {
     await expect(update(20, 7, '1')).rejects.toThrow(/not indexed/)
+  })
+})
+
+describe('the rate anchor and rescale_exchange_rate', () => {
+  const current = () => t.db('exchange_rate_v').where({ entry_id: 1, valid_to: null }).first()
+  const rescale = (height: number, attrs: Record<string, string>) =>
+    run(rescaleExchangeRate, height, 'rescale_exchange_rate', { xr_id: '1', ...attrs }, msg('MsgNone', {}))
+
+  test('create anchors the message rate at the event epoch', async () => {
+    await create(10, 1)
+    expect(await current()).toMatchObject({ anchor_rate: '1100000', anchor_epoch: '5' })
+  })
+
+  test('an update lists the anchor only when it moves', async () => {
+    await create(10, 1)
+    await update(20, 1, '1200000', FEEDER, 60, { anchor_rate: '1200000', anchor_epoch: '6' })
+    const [, item] = await items('EXCHANGE_RATE')
+    expect(item.changes).toMatchObject({ anchor_rate: '1200000', anchor_epoch: '6' })
+    expect(item.previous).toMatchObject({ anchor_rate: '1100000', anchor_epoch: '5' })
+    await update(21, 1, '1210000', FEEDER, 60, { anchor_rate: '1200000', anchor_epoch: '6' })
+    const [, , next] = await items('EXCHANGE_RATE')
+    expect(Object.keys(next.changes)).not.toContain('anchor_rate')
+    expect(Object.keys(next.changes)).not.toContain('anchor_epoch')
+    expect(await current()).toMatchObject({ rate: '1210000', anchor_rate: '1200000', anchor_epoch: '6' })
+  })
+
+  test('a rescale changes scale, rate and anchor, and leaves updated and expires', async () => {
+    await create(10, 1)
+    const before = await current()
+    await rescale(20, { rate_scale: '8', rate: '110000000', anchor_rate: '110000000' })
+    const [, item] = await items('EXCHANGE_RATE')
+    expect(item.event_type).toBe('rescale_exchange_rate')
+    expect(item.changes).toEqual({ rate_scale: 8, rate: '110000000', anchor_rate: '110000000' })
+    expect(item.previous).toEqual({ rate_scale: 6, rate: '1100000', anchor_rate: '1100000' })
+    expect(await current()).toMatchObject({
+      rate_scale: 8,
+      rate: '110000000',
+      anchor_rate: '110000000',
+      anchor_epoch: '5',
+      updated: before.updated,
+      expires: before.expires,
+    })
+  })
+
+  test('a rescale lists only what changed', async () => {
+    await create(10, 1)
+    await rescale(20, { rate_scale: '8', rate: '110000000', anchor_rate: '1100000' })
+    const [, item] = await items('EXCHANGE_RATE')
+    expect(item.changes).toEqual({ rate_scale: 8, rate: '110000000' })
+  })
+
+  test('a rescale of a rate the index does not hold fails', async () => {
+    await expect(rescale(20, { rate_scale: '8', rate: '1', anchor_rate: '1' })).rejects.toThrow(/not indexed/)
   })
 })
 

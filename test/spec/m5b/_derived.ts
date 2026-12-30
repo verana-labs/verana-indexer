@@ -447,6 +447,8 @@ export class Derived {
     const by = this.byId(h)
     return this.views(h).filter((v) => {
       if (v.deleted || v.st.onboarding_state !== 'PENDING') return false
+      // an ended renewal is no task (L1973, L3035)
+      if (v.state === 'EXPIRED') return false
       const w = v.st.validator_accreditation_id === null ? undefined : by.get(v.st.validator_accreditation_id)
       return w !== undefined && !w.deleted && w.corp === corp
     })
@@ -619,8 +621,11 @@ export class Derived {
       if (v.creation_path === 'ONBOARDING') {
         if (s === 'PENDING' && pend) cell(validator, VALIDATE, true, validateConds())
         else if (pend && ['ACTIVE', 'FUTURE', 'BARRED', 'EXPIRED'].includes(s)) {
-          cell(validator, VALIDATE, true, validateConds())
-          cell(validator, SET_UNTIL, true, plain())
+          // a renewal whose window has ended is neither validated nor given a new end (L524)
+          if (s !== 'EXPIRED') {
+            cell(validator, VALIDATE, true, validateConds())
+            cell(validator, SET_UNTIL, true, plain())
+          }
           cell(validator, REVOKE, true, plain())
           cell(validator, SLASH, true, slashConds())
         } else if (!pend && ['ACTIVE', 'FUTURE', 'BARRED'].includes(s)) {

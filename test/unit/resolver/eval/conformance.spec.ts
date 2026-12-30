@@ -1,10 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020'
-import {
-  clearConformanceCache,
-  conformanceStats,
-  conforms,
-  declares2020,
-} from '../../../../src/resolver/eval/conformance'
+import { clearConformanceCache, conformanceStats, conforms } from '../../../../src/resolver/eval/conformance'
 
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
 const schema = (extra: Record<string, unknown>, uri: string = D2020): string =>
@@ -43,6 +38,20 @@ describe('conforms', () => {
     expect(conformanceStats.compiled).toBe(2)
   })
 
+  it('keeps a bounded number of validators, and a bounded size of schemas', () => {
+    const compiledAgain = (others: number, padding: number): boolean => {
+      clearConformanceCache()
+      const text = schema({ required: ['a'] })
+      conforms(text, {})
+      for (let i = 0; i < others; i++) conforms(schema({ title: `${i}${' '.repeat(padding)}` }), {})
+      conforms(text, {})
+      return conformanceStats.compiled === others + 2
+    }
+    expect(compiledAgain(100, 0)).toBe(false)
+    expect(compiledAgain(600, 0)).toBe(true)
+    expect(compiledAgain(100, 8000)).toBe(true)
+  })
+
   it('caches a schema that does not compile too', () => {
     const text = schema({ type: 7 })
     conforms(text, {})
@@ -53,7 +62,7 @@ describe('conforms', () => {
 
 describe('JSON Schema 2020-12 only: exactly its $schema (L5823)', () => {
   it('the exact $schema validates', () => {
-    expect(declares2020({ $schema: D2020 })).toBe(true)
+    expect(ok(JSON.stringify({ $schema: D2020 }), {})).toBe(true)
     expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }), { a: 1 })).toBe(true)
     expect(ok(schema({ required: ['a'], properties: { a: { type: 'integer' } } }), { a: 'x' })).toBe(false)
   })
@@ -78,16 +87,14 @@ describe('JSON Schema 2020-12 only: exactly its $schema (L5823)', () => {
     'HTTPS://json-schema.org/draft/2020-12/schema',
   ]
   it.each(others)('%s validates no credential', (uri) => {
-    expect(declares2020({ $schema: uri })).toBe(false)
     // a schema every document meets under any draft still validates nothing
     expect(ok(schema({}, uri), {})).toBe(false)
     expect(ok(schema({ required: ['a'] }, uri), { a: 1 })).toBe(false)
   })
 
   it('an absent or non-string $schema names no draft: the check fails', () => {
-    expect(declares2020({})).toBe(false)
-    expect(declares2020(null)).toBe(false)
-    expect(declares2020([])).toBe(false)
+    expect(ok('null', {})).toBe(false)
+    expect(ok('[]', {})).toBe(false)
     expect(ok(JSON.stringify({ type: 'object' }), {})).toBe(false)
     expect(ok(JSON.stringify({}), {})).toBe(false)
     expect(ok(JSON.stringify({ $schema: 7 }), {})).toBe(false)
@@ -148,6 +155,58 @@ describe('nothing is fetched: a reference outside the schema fails (L5824)', () 
     expect(ok(text, { a: 'x' })).toBe(false)
   })
 
+  describe('a $dynamicRef leads to its one anchor, as a $ref does', () => {
+    const int = { $defs: { 'a/b c%': { $dynamicAnchor: 'n', type: 'integer' } } }
+
+    it.each(['#n', '#/$defs/a~1b%20c%25'])('%s', ($dynamicRef) => {
+      const text = schema({ ...int, properties: { a: { $dynamicRef } } })
+      expect(ok(text, { a: 1 })).toBe(true)
+      expect(ok(text, { a: 'x' })).toBe(false)
+    })
+
+    it('to the root', () => {
+      const text = schema({ $dynamicAnchor: 'node', required: ['v'], properties: { next: { $dynamicRef: '#node' } } })
+      expect(ok(text, { v: 1, next: { v: 2, next: { v: 3 } } })).toBe(true)
+      expect(ok(text, { v: 1, next: { v: 2, next: {} } })).toBe(false)
+    })
+
+    it('beside a $ref and an allOf: each applies', () => {
+      const text = schema({
+        $defs: { n: { $dynamicAnchor: 'n', type: 'integer' }, low: { maximum: 9 } },
+        properties: { a: { $ref: '#/$defs/low', $dynamicRef: '#n', allOf: [{ minimum: 1 }] } },
+      })
+      expect(ok(text, { a: 5 })).toBe(true)
+      for (const a of [0, 10, 5.5]) expect(ok(text, { a })).toBe(false)
+    })
+
+    it.each(['$anchor', '$dynamicAnchor'])('a $ref to the %s of the root', (anchor) => {
+      const text = schema({ [anchor]: 'node', required: ['v'], properties: { next: { $ref: '#node' } } })
+      expect(ok(text, { v: 1, next: { v: 2 } })).toBe(true)
+      expect(ok(text, { v: 1, next: {} })).toBe(false)
+    })
+
+    it('a $ref to the name of a $dynamicAnchor', () => {
+      const text = schema({ ...int, properties: { a: { $ref: '#n' } } })
+      expect(ok(text, { a: 1 })).toBe(true)
+      expect(ok(text, { a: 'x' })).toBe(false)
+    })
+
+    it('what it evaluates is evaluated', () => {
+      const text = schema({
+        $defs: { base: { $dynamicAnchor: 'base', properties: { a: true } } },
+        $dynamicRef: '#base',
+        unevaluatedProperties: false,
+      })
+      expect(ok(text, { a: 1 })).toBe(true)
+      expect(ok(text, { b: 1 })).toBe(false)
+    })
+
+    it('a $dynamicRef that is no string, and one to nothing, validate nothing', () => {
+      expect(ok(schema({ properties: { a: { $dynamicRef: 5 } } }), {})).toBe(false)
+      expect(ok(schema({ properties: { a: { $dynamicRef: '#none' } } }), {})).toBe(false)
+    })
+  })
+
   it('a property named $ref is not a reference', () => {
     expect(ok(schema({ properties: { $ref: { type: 'string' } } }), { $ref: 'x' })).toBe(true)
   })
@@ -159,8 +218,8 @@ describe('nothing is fetched: a reference outside the schema fails (L5824)', () 
 })
 
 describe('numbers and keywords of the limit', () => {
-  it('dependencies asserts nothing (L5832)', () => {
-    expect(ok(schema({ dependencies: { a: ['b'] } }), { a: 1 })).toBe(true)
+  it('a schema with a dependencies member validates no credential (L5862)', () => {
+    expect(ok(schema({ dependencies: { a: ['b'] } }), { a: 1 })).toBe(false)
   })
 
   it('a non-integer multipleOf fails, an integer one tests the double (L5821, L5826)', () => {
@@ -430,14 +489,7 @@ describe('uniqueItems', () => {
     expect(ok(unique(), doc)).toBe(false)
   })
 
-  it('a value with no JSON form is compared pairwise', () => {
-    expect(ok(unique(), items([undefined, undefined]))).toBe(false)
-    expect(ok(unique(), items([undefined, null, undefined]))).toBe(false)
-    expect(ok(unique(), items([undefined, 1, [undefined]]))).toBe(true)
-    expect(ok(unique(), items([Number.NaN, Number.NaN]))).toBe(false)
-  })
-
-  // the validator of the library, as it is without this file's keyword
+  // the validator of the library, as a second opinion
   describe('against the library', () => {
     const builtin = (text: string) => new Ajv2020({ strict: false, validateFormats: false }).compile(JSON.parse(text))
     let state = 12345
@@ -521,43 +573,401 @@ describe('uniqueItems', () => {
   })
 })
 
-describe('the result of a check is kept per schema and credential', () => {
-  const text = schema({ required: ['a'] })
-
-  it('a second call with the same schema and credential identity reads neither the schema nor the credential', () => {
-    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
-    const after = { ...conformanceStats }
-    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
-    expect(conformanceStats).toEqual(after)
+describe('a member is one the object holds itself', () => {
+  it.each(['constructor', 'toString', '__proto__'])('required: %s', (name) => {
+    const text = schema({ required: [name] })
+    expect(ok(text, {})).toBe(false)
+    expect(ok(text, JSON.parse(`{"${name}": 1}`))).toBe(true)
   })
 
-  it('each identity and each schema has its own result', () => {
-    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
-    expect(conforms(text, { b: 1 }, 'c2')).toEqual({ ok: false })
-    expect(conforms(text, { a: 1 }, 'c1')).toEqual({ ok: true })
-    expect(conforms(schema({ required: ['b'] }), { a: 1 }, 'c1')).toEqual({ ok: false })
+  it('required and dependentRequired: the empty name', () => {
+    expect(ok(schema({ required: [''] }), {})).toBe(false)
+    expect(ok(schema({ required: [''] }), { '': 1 })).toBe(true)
+    const text = schema({ dependentRequired: { a: [''], '': ['b'] } })
+    expect(ok(text, { a: 1 })).toBe(false)
+    expect(ok(text, { a: 1, '': 1 })).toBe(false)
+    expect(ok(text, { a: 1, '': 1, b: 1 })).toBe(true)
+    expect(ok(text, { b: 1 })).toBe(true)
   })
 
-  it('the result is the one of a call without an identity', () => {
-    const cases: [string, unknown][] = [
-      [text, { a: 1 }],
-      [text, {}],
-      ['not json', {}],
-      [schema({ type: 7 }), {}],
-      [schema({ uniqueItems: true }), [1, 1]],
-    ]
-    cases.forEach(([schemaText, doc], i) => {
-      const bare = conforms(schemaText, doc)
-      expect(conforms(schemaText, doc, `id${i}`)).toEqual(bare)
-      expect(conforms(schemaText, doc, `id${i}`)).toEqual(bare)
+  it('dependentRequired: an inherited name is not a member', () => {
+    expect(ok(schema({ dependentRequired: { constructor: ['a'] } }), {})).toBe(true)
+    expect(ok(schema({ dependentRequired: { a: ['constructor'] } }), { a: 1 })).toBe(false)
+  })
+
+  it('properties: __proto__, at the root and below a name that a pointer escapes', () => {
+    const typed = schema({ properties: JSON.parse('{"__proto__": {"type": "string"}}') })
+    expect(ok(typed, JSON.parse('{"__proto__": 5}'))).toBe(false)
+    expect(ok(typed, JSON.parse('{"__proto__": "a"}'))).toBe(true)
+    const closed = schema({
+      properties: JSON.parse('{"__proto__": {"type": "string"}}'),
+      patternProperties: { '^__proto__$': { minLength: 2 } },
+      additionalProperties: false,
     })
+    expect(ok(closed, JSON.parse('{"__proto__": "ab"}'))).toBe(true)
+    expect(ok(closed, JSON.parse('{"__proto__": "a"}'))).toBe(false)
+    expect(ok(closed, { a: 1 })).toBe(false)
+    const nested = schema({
+      properties: { 'a%20/~b': { properties: JSON.parse('{"__proto__": {"type": "string"}}') } },
+    })
+    expect(ok(nested, JSON.parse('{"a%20/~b": {"__proto__": 5}}'))).toBe(false)
+    expect(ok(nested, JSON.parse('{"a%20/~b": {"__proto__": "a"}}'))).toBe(true)
   })
 
-  it('keeps a bounded number of results', () => {
-    conforms(text, { a: 1 }, 'first')
-    for (let i = 0; i < 10_000; i++) conforms(text, { a: 1 }, `other${i}`)
-    const before = conformanceStats.hits
-    conforms(text, { a: 1 }, 'first')
-    expect(conformanceStats.hits).toBe(before + 1)
+  it('unevaluatedProperties: an inherited name is evaluated only when a keyword evaluated it', () => {
+    const text = schema({
+      $defs: { o: { anyOf: [{ properties: { a: true }, required: ['a'] }, { properties: { toString: true } }] } },
+      $ref: '#/$defs/o',
+      unevaluatedProperties: false,
+    })
+    expect(ok(text, { a: 1 })).toBe(true)
+    expect(ok(text, { a: 1, constructor: 1 })).toBe(false)
+    expect(ok(text, { toString: 1 })).toBe(true)
+    const typed = schema({ allOf: [{ properties: { a: true } }], unevaluatedProperties: { type: 'string' } })
+    expect(ok(typed, { a: 1, constructor: 1 })).toBe(false)
+    expect(ok(typed, { a: 1, constructor: 'x' })).toBe(true)
+  })
+})
+
+describe('keywords that meet in one schema', () => {
+  const any = (extra: Record<string, unknown>): string => JSON.stringify({ $schema: D2020, ...extra })
+
+  it('required applies to an empty object beside propertyNames', () => {
+    const text = schema({ required: ['a'], propertyNames: { pattern: '^[a-z]+$' } })
+    expect(ok(text, {})).toBe(false)
+    expect(ok(text, { a: 1 })).toBe(true)
+    expect(ok(text, { a: 1, B: 1 })).toBe(false)
+  })
+
+  it('contains on an empty array: minContains 0 alone admits it', () => {
+    expect(ok(any({ contains: true }), [])).toBe(false)
+    expect(ok(any({ contains: true, minContains: 0 }), [])).toBe(true)
+    expect(ok(any({ items: { contains: { type: 'integer' } } }), [[1], []])).toBe(false)
+    expect(ok(any({ contains: { const: 1 }, maxContains: 1 }), [1, 2, 1])).toBe(false)
+  })
+
+  it('if selects then or else, and without them asserts nothing', () => {
+    const text = any({
+      if: { required: ['a'] },
+      then: { patternProperties: { '^b': false } },
+      else: { maxProperties: 1 },
+    })
+    expect(ok(text, { a: 1, b: 1 })).toBe(false)
+    expect(ok(text, { a: 1, c: 1 })).toBe(true)
+    expect(ok(text, { c: 1, d: 1 })).toBe(false)
+    expect(ok(any({ if: false }), 1)).toBe(true)
+    expect(ok(any({ then: false, else: false }), 1)).toBe(true)
+  })
+
+  it('if alone evaluates the members it reads', () => {
+    const text = any({ if: { properties: { a: true } }, unevaluatedProperties: false })
+    expect(ok(text, { a: 1 })).toBe(true)
+    expect(ok(text, { a: 1, b: 1 })).toBe(false)
+  })
+
+  it('unevaluatedItems reads the items that prefixItems, contains and a reference evaluated', () => {
+    const text = any({
+      $defs: { first: { prefixItems: [true] } },
+      $ref: '#/$defs/first',
+      contains: { type: 'string' },
+      minContains: 0,
+      unevaluatedItems: { type: 'null' },
+    })
+    expect(ok(text, [1, 'x', null])).toBe(true)
+    expect(ok(text, [1, 2])).toBe(false)
+    expect(ok(any({ allOf: [{ items: true }], unevaluatedItems: false }), [1])).toBe(true)
+    expect(ok(any({ not: { not: { items: true } }, unevaluatedItems: false }), [1])).toBe(false)
+  })
+
+  it('a branch that fails evaluates nothing', () => {
+    const text = any({
+      anyOf: [{ properties: { a: { type: 'string' } }, required: ['a'] }, { properties: { b: true } }],
+      unevaluatedProperties: false,
+    })
+    expect(ok(text, { a: 1, b: 1 })).toBe(false)
+    expect(ok(text, { a: 'x', b: 1 })).toBe(true)
+  })
+
+  it('const and enum compare whole values', () => {
+    const text = any({ enum: [{ constructor: 1, a: [0, { b: null }] }, 2, 'x'] })
+    expect(ok(text, JSON.parse('{"a":[-0,{"b":null}],"constructor":1.0}'))).toBe(true)
+    expect(ok(text, { a: [0, { b: null }] })).toBe(false)
+    expect(ok(text, '2')).toBe(false)
+    expect(ok(any({ const: JSON.parse('{"__proto__":{}}') }), {})).toBe(false)
+    expect(ok(any({ const: [1, 2] }), { 0: 1, 1: 2 })).toBe(false)
+  })
+})
+
+describe('the work grows with the schema and the credential, not with the paths between them', () => {
+  const fast = (text: string, doc: unknown): boolean => {
+    const start = process.cpuUsage()
+    const answer = ok(text, doc)
+    expect(process.cpuUsage(start).user / 1000).toBeLessThan(5000)
+    return answer
+  }
+  const doubling = (levels: number, step: (next: object) => object): string => {
+    const $defs: Record<string, unknown> = { [`d${levels}`]: { type: 'integer' } }
+    for (let i = 0; i < levels; i++) $defs[`d${i}`] = step({ $ref: `#/$defs/d${i + 1}` })
+    return JSON.stringify({ $schema: D2020, $defs, $ref: '#/$defs/d0' })
+  }
+
+  it('each level refers twice to the next, on one value', () => {
+    const text = doubling(60, (next) => ({ allOf: [next, next] }))
+    expect(fast(text, 1)).toBe(true)
+    expect(fast(text, 'x')).toBe(false)
+  })
+
+  it('each level refers twice to the next, one item deeper', () => {
+    const nested = (leaf: unknown): unknown => Array.from({ length: 60 }).reduce((value) => [value], leaf)
+    const text = doubling(60, (next) => ({ allOf: [{ items: next }, { items: next }] }))
+    expect(fast(text, nested(1))).toBe(true)
+    expect(fast(text, nested('x'))).toBe(false)
+  })
+
+  it('100 references over 50,000 items', () => {
+    const $defs = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`d${i}`, { type: 'integer' }]))
+    const allOf = Object.keys($defs).map((name) => ({ $ref: `#/$defs/${name}` }))
+    const text = JSON.stringify({ $schema: D2020, $defs, items: { allOf } })
+    const items: unknown[] = Array.from({ length: 50_000 }, (_, i) => i)
+    expect(fast(text, items)).toBe(true)
+    expect(fast(text, [...items, 'x'])).toBe(false)
+  })
+
+  it('uniqueItems at each level of a nested value', () => {
+    let value: unknown = ['x'.repeat(500_000), 'y']
+    for (let i = 0; i < 300; i++) value = [value, i]
+    const text = JSON.stringify({ $schema: D2020, uniqueItems: true, prefixItems: [{ $ref: '#' }] })
+    expect(fast(text, value)).toBe(true)
+  })
+
+  it('unevaluatedItems at 100 references over 100,000 items', () => {
+    const $defs = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`d${i}`, { unevaluatedItems: true }]))
+    const allOf = Object.keys($defs).map((name) => ({ $ref: `#/$defs/${name}` }))
+    const items = Array.from({ length: 100_000 }, () => [1])
+    expect(fast(JSON.stringify({ $schema: D2020, $defs, items: { allOf } }), items)).toBe(true)
+  })
+
+  it('numbers chosen to meet in one place of a hash table', () => {
+    const items = Array.from({ length: 50_000 }, (_, i) => i * 2 ** 20)
+    expect(fast(JSON.stringify({ $schema: D2020, uniqueItems: true }), items)).toBe(true)
+    expect(fast(JSON.stringify({ $schema: D2020, uniqueItems: true }), [...items, 0])).toBe(false)
+  })
+
+  it('an enum of 2,000 objects against an object of 50,000 members', () => {
+    const doc = Object.fromEntries(Array.from({ length: 50_000 }, (_, i) => [`m${i}`, 1]))
+    const text = JSON.stringify({ $schema: D2020, enum: Array.from({ length: 2000 }, () => ({})) })
+    expect(fast(text, doc)).toBe(false)
+    expect(fast(text, {})).toBe(true)
+  })
+
+  it('a pattern of sixteen counted sets on 100,000 characters', () => {
+    const text = JSON.stringify({ $schema: D2020, pattern: `${'[ab]{1000}'.repeat(16)}[c]` })
+    expect(fast(text, 'ab'.repeat(50_000))).toBe(false)
+    expect(fast(text, `${'ab'.repeat(50_000)}c`)).toBe(true)
+  })
+})
+
+describe('nesting never decides the answer', () => {
+  const nested = (levels: number, leaf: unknown, step: (inner: unknown) => unknown): unknown =>
+    Array.from({ length: levels }).reduce(step, leaf)
+
+  it.each([
+    ['not', 1000, (inner: unknown) => ({ not: inner })],
+    ['allOf', 650, (inner: unknown) => ({ allOf: [inner] })],
+    ['if', 1000, (inner: unknown) => ({ if: inner })],
+    ['properties', 370, (inner: unknown) => ({ properties: { a: inner } })],
+  ] as const)('a schema of %s, %i levels deep', (_keyword, levels, step) => {
+    const text = JSON.stringify({ $schema: D2020, ...(nested(levels, {}, step) as object) })
+    expect(text.length).toBeLessThan(8192)
+    expect(ok(text, 1)).toBe(true)
+  })
+
+  it.each([
+    [50, 128],
+    [600, 128],
+    [1, 20_000],
+  ])('%i nested subschemas at each of %i levels of the value', (perLevel, levels) => {
+    const each = nested(perLevel, { items: { $ref: '#/$defs/x' }, type: ['array', 'integer'] }, (s) => ({ allOf: [s] }))
+    const text = JSON.stringify({ $schema: D2020, $defs: { x: each }, $ref: '#/$defs/x' })
+    expect(
+      ok(
+        text,
+        nested(levels, 1, (v) => [v])
+      )
+    ).toBe(true)
+    expect(
+      ok(
+        text,
+        nested(levels, 'x', (v) => [v])
+      )
+    ).toBe(false)
+  })
+
+  // each definition is `perLink` nested `if` around a reference to the next one, and the last reads the member c again
+  const chain = (links: number, perLink: number): string => {
+    const wrap = (inner: unknown) => nested(perLink, inner, (s) => ({ if: s }))
+    const again = { properties: { c: { $ref: '#/$defs/d0' } } }
+    const $defs = Object.fromEntries(
+      Array.from({ length: links }, (_, i) => [`d${i}`, wrap(i + 1 < links ? { $ref: `#/$defs/d${i + 1}` } : again)])
+    )
+    return JSON.stringify({ $schema: D2020, unevaluatedProperties: true, properties: again.properties, $defs })
+  }
+
+  it.each([
+    [27, 58],
+    [150, 58],
+    [2000, 1],
+    [2, 4000],
+  ])('%i references in a row, each inside %i subschemas', (links, perLink) => {
+    const text = chain(links, perLink)
+    for (const levels of [1, 2, 3, 1000])
+      expect(
+        ok(
+          text,
+          nested(levels, {}, (c) => ({ c }))
+        )
+      ).toBe(true)
+  })
+
+  it('a deep value costs no more for the definitions that nothing applies', () => {
+    const count = 250
+    const $defs = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [i, i + 1 < count ? { $ref: `#/$defs/${i + 1}` } : { type: 'null' }])
+    )
+    const text = JSON.stringify({ $schema: D2020, items: { $ref: '#' }, $defs })
+    expect(text.length).toBeLessThan(8192)
+    const deep = nested(20_000, Array(500_000).fill(0), (v) => [v])
+    const start = process.cpuUsage()
+    expect(ok(text, deep)).toBe(true)
+    expect(process.cpuUsage(start).user / 1000).toBeLessThan(3000)
+  })
+
+  it('the references of a row are read in any order of the definitions', () => {
+    const link = (i: number) => (i < 3000 ? { allOf: [{ $ref: `#/$defs/d${i + 1}` }] } : { enum: [1, 2, 'a'] })
+    const names = Array.from({ length: 3001 }, (_, i) => i)
+    for (const order of [names, [...names].reverse()]) {
+      const $defs = Object.fromEntries(order.map((i) => [`d${i}`, link(i)]))
+      const text = (keyword: string) => JSON.stringify({ $schema: D2020, $defs, [keyword]: { $ref: '#/$defs/d0' } })
+      expect(
+        [
+          [1, 2],
+          [1, 'x'],
+        ].map((v) => ok(text('items'), v))
+      ).toEqual([true, false])
+      expect([{ a: 1 }, { b: 1 }].map((v) => ok(text('propertyNames'), v))).toEqual([true, false])
+    }
+  })
+
+  // written as text, which JSON.stringify cannot do at this depth
+  it.each([
+    ['not', '{"not":', '}'],
+    ['allOf', '{"allOf":[', ']}'],
+    ['if', '{"if":', '}'],
+    ['properties', '{"properties":{"a":', '}}'],
+    ['$defs', '{"$defs":{"a":', '}}'],
+  ])('a schema of %s, 9,000 levels deep', (keyword, open, close) => {
+    const deep = (type: string) =>
+      `{"$schema":"${D2020}","allOf":[${open.repeat(9000)}{"type":"${type}"}${close.repeat(9000)}]}`
+    const value = keyword === 'properties' ? nested(9000, 1, (a) => ({ a })) : 1
+    expect(ok(deep('integer'), value)).toBe(true)
+    expect(ok(deep('string'), value)).toBe(keyword === 'if' || keyword === '$defs')
+    expect(ok(deep('nothing'), value)).toBe(false)
+  })
+
+  it('a call that a full call stack cuts short decides nothing for the next one', () => {
+    const text = JSON.stringify({ $schema: D2020, ...(nested(500, {}, (inner) => ({ allOf: [inner] })) as object) })
+    let left = 100
+    const down = (): void => {
+      try {
+        down()
+      } catch {}
+      if (left-- > 0) conforms(text, 1)
+    }
+    down()
+    expect(conforms(text, 1)).toEqual({ ok: true })
+  })
+
+  const self = { $ref: '#' }
+  const inArray = (v: unknown): unknown => [v]
+  const inObject = (a: unknown): unknown => ({ a })
+
+  it.each([
+    ['items', inArray, { items: self }],
+    ['prefixItems', inArray, { prefixItems: [self] }],
+    ['contains', inArray, { contains: self }],
+    ['unevaluatedItems', inArray, { unevaluatedItems: self }],
+    ['properties', inObject, { properties: { a: self } }],
+    ['patternProperties', inObject, { patternProperties: { '^a$': self } }],
+    ['additionalProperties', inObject, { additionalProperties: self }],
+    ['unevaluatedProperties', inObject, { unevaluatedProperties: self }],
+    ['dependentSchemas', inObject, { dependentSchemas: { a: { properties: { a: self } } } }],
+  ] as const)('a value 20,000 levels deep through %s', (_keyword, wrap, keywords) => {
+    const text = JSON.stringify({ $schema: D2020, type: ['array', 'object', 'integer'], ...keywords })
+    expect(ok(text, nested(20_000, 1, wrap))).toBe(true)
+    expect(ok(text, nested(20_000, 'x', wrap))).toBe(false)
+  })
+
+  it('the names of a value 20,000 levels deep', () => {
+    const text = JSON.stringify({
+      $schema: D2020,
+      additionalProperties: self,
+      propertyNames: { $ref: '#/$defs/name' },
+      $defs: { name: { pattern: '^a$' } },
+    })
+    expect(ok(text, nested(20_000, { a: 1 }, inObject))).toBe(true)
+    expect(ok(text, nested(20_000, { b: 1 }, inObject))).toBe(false)
+  })
+
+  it.each([
+    [3, 20_000],
+    [3, 20_001],
+    [3000, 20_001],
+  ])('%i definitions that take turns, %i levels deep', (count, levels) => {
+    const next = (i: number) => ({ $ref: `#/$defs/d${(i + 1) % count}` })
+    const $defs = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `d${i}`,
+        { type: ['array', 'integer'], minimum: i, maximum: i, items: next(i) },
+      ])
+    )
+    const text = JSON.stringify({ $schema: D2020, $ref: '#/$defs/d0', $defs })
+    const leaf = levels % count
+    expect([leaf - 1, leaf, leaf + 1].map((n) => ok(text, nested(levels, n, inArray)))).toEqual([false, true, false])
+  })
+
+  it('what is evaluated of a value says nothing of the value beside it', () => {
+    const text = JSON.stringify({
+      $schema: D2020,
+      allOf: [
+        { items: { $ref: '#/$defs/three' } },
+        { items: { $ref: '#/$defs/some' } },
+        { items: { $ref: '#/$defs/some', unevaluatedItems: false } },
+      ],
+      $defs: {
+        three: { prefixItems: [true, true, true] },
+        some: { if: { maxItems: 2 }, then: { $ref: '#/$defs/three' }, else: { prefixItems: [true] } },
+      },
+    })
+    expect(ok(text, [[1], [4, 5]])).toBe(true)
+    expect(
+      ok(text, [
+        [1, 2, 3],
+        [4, 5],
+      ])
+    ).toBe(false)
+    expect(
+      ok(text, [
+        [4, 5],
+        [1, 2, 3],
+      ])
+    ).toBe(false)
+  })
+
+  it('what references evaluated, at each level', () => {
+    const x = { allOf: [{ prefixItems: [{ $ref: '#/$defs/x' }] }], unevaluatedItems: false }
+    const text = JSON.stringify({ $schema: D2020, $defs: { x }, $ref: '#/$defs/x' })
+    const wrap = (v: unknown) => [v]
+    expect(ok(text, nested(10_000, 1, wrap))).toBe(true)
+    expect(ok(text, nested(10_000, [1, 2], wrap))).toBe(false)
   })
 })

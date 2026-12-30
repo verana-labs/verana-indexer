@@ -365,7 +365,7 @@ describe('AC-QRY-5 Pending Flat', () => {
     expect(await ids()).toContain(task.id)
   })
 
-  test('X6 only a live PENDING entry is a task, whatever its window', async () => {
+  test('X6 only a live PENDING entry is a task, until the end of its window', async () => {
     const m = await modelAt(last)
     const corp = [...m.corporations].find((c) => tasks(m, c).length > 0) as string
     const task = tasks(m, corp)[0]
@@ -376,6 +376,8 @@ describe('AC-QRY-5 Pending Flat', () => {
     const live = () => fx.t.db('accreditation_v').where('entry_id', task.id).whereNull('valid_to')
     await live().update({ effective_until: '1000000000' })
     try {
+      expect(await ids()).not.toContain(task.id)
+      await live().update({ effective_until: null })
       expect(await ids()).toContain(task.id)
       await live().update({ onboarding_state: 'VALIDATED' })
       expect(await ids()).not.toContain(task.id)

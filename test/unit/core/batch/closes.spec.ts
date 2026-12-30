@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals'
-import { CLOSES, closes, closingOf, eventKeyOf, NO_EVENT_MSGS } from '../../../../src/core/batch/closes'
+import { CLOSES, closes, closingOf, eventKeyOf } from '../../../../src/core/batch/closes'
 import { veranaCodecs } from '../../../../src/core/decode/verana_modules'
 import { splitEventKey } from '../../../../src/core/types'
 import { ev, grp, msg, vpr } from '../../../fixtures/core/batch/build'
@@ -8,15 +8,23 @@ import tableSources from '../../../fixtures/core/batch/event_table_sources.json'
 const verana = [...veranaCodecs().keys()]
 
 describe('closing event table', () => {
-  test('every Verana Msg has a closing event or is listed as emitting nothing', () => {
-    const missing = verana.filter((url) => !CLOSES[url] && !NO_EVENT_MSGS.includes(url))
+  test('every Verana Msg has a closing event', () => {
+    const missing = verana.filter((url) => !CLOSES[url])
 
     expect(missing).toEqual([])
   })
 
-  test('the messages that emit nothing are the two refused MsgUpdateParams', () => {
-    expect(NO_EVENT_MSGS).toEqual(['/verana.co.v1.MsgUpdateParams', '/verana.ec.v1.MsgUpdateParams'])
-    for (const url of NO_EVENT_MSGS) expect(CLOSES[url]).toBeUndefined()
+  test('L1201-1205 the parameter updates of co, de, di and ec close on update_module_parameters', () => {
+    for (const mod of ['co', 'de', 'di', 'ec']) {
+      expect(CLOSES[`/verana.${mod}.v1.MsgUpdateParams`]?.event).toBe(`${mod}/update_module_parameters`)
+    }
+  })
+
+  test('L1376 a rescale closes on its event, matched by the rate id', () => {
+    const closing = CLOSES['/verana.xr.v1.MsgRescaleExchangeRate']
+
+    expect(closing.event).toBe('xr/rescale_exchange_rate')
+    expect(closing.keys).toEqual([{ field: 'id', attr: 'xr_id' }])
   })
 
   test('the table has no entry for a Verana message the package does not know', () => {

@@ -11,7 +11,7 @@ import { createEntityTables } from '../../../../src/core/store/entity_table'
 import type { DecodedMsg, EntityDef, Routing } from '../../../../src/core/types'
 import { expectRegistryShape } from '../../../helper/registry_shape'
 import { chainEvent, handlerCtx, txBatch } from '../../core/harness'
-import { type ApiFixture, LAST, openApiFixture, type Reply } from '../harness'
+import { type ApiFixture, GENESIS_ITEMS, ITEMS, LAST, openApiFixture, type Reply } from '../harness'
 
 const account = (n: number): string => toBech32('verana', new Uint8Array(20).fill(n))
 const ACC = { a: account(1), b: account(2), c: account(3), d: account(4) }
@@ -48,7 +48,7 @@ interface Made {
   subSecond?: boolean
 }
 
-// The synthetic events, in id order after the ten recorded items
+// The synthetic events, in id order after the recorded items
 const MADE: Made[] = [
   {
     label: 'A',
@@ -118,7 +118,7 @@ afterAll(async () => {
 
 const M1B = { milestone: 'M1b' } as const
 const ids = (r: Pick<Reply, 'json'>): string[] => r.json.events.map((e: { id: string }) => e.id)
-const RECORDED = Array.from({ length: 10 }, (_, i) => String(i + 1))
+const RECORDED = Array.from({ length: ITEMS }, (_, i) => String(i + 1))
 const labels = (...names: string[]): string[] => names.map((n) => id[n])
 const get = (query = '', headers: Record<string, string> = {}) =>
   fx.get(`/v5/indexer/events${query ? `?${query}` : ''}`, headers)
@@ -128,7 +128,7 @@ describe('B41 response', () => {
     const r = await get('limit=1024')
     expect(r.status).toBe(200)
     expect(ids(r)).toEqual([...RECORDED, ...labels('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I')])
-    expect(r.json.count).toBe(19)
+    expect(r.json.count).toBe(ITEMS + 9)
     expect(r.json.block_height).toBe(String(LAST))
     expect(r.json.last_processed_height).toBe(String(LAST))
     expect(r.json.after_block_height).toBe('0')
@@ -160,7 +160,7 @@ describe('B41 response', () => {
 
   test('the default limit is 100 and 1024 is the largest', async () => {
     expect((await get('limit=1024')).status).toBe(200)
-    expect((await get()).json.count).toBe(19)
+    expect((await get()).json.count).toBe(ITEMS + 9)
   })
 })
 
@@ -178,13 +178,13 @@ describe('A2 paging', () => {
       after = r.json.next_after_id
     }
     expect(seen).toEqual([...RECORDED, ...labels('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I')])
-    expect(pages).toBe(5)
+    expect(pages).toBe(6)
   })
 
   test('a page of exactly limit events is followed by an empty page', async () => {
-    const r = await get('limit=19')
-    expect(r.json.count).toBe(19)
-    const next = await get(`limit=19&after_id=${r.json.next_after_id}`)
+    const r = await get(`limit=${ITEMS + 9}`)
+    expect(r.json.count).toBe(ITEMS + 9)
+    const next = await get(`limit=${ITEMS + 9}&after_id=${r.json.next_after_id}`)
     expect(next.json.events).toEqual([])
     expect(next.json.next_after_id).toBeNull()
   })
@@ -194,7 +194,7 @@ describe('A2 paging', () => {
     const first = await get('limit=1024', pinned)
     expect(first.json.block_height).toBe('25')
     expect(first.json.last_processed_height).toBe(String(LAST))
-    expect(ids(first)).toEqual([...RECORDED.slice(0, 7), ...labels('A', 'B', 'C', 'D', 'E', 'F')])
+    expect(ids(first)).toEqual([...RECORDED.slice(0, GENESIS_ITEMS), ...labels('A', 'B', 'C', 'D', 'E', 'F')])
     expect(first.json.count).toBeLessThan(1024)
     const after = await get(`after_id=${first.json.next_after_id}&limit=5`, pinned)
     expect(after.json.events).toEqual([])
@@ -207,18 +207,21 @@ describe('A2 paging', () => {
       const r = await get('limit=1024', { 'At-Block-Height': String(h) })
       for (const e of r.json.events) expect(Number(e.height)).toBeLessThanOrEqual(h)
     }
-    expect(ids(await get('limit=1024', { 'At-Block-Height': '20' }))).toEqual([...RECORDED.slice(0, 7), id.A])
+    expect(ids(await get('limit=1024', { 'At-Block-Height': '20' }))).toEqual([
+      ...RECORDED.slice(0, GENESIS_ITEMS),
+      id.A,
+    ])
   })
 })
 
 describe('A17 after_block_height and after_id combine', () => {
   test('after_block_height alone: only events of later blocks', async () => {
     const r = await get('after_block_height=22&limit=1024')
-    expect(ids(r)).toEqual([...RECORDED.slice(7), ...labels('D', 'E', 'F', 'G', 'H', 'I')])
+    expect(ids(r)).toEqual([...RECORDED.slice(GENESIS_ITEMS), ...labels('D', 'E', 'F', 'G', 'H', 'I')])
     expect(r.json.after_block_height).toBe('22')
   })
 
-  test('both: an event must be after both, the recorded 9 and 10 are above the block bound but below the id', async () => {
+  test('both: an event must be after both, the last two recorded items are above the block bound but below the id', async () => {
     const r = await get(`after_block_height=22&after_id=${id.E}&limit=1024`)
     expect(ids(r)).toEqual(labels('F', 'G', 'H', 'I'))
     const r2 = await get(`after_block_height=25&after_id=${id.A}&limit=1024`)
@@ -232,7 +235,7 @@ describe('A17 after_block_height and after_id combine', () => {
 
 describe('B40 filters on data', () => {
   test('no filter and network=false are every event', async () => {
-    expect((await get('network=false&limit=1024')).json.count).toBe(19)
+    expect((await get('network=false&limit=1024')).json.count).toBe(ITEMS + 9)
   })
 
   test('recorded network items: network=true selects them and the synthetic network event', async () => {
@@ -309,7 +312,7 @@ describe('B40 filters on data', () => {
     expect(ids(await get('vs_ids=1', { 'At-Block-Height': '21' }))).toEqual(labels('A'))
     expect(ids(await get('vs_ids=1&limit=1024'))).toEqual(labels('A', 'C', 'I'))
     expect(ids(await get('network=true&limit=1024', { 'At-Block-Height': '30' }))).toEqual([
-      ...RECORDED.slice(0, 7),
+      ...RECORDED.slice(0, GENESIS_ITEMS),
       ...labels('D', 'H'),
     ])
   })

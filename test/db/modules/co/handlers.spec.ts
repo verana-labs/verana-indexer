@@ -57,7 +57,7 @@ const createEvent = (over: Record<string, string> = {}): ChainEvent =>
       vid: 'did:example:a',
       gfv_id: '9',
       gfd_id: '11',
-      deposit: '5000000',
+      creation_fee: '5000000',
       now: '2025-12-01T13:53:25Z',
       ...over,
     },
@@ -180,9 +180,10 @@ describe('create_corporation', () => {
       sponsor_corporation_id: null,
       accepted_ngf_version: 1,
       acceptance_deadline: null,
+      creation_fee: { denom: 'uvna', amount: '5000000' },
       modified: '2025-12-01T13:53:30.123456789Z',
     })
-    expect(corp.attributes).toMatchObject({ corporation_id: '4', deposit: '5000000', now: '2025-12-01T13:53:25Z' })
+    expect(corp.attributes).toMatchObject({ corporation_id: '4', creation_fee: '5000000', now: '2025-12-01T13:53:25Z' })
   })
 
   test('routing: the corporation, its entries, the version and the document are linked to it', async () => {
@@ -269,6 +270,21 @@ describe('create_corporation', () => {
     expect(item).toMatchObject({ origin: 'PROPOSAL', proposal_id: '3', corporation_id: '1' })
   })
 
+  test('without an identifier the event has no vs_id and vid: no entry, vs_id null, the fee stored', async () => {
+    const { vs_id: _vs, vid: _vid, ...attrs } = createEvent({ creation_fee: '0' }).attrs
+    await create({
+      event: chainEvent('create_corporation', attrs, { module: 'co', seq: 2 }),
+      msg: createMsg({ vid: '' }),
+    })
+    const [corp] = await itemsOf('CORPORATION')
+    expect(corp.changes).toMatchObject({ vs_id: null, creation_fee: { denom: 'uvna', amount: '0' } })
+    expect(corp.vs_ids).toEqual([])
+    expect(await t.db('verifiable_service_v')).toEqual([])
+    expect(await t.db('vid_history')).toEqual([])
+    expect(await itemsOf('VERIFIABLE_SERVICE')).toEqual([])
+    expect(await itemsOf('GOVERNANCE_FRAMEWORK_VERSION')).toHaveLength(1)
+  })
+
   test('an event without a group before it is refused', async () => {
     await expect(create({ before: [] })).rejects.toThrow(/EventCreateGroup/)
   })
@@ -318,6 +334,16 @@ describe('update_corporation', () => {
     await create({})
     await update(20, { former_vs_id: '7', vs_id: '8' })
     expect((await itemsOf('CORPORATION')).at(-1).corporation_id).toBe('4')
+  })
+
+  test('a corporation created without an identifier takes its first entry', async () => {
+    const { vs_id: _vs, vid: _vid, ...attrs } = createEvent().attrs
+    await create({ event: chainEvent('create_corporation', attrs, { module: 'co', seq: 2 }) })
+    await update(20, { vs_id: '8' })
+    const item = (await itemsOf('CORPORATION')).at(-1)
+    expect(item.changes).toMatchObject({ vs_id: '8' })
+    expect(item.previous).toMatchObject({ vs_id: null })
+    expect(item.vs_ids).toEqual(['8'])
   })
 
   test('a corporation that is not indexed is refused', async () => {

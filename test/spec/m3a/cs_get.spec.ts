@@ -169,11 +169,11 @@ describe('CS-QRY-1 the fields computed once (S12-S15)', () => {
 })
 
 describe('CS-QRY-1 genesis seeding (S10, S11, A1, A9, A10)', () => {
-  it('the second segment alone re-ids every exported schema with its own vpr id, then canonicalizes it', async () => {
+  it('the second segment alone builds every $id from the vpr_id of its genesis, then canonicalizes it (L2598)', async () => {
     for (const exported of gx.w.chains[0].appState.cs.credential_schemas) {
       const s = expectOk(await byId(exported.id, 919, gx)).schema
       const doc = JSON.parse(s.json_schema)
-      expect(doc.$id).toBe(jsonSchemaId('vna-idx5-2', exported.id))
+      expect(doc.$id).toBe(jsonSchemaId('vna-idx5-1', exported.id))
       expect(s.json_schema_id).toBe(doc.$id)
       expect(jcsOfText(s.json_schema)).toBe(s.json_schema)
       const { $id: _a, ...rest } = JSON.parse(exported.json_schema)

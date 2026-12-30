@@ -27,6 +27,21 @@ type Row = Record<string, unknown>
 const MAX_INT64 = BigInt('9223372036854775807')
 const inRange = (id: string): boolean => /^[0-9]+$/.test(id) && BigInt(id) <= MAX_INT64
 
+// Each step reads the first block at or above the middle height, so a gap is passed over
+const LAST_AT_OR_BEFORE = `
+  WITH RECURSIVE s(lo, hi, found, n) AS (
+    SELECT ?::int8, ?::int8, NULL::int8, 0
+    UNION ALL
+    SELECT CASE WHEN b.height <= s.hi AND b.time_ns <= ?::numeric THEN b.height + 1 ELSE s.lo END,
+           CASE WHEN b.height <= s.hi AND b.time_ns <= ?::numeric THEN s.hi ELSE (s.lo + s.hi) / 2 - 1 END,
+           CASE WHEN b.height <= s.hi AND b.time_ns <= ?::numeric THEN b.height ELSE s.found END,
+           s.n + 1
+    FROM s LEFT JOIN LATERAL (
+      SELECT height, time_ns FROM blocks WHERE height >= (s.lo + s.hi) / 2 ORDER BY height LIMIT 1
+    ) b ON true
+    WHERE s.lo <= s.hi)
+  SELECT found FROM s ORDER BY n DESC LIMIT 1`
+
 function blocksOf(db: Db, state: ApiState): TrqpBlocks {
   const first = state.segments[0]
   return {
@@ -45,25 +60,15 @@ function blocksOf(db: Db, state: ApiState): TrqpBlocks {
         .first('time_ns')) as { time_ns: string } | undefined
       return before ? toNs(before.time_ns) : (state.processedTimeNs ?? first.genesisTimeNs)
     },
-    // per segment, the last block at or before tNs; a time in a gap gives the last block before it
+    // the last block at or before tNs in one binary search: heights have gaps only between segments and times never fall
     async atOrBefore(tNs) {
       if (state.processedTimeNs !== null && tNs >= state.processedTimeNs) return state.processedHeight
-      let found: number | null = null
-      for (const segment of state.segments) {
-        if (segment.initialHeight > state.processedHeight) break
-        const start = await blockTimeNs(db, segment.initialHeight)
-        if (start === null || start > tNs) break
-        let low = segment.initialHeight
-        let high = Math.min(segment.lastHeight ?? state.processedHeight, state.processedHeight)
-        while (low < high) {
-          const mid = Math.ceil((low + high) / 2)
-          const at = await blockTimeNs(db, mid)
-          if (at !== null && at <= tNs) low = mid
-          else high = mid - 1
-        }
-        found = low
+      const t = tNs.toString()
+      const { rows } = (await db.raw(LAST_AT_OR_BEFORE, [first.initialHeight, state.processedHeight, t, t, t])) as {
+        rows: { found: string | null }[]
       }
-      return found
+      const found = rows[0]?.found
+      return found === null || found === undefined ? null : Number(found)
     },
   }
 }

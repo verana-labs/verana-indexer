@@ -4,6 +4,8 @@ import { Buffer } from 'node:buffer'
 import type { EvalCx } from '../../resolver/eval/context'
 import type { CredLocal } from '../../resolver/eval/credential'
 import type { CredResult, LocalCreds } from '../../resolver/eval/evaluator'
+import type { Ns } from '../../resolver/eval/types'
+import { signedAt } from '../../resolver/eval/util'
 import { SELF_PRESENTATION } from '../../resolver/presented_index'
 import { stable } from '../../resolver/stream'
 import { badRequest, notFound } from '../framework/errors'
@@ -62,11 +64,11 @@ async function matchesEcosystem(cx: EvalCx, did: string, ecosystemId: string): P
 }
 
 // The credentials a DID presents itself: those of its Linked VPs under a `#vpr-schemas-…-vtc-vp` fragment that were
-// fetched and signed by its controller
-function presentedByItself(local: LocalCreds): CredLocal[] {
+// fetched and signed by its controller at T
+function presentedByItself(local: LocalCreds, at: Ns): CredLocal[] {
   const keys = new Set(
     (local.material?.presentations ?? [])
-      .filter((p) => p.fetched && p.signatureValid === true && SELF_PRESENTATION.test(p.serviceId))
+      .filter((p) => p.fetched && signedAt(p, at) && SELF_PRESENTATION.test(p.serviceId))
       .flatMap((p) => p.credentialKeys)
   )
   return local.creds.filter((c) => keys.has(c.cred.key))
@@ -148,7 +150,7 @@ export async function listPresented(
   const keptOf = (ref: { did: string; vsId: string }): Promise<Listed | null> =>
     memo ? memo(`${keptKey}\0${ref.vsId}\0${ref.did}`, () => keptOfEntry(ref)) : keptOfEntry(ref)
   const keptOfEntry = async (ref: { did: string; vsId: string }): Promise<Listed | null> => {
-    const own = presentedByItself(await ev.localCreds(ref)).filter(
+    const own = presentedByItself(await ev.localCreds(ref), cx.time).filter(
       (c) => c.schema !== null && schemaIds.has(c.schema.id)
     )
     const kept: CredResult[] = []

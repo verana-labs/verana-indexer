@@ -6,15 +6,19 @@
 // model of test/spec/m3a built over them, the node answers are the second oracle where the node serves the field. The
 // node holds only the state of its current chain: the parity checks run for the heights of the last recording.
 import { describe, expect, test } from '@jest/globals'
+import { withoutM5a1 } from '../helper/m5a1_fields'
 import { type Filter, queryOf, select } from '../spec/m1b/_expect'
-import { canon, enc, expectedEvents, expectItem, lineOf, lineOfExp, routingOf } from '../spec/m3a/_fixture'
+import { canon, enc, expectedEvents, expectItem, lineOf, lineOfExp, routingOf, withoutGf } from '../spec/m3a/_fixture'
 import { digestSri, ecsKindOf } from '../spec/m3a/_jcs'
 import { authJson, ecosystemJson, type Item, priceOf, rateJson, schemaJson, World } from '../spec/m3a/_model'
-import { type Located, loadChain, located, parseNs } from '../spec/m3a/_recording'
+import { loadChain, parseNs } from '../spec/m3a/_recording'
 
 const API = process.env.IDX5_LIVE_API
 const NODE = process.env.IDX5_LIVE_NODE ?? ''
 const PATHS = (process.env.IDX5_LIVE_M3A_RECORDINGS ?? '').split(',').filter(Boolean)
+// the fields of these entities that the model covers
+const modelEcosystem = (e: any): any => withoutM5a1('Ecosystem', withoutGf(e))
+const modelSchema = (s: any): any => withoutM5a1('CredentialSchema', s)
 const live = API && PATHS.length > 0 ? describe : describe.skip
 
 interface Reply {
@@ -125,7 +129,11 @@ async function pages(path: string, field: string, query = '', h?: number, limit 
   }
 }
 
-const strictSchema = (got: any, want: any): void => expect(got).toEqual(want)
+// the events of the accreditations also set `modified`, which the model leaves out: it can only be later
+const strictSchema = (got: any, want: any): void => {
+  expect(got.modified >= want.modified).toBe(true)
+  expect({ ...got, modified: undefined }).toEqual({ ...want, modified: undefined })
+}
 
 live('M3a methods against the running services', () => {
   beforeAll(async () => {
@@ -151,7 +159,7 @@ live('M3a methods against the running services', () => {
             expect([id, h, res.status]).toEqual([id, h, 404])
             continue
           }
-          expect({ id, h, e: ok(res).ecosystem }).toEqual({ id, h, e: ecosystemJson(w, id, h) })
+          expect({ id, h, e: modelEcosystem(ok(res).ecosystem) }).toEqual({ id, h, e: ecosystemJson(w, id, h) })
         }
       }
     })
@@ -180,7 +188,7 @@ live('M3a methods against the running services', () => {
             expect([id, h, res.status]).toEqual([id, h, 404])
             continue
           }
-          strictSchema(ok(res).schema, schemaJson(w, id, h))
+          strictSchema(modelSchema(ok(res).schema), schemaJson(w, id, h))
           const bytes = await fetch(`${API}/v5/credential-schema/js/${id}`, {
             headers: { 'At-Block-Height': String(h) },
           })
@@ -221,7 +229,7 @@ live('M3a methods against the running services', () => {
     test('the lists at the heights where anything changes: ecosystems, schemas, rates, authorizations', async () => {
       for (const h of sweep(changeHeights)) {
         const eco = ok(await api('/v5/ecosystem/list?limit=1024', h)).ecosystems
-        expect(eco).toEqual(
+        expect(eco.map(modelEcosystem)).toEqual(
           w
             .ecoIds()
             .filter((i) => w.ecoAt(i, h))
@@ -267,45 +275,11 @@ live('M3a methods against the running services', () => {
 
   // Ecosystems: lifecycle, archive, entry moves and include_former, inside and after the windows
   describe('ecosystems', () => {
-    // E15: the string was held by the entry the ecosystem left at the block of the move; inside that block the order
-    // of the events decides (A21): taken before the move's event, given up after it
-    function heldAtMove(eco: string, former: string, vid: string, mh: number): boolean {
-      const rows = w
+    // E15: the entry the ecosystem left holds the string at the end of the block of the move
+    const heldAtMove = (former: string, vid: string, mh: number): boolean =>
+      w
         .vidRowsAt(former, mh)
-        .filter(
-          (x) => x.vid === vid && x.acquired_height <= mh && (x.replaced_height === null || x.replaced_height >= mh)
-        )
-      if (rows.length === 0) return false
-      const chain = chains.find((c) => mh >= c.initialHeight && mh <= c.lastHeight)
-      if (!chain) return true
-      const evs = located(chain.block(mh))
-      const pos = (pred: (l: Located) => boolean): number => evs.findIndex(pred)
-      const move = pos(
-        (l) =>
-          l.ev.module === 'ec' &&
-          l.ev.type === 'update_ecosystem' &&
-          l.ev.attrs.ecosystem_id === eco &&
-          l.ev.attrs.former_vs_id === former
-      )
-      if (move < 0) return true
-      return rows.some((x) => {
-        if (x.acquired_height === mh) {
-          const taken = pos((l) => l.ev.module === 'vs' && l.ev.attrs.vs_id === former && l.ev.attrs.vid === vid)
-          if (taken >= 0 && taken > move) return false
-        }
-        if (x.replaced_height === mh) {
-          const given = pos(
-            (l) =>
-              l.ev.module === 'vs' &&
-              l.ev.type === 'rotate_verifiable_identifier' &&
-              l.ev.attrs.vs_id === former &&
-              l.ev.attrs.former === vid
-          )
-          if (given >= 0 && given < move) return false
-        }
-        return true
-      })
-    }
+        .some((x) => x.vid === vid && x.acquired_height <= mh && (x.replaced_height === null || x.replaced_height > mh))
 
     test('include_former over every identifier the entries ever held, at every height of a window and after it', async () => {
       const rows = w.rows
@@ -347,7 +321,7 @@ live('M3a methods against the running services', () => {
               if (r.until_height === null || Number(r.until_height) > h || r.transition_until === null) continue
               if (parseNs(r.transition_until) <= t) continue
               const mh = Number(r.until_height)
-              if (heldAtMove(id, r.vs_id, vid, mh)) want.add(id)
+              if (heldAtMove(r.vs_id, vid, mh)) want.add(id)
             }
           }
           const got = ok(
@@ -606,7 +580,9 @@ live('M3a methods against the running services', () => {
   // QRY-6 routing of the ec, cs and xr events
   describe('QRY-6 routing', () => {
     test('every M3a event of the feed is the model event, with vs_ids, vids, corporation_ids and network', async () => {
-      const events = (await allEvents()).filter((e) => ['ec', 'cs', 'xr'].includes(e.event?.module ?? e.module ?? ''))
+      const events = (await allEvents()).filter(
+        (e) => ['ec', 'cs', 'xr'].includes(e.event?.module ?? e.module ?? '') && e.entity_type !== 'MODULE_PARAMS'
+      )
       const want = expectedEvents(w).filter((e) => e.event && ['ec', 'cs', 'xr'].includes(e.event.module))
       expect(canon(events.map(lineOf))).toEqual(canon(want.map(lineOfExp)))
       const byLine = new Map<string, any[]>()

@@ -25,6 +25,8 @@ export interface IssuerAuthorizationResult {
   failure: Failure | null
 }
 
+const SECOND = 1_000_000_000n
+
 const failure = (rule: string, code: FailureCode): Failure => ({ rule, code })
 
 // Each part of `expiresAtTime` that can end is one helper (IDX-VT-EVAL-5): a date that is still to come, or the past
@@ -37,12 +39,12 @@ const entriesEnd = (passing: AccreditationRow[]): Ns | null =>
     : null
 
 // With no entry that passes, the latest end of an entry that authorized the issuer until then: its `effective_until`, or
-// its deletion when earlier
+// its deletion when earlier. `effective_from` is in whole seconds, so an entry that ended in that second never did
 function entriesEndedDate(entries: AccreditationRow[], at: Ns): Ns | null {
   const ends: Ns[] = []
   for (const a of entries) {
     const end = earliest([a.effectiveUntil, a.deleted ? (a.deletedAt ?? null) : null])
-    if (end !== null && end <= at && a.effectiveFrom !== null && a.effectiveFrom <= end) ends.push(end)
+    if (end !== null && end <= at && a.effectiveFrom !== null && a.effectiveFrom < end - (end % SECOND)) ends.push(end)
   }
   return latest(ends)
 }

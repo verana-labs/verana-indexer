@@ -143,7 +143,7 @@ describe.each(WITH_AC())('AC-QRY-5 $name', (ds) => {
     }
   })
 
-  it('X6 a renewal past its effective_until stays a task; an entry whose validator is deleted is not one', async () => {
+  it('X6 a renewal past its effective_until is no task, nor is an entry whose validator is deleted', async () => {
     for (const h of heights) {
       const views = d.views(h)
       const by = new Map(views.map((v) => [v.id, v]))
@@ -152,13 +152,14 @@ describe.each(WITH_AC())('AC-QRY-5 $name', (ds) => {
         const W = by.get(v.st.validator_accreditation_id)
         if (!W) continue
         const listed = d.tasksOf(W.corp, h).some((t) => t.id === v.id)
-        expect({ id: v.id, h, listed }).toEqual({ id: v.id, h, listed: !W.deleted })
+        const task = !W.deleted && v.state !== 'EXPIRED'
+        expect({ id: v.id, h, listed }).toEqual({ id: v.id, h, listed: task })
         if (v.state === 'EXPIRED' || W.deleted) {
           const body = expectOk(await pend(W.corp, '', h))
           const flat = body.ecosystems.flatMap((e: any) =>
             e.schemas.flatMap((s: any) => s.pending_accreditations.map((a: any) => a.id))
           )
-          expect(flat.includes(v.id)).toBe(!W.deleted)
+          expect(flat.includes(v.id)).toBe(task)
         }
       }
     }

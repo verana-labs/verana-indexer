@@ -1,6 +1,7 @@
 import { normaliseWords, type ResolvedNames } from '../../resolver/eval'
 import type { ApiConfig } from '../config'
 import type { Body, RouteCtx } from '../framework'
+import { DeadlineError } from '../framework/errors'
 import { resolverOf, whitelistVersionOf } from './open'
 
 // The resolved names of an entry with none: the object is always present, its four members null
@@ -167,6 +168,7 @@ export async function derivedOf(
   const missing: string[] = []
   for (const id of wanted) if (!out.has(id)) missing.push(id)
   for (let at = 0; at < missing.length; at += BATCH) {
+    if (ctx.signal.aborted) throw new DeadlineError(ctx.config.retryAfterSeconds)
     const part = missing.slice(at, at + BATCH)
     const values = await Promise.all(
       part.map(async (id) => {

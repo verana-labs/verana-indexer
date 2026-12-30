@@ -1,9 +1,14 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: untyped JSON of documents
-import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { sha256Hex } from '../../../../src/resolver/material/canonical'
-import { evaluateDid, reverseIndexRows, sameEvaluation, vtjscRecord } from '../../../../src/resolver/material/evaluate'
+import {
+  type CredentialRecord,
+  evaluateDid,
+  reverseIndexRows,
+  sameEvaluation,
+  vtjscRecord,
+} from '../../../../src/resolver/material/evaluate'
 import { blockFetcher, reevaluate, storeReader } from '../../../../src/resolver/material/store'
 import { MemoryStore } from '../../../helper/resolver/memory_store'
 import { type Party, party, publishParty, publishVtjsc, selfVtc, sign } from '../../../helper/resolver/party'
@@ -128,6 +133,8 @@ describe('the own evaluation of a DID', () => {
           cryptosuite: 'eddsa-jcs-2022',
           keyType: 'Ed25519',
           publicKeyMultibase: a.key.multibase,
+          expires: null,
+          revoked: null,
           digestSri: sriOracle({
             id: a.vm,
             type: 'Multikey',
@@ -369,7 +376,7 @@ describe('the own evaluation of a DID', () => {
     expect((await reevaluate(store, at(5), a.did, 5)).evaluation.credentials[0].proof?.code).toBe('OK')
   })
 
-  test('another container than a W3C VTC is identified by its bytes and has no digest', async () => {
+  test('another container than a W3C VTC is identified by the JCS form of its element and has no digestJCS', async () => {
     const { a, jsc } = scenario()
     const sdJwt = 'eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6d2ViOmEifQ.c2ln~WyJzYWx0Il0~'
     const enveloped = {
@@ -391,7 +398,7 @@ describe('the own evaluation of a DID', () => {
     publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [sdJwt, enveloped, plainVc] }])
     const [{ evaluation: ev }] = await block(1, [a.did])
     expect(ev.credentials.map((c) => c.format)).toEqual(['OTHER', 'OTHER', 'OTHER'])
-    expect(ev.credentials[0].identity).toBe(sha256Hex(Buffer.from(sdJwt)))
+    expect(ev.credentials[0].identity).toBe(sha256Hex(jcsOracle(sdJwt)))
     expect(ev.credentials[1].identity).toBe(createHash('sha256').update(jcsOracle(enveloped)).digest('hex'))
     expect(ev.credentials[1].id).toBe('data:application/vc+sd-jwt,abc')
     for (const c of ev.credentials) {
@@ -482,16 +489,20 @@ describe('the own evaluation of a DID', () => {
     expect(ev.credentials).toEqual([])
   })
 
-  test('key forms of the signer: Multikey, JsonWebKey2020 on P-256', async () => {
+  test.each<['mldsa44' | 'mldsa65' | 'ed25519', string, 'Multikey' | 'JsonWebKey2020', boolean]>([
+    ['mldsa44', 'mldsa44-jcs-2024', 'Multikey', true],
+    ['mldsa65', 'mldsa65-jcs-2024', 'Multikey', true],
+    ['ed25519', 'eddsa-jcs-2022', 'JsonWebKey2020', false],
+  ])('key forms of the signer: %s, %s in a %s', async (type, cryptosuite, format, valid) => {
     const eco = party(world, 'e.example')
     const a = party(world, 'a.example')
-    const p256 = createKey('p256')
+    const signer = createKey(type)
     const jsc = publishVtjsc(world, eco, '/jsc.json')
     const issued = vtc({
       id: 'urn:uuid:p',
       issuer: a.did,
       schemaUrl: jsc,
-      sign: { key: p256, verificationMethod: `${a.did}#p`, purpose: 'assertionMethod' },
+      sign: { key: signer, verificationMethod: `${a.did}#p`, purpose: 'assertionMethod' },
     })
     const holderVp = vp({ holder: a.did, credentials: [issued], sign: { key: a.key, verificationMethod: a.vm } })
     world.set('a.example', '/vp-service.json', holderVp)
@@ -501,28 +512,33 @@ describe('the own evaluation of a DID', () => {
         did: a.did,
         keys: [
           { fragment: 'key-1', key: a.key },
-          { fragment: 'p', key: p256, format: 'JsonWebKey2020' },
+          { fragment: 'p', key: signer, format },
         ],
         services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
       })
     )
     const [{ evaluation: ev }] = await block(1, [a.did])
-    expect(ev.credentials[0].proof).toMatchObject({
-      valid: true,
-      used: [
-        {
-          cryptosuite: 'ecdsa-jcs-2019',
-          keyType: 'P-256',
-          publicKeyMultibase: null,
-          digestSri: sriOracle({
-            id: `${a.did}#p`,
-            type: 'JsonWebKey2020',
-            controller: a.did,
-            publicKeyJwk: p256.publicKey.export({ format: 'jwk' }),
-          }),
-        },
-      ],
-    })
+    expect(ev.credentials[0].proof).toMatchObject(
+      valid
+        ? {
+            valid: true,
+            used: [
+              {
+                cryptosuite,
+                publicKeyMultibase: signer.multibase,
+                digestSri: sriOracle({
+                  id: `${a.did}#p`,
+                  type: format,
+                  controller: a.did,
+                  publicKeyMultibase: signer.multibase,
+                }),
+                expires: null,
+                revoked: null,
+              },
+            ],
+          }
+        : { valid: false, code: 'KEY_TYPE_MISMATCH', used: [] }
+    )
   })
 })
 
@@ -547,7 +563,14 @@ describe('credentials disregarded for their dates (L5795)', () => {
     const ev = await evaluated({ validFrom: '2026-01-01T00:00:11Z' })
     expect(ev.credentials).toEqual([])
     expect(ev.presentations[0]).toMatchObject({ credentialIds: ['urn:c'], credentialIdentities: [] })
-    expect(ev.presentations[0].notYetValid).toEqual([{ id: 'urn:c', validFromNs: NS(11) }])
+    expect(ev.presentations[0].notYetValid).toEqual([
+      {
+        id: 'urn:c',
+        digestSri: expect.stringMatching(/^sha384-/),
+        validFromNs: NS(11),
+        vtjscUrl: expect.stringMatching(/jsc\.json$/),
+      },
+    ])
   })
 
   test('a validFrom at the block time or before is taken into account', async () => {
@@ -678,18 +701,23 @@ describe('the schema its record named, and what an unlisted record fixes', () =>
     schema: { code: null, rule: null, unknown: false },
     conformance: { code: null, rule: null, unknown: false },
     vtjscSigner: { code: null, rule: null, unknown: false },
+    vtjscKeys: [],
   })
 
   function records(named: { value: number | null }, listed: { value: boolean }) {
-    const calls = { named: 0, unlisted: 0 }
+    const calls = { named: 0, unlisted: 0, order: [] as string[] }
     const port = {
       namedSchema: async () => {
         calls.named++
         return named.value
       },
+      checkConformance: async (c: Pick<CredentialRecord, 'vtjscSchemaId'>) => {
+        calls.order.push(`check under ${c.vtjscSchemaId}`)
+      },
       listed: async () => listed.value,
       unlisted: async () => {
         calls.unlisted++
+        calls.order.push('unlisted')
         return OUTCOME(String(named.value))
       },
     }
@@ -738,6 +766,16 @@ describe('the schema its record named, and what an unlisted record fixes', () =>
     ])
   })
 
+  test('check 3 is made under the schema stored with the credential, before what an unlisted record fixes is read', async () => {
+    const { a } = scenario()
+    const named = { value: 7 as number | null }
+    const { port, calls } = records(named, { value: false })
+    await run(3, a.did, port)
+    named.value = 9
+    await rerun(4, a.did, port)
+    expect(calls.order).toEqual(Array(4).fill(['check under 7', 'unlisted']).flat())
+  })
+
   test('a record a vtjscs lists fixes nothing; one that none lists is fixed at each re-evaluation', async () => {
     const { a } = scenario()
     const named = { value: 7 as number | null }
@@ -761,8 +799,9 @@ describe('the schema its record named, and what an unlisted record fixes', () =>
 describe('what is not a DID with a document', () => {
   test('another method, not a DID, a DID that maps to nothing', async () => {
     for (const [did, method, error] of [
-      ['did:example:abc', 'UNSUPPORTED', 'UNREACHABLE'],
-      ['did:key:z6Mk', 'UNSUPPORTED', 'UNREACHABLE'],
+      // another method is never fetched, so it has no fetch error (IDX-VT-FETCH-1)
+      ['did:example:abc', 'UNSUPPORTED', null],
+      ['did:key:z6Mk', 'UNSUPPORTED', null],
       ['vpr:verana:x:cs:1', 'NOT_A_DID', null],
       ['did:web:a.example:..:x', 'UNSUPPORTED', 'UNREACHABLE'],
     ] as const) {
@@ -1014,6 +1053,117 @@ describe('reverse index rows', () => {
       ],
       vtjscUrls: [jsc],
       issuerDids: [a.did],
+    })
+  })
+})
+
+describe('signers of another DID method, and what is kept of the proofs', () => {
+  const stranger = () => {
+    const key = createKey('ed25519', 'stranger')
+    const did = `did:key:${key.multibase}`
+    return { did, key, vm: `${did}#${key.multibase}` }
+  }
+
+  test('a credential and a VTJSC of a did:key issuer fail with DID_METHOD_NOT_ALLOWED, kept by the next evaluation', async () => {
+    const { a, jsc } = scenario()
+    const x = stranger()
+    const issued = vtc({
+      id: 'urn:uuid:x',
+      issuer: x.did,
+      subject: a.did,
+      schemaUrl: jsc,
+      sign: { key: x.key, verificationMethod: x.vm },
+    })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [issued] }])
+    const [{ evaluation }] = await block(1, [a.did])
+    expect(evaluation.credentials[0].proof).toEqual({
+      valid: false,
+      code: 'DID_METHOD_NOT_ALLOWED',
+      detail: null,
+      used: [],
+      signer: null,
+    })
+    const again = await evaluateDid(a.did, at(1), evaluation)
+    expect(again.changed).toBe(false)
+    expect(again.evaluation.credentials[0].proof?.code).toBe('DID_METHOD_NOT_ALLOWED')
+
+    const url = world.url('e.example', '/key-jsc.json')
+    world.set(
+      'e.example',
+      '/key-jsc.json',
+      signDocument(
+        {
+          '@context': ['https://www.w3.org/ns/credentials/v2'],
+          id: url,
+          type: ['VerifiableCredential', 'JsonSchemaCredential'],
+          issuer: x.did,
+          credentialSubject: { id: 'vpr:verana:vna-test:cs:1', jsonSchema: { $ref: 'vpr:verana:vna-test:cs:1' } },
+        },
+        { key: x.key, verificationMethod: x.vm }
+      )
+    )
+    await block(3, [], [url])
+    const record = await vtjscRecord(url, at(3), 'vna-test')
+    expect(record.proof?.code).toBe('DID_METHOD_NOT_ALLOWED')
+  })
+
+  test('the verification methods of every proof, with their dates, and the digestSri of every credential', async () => {
+    const { a, jsc } = scenario()
+    const dates = { expires: '2030-01-01T00:00:00Z', revoked: '2031-01-01T00:00:00Z' }
+    const method = { id: a.vm, type: 'Multikey', controller: a.did, publicKeyMultibase: a.key.multibase, ...dates }
+    const held = selfVtc(world, a, { id: 'urn:uuid:held', schemaUrl: jsc })
+    const late = vtc({
+      id: 'urn:uuid:late',
+      issuer: a.did,
+      schemaUrl: jsc,
+      validFrom: '2099-01-01T00:00:00Z',
+      sign: sign(a),
+    })
+    const container = { type: ['Other'], id: 'urn:uuid:other' }
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [held, late, container] }])
+    const doc = didDocument({
+      did: a.did,
+      keys: [{ fragment: 'key-1', key: a.key }],
+      services: [{ fragment: SERVICE, endpoint: world.url('a.example', '/vp-service.json') }],
+      extra: { verificationMethod: [method], assertionMethod: [a.vm], authentication: [] },
+    })
+    world.setDid('a.example', doc)
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    const key = { verificationMethod: a.vm, digestSri: sriOracle(method), ...dates }
+    const sri = (c: unknown) => `sha384-${digestOf(c, 'sha384')}`
+    expect(ev.presentations[0].proofKeys).toEqual([key])
+    expect(ev.presentations[0].notYetValid).toEqual([expect.objectContaining({ id: late.id, digestSri: sri(late) })])
+    expect(ev.credentials.map((c) => c.digestSri)).toEqual([sri(held), sri(container)])
+    expect(ev.credentials[0].proof?.used).toEqual([expect.objectContaining(key)])
+
+    const again = await evaluateDid(a.did, at(1), ev)
+    expect(again.reused).toBeGreaterThan(0)
+    expect(again.changed).toBe(false)
+  })
+
+  test('an outcome stored without its keys is reached again, not reused', async () => {
+    const { a } = scenario()
+    const [{ evaluation }] = await block(1, [a.did])
+    const older = structuredClone(evaluation)
+    for (const p of older.presentations) p.proofKeys = null
+    for (const c of older.credentials)
+      for (const u of c.proof?.used ?? []) {
+        Object.assign(u, { expires: undefined, revoked: undefined })
+      }
+    const r = await evaluateDid(a.did, at(1), older)
+    expect(r.reused).toBe(0)
+    expect(r.evaluation).toEqual(evaluation)
+  })
+
+  test('a presentation that is not signed lists the ids it carries and no verification method', async () => {
+    const { a, eco, jsc } = scenario()
+    const c = selfVtc(world, a, { id: 'urn:uuid:s', schemaUrl: jsc })
+    publishParty(world, a, [{ fragment: SERVICE, path: '/vp-service.json', credentials: [c], signer: eco }])
+    const [{ evaluation: ev }] = await block(1, [a.did])
+    expect(ev.presentations[0]).toMatchObject({
+      signatureValid: false,
+      proofKeys: null,
+      credentialIds: ['urn:uuid:s'],
     })
   })
 })

@@ -17,7 +17,17 @@ import { PARTICIPATION_TRUST_DEPOSIT } from '../../../src/modules/td/participati
 import { sanctionUnit } from '../../../src/modules/td/sanctions'
 import { TRUST_DEPOSIT } from '../../../src/modules/td/trust_deposit'
 import { VERIFIABLE_SERVICE } from '../../../src/modules/vs/entities'
-import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../fixtures/core/apply/blocks'
+import {
+  blk,
+  emptyBlocks,
+  exportDoc,
+  genesisDoc,
+  MemorySource,
+  SEC,
+  T0,
+  tx,
+  vev,
+} from '../../fixtures/core/apply/blocks'
 import fxCore from '../../fixtures/modules_m1a/fx_core'
 import { makeApplier, openApplierDb } from '../core/apply/helpers'
 import type { TestDb } from '../core/harness'
@@ -330,7 +340,7 @@ describe('tu of a genesis seed and a restart', () => {
       deposit(P, '1.000000000000000000'),
       deposit({ vs_id: '9', schema_id: '4', role: 'ISSUER' }, '2.000000000000000000'),
     ])
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), next), emptyBlocks(10, 2, at(61), 'test-2'))
     expect((await makeApplier(t, source, options as never).run()).error).toBeNull()
     expect(await read('GLOBAL', 0, 'tu', 3)).toBe(scaled('1.75'))
     expect(await read('GLOBAL', 0, 'tu', 10)).toBe(scaled('3'))
@@ -348,7 +358,7 @@ describe('tu of a genesis seed and a restart', () => {
     const same = exported([deposit(P, '1.500000000000000000')])
     expect((await run(emptyBlocks(1, 9, T0), same)).error).toBeNull()
     const before = Number(((await t.db('entity_metric_changes').count('* as n').first()) as { n: string }).n)
-    const source = new MemorySource(genesisDoc('test-2', 10, at(60), same), emptyBlocks(10, 2, at(61), 'test-2'))
+    const source = new MemorySource(exportDoc('test-2', 10, at(60), same), emptyBlocks(10, 2, at(61), 'test-2'))
     expect((await makeApplier(t, source, options as never).run()).error).toBeNull()
     expect(Number(((await t.db('entity_metric_changes').count('* as n').first()) as { n: string }).n)).toBe(before)
   })

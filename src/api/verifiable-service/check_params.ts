@@ -79,7 +79,7 @@ const TAKES: Record<CheckMsgType, { required: string[]; optional: string[] }> = 
     ],
   },
   MSG_TYPE_VALIDATE_ONBOARDING: { required: ['id'], optional: [] },
-  MSG_TYPE_STORE_DIGEST: { required: [], optional: [] },
+  MSG_TYPE_STORE_DIGEST: { required: [], optional: ['digest'] },
   MSG_TYPE_REVOKE_DIGEST: { required: ['digest'], optional: ['accreditation_id'] },
   MSG_TYPE_TRIGGER_RESOLVER: { required: [], optional: ['id'] },
 }

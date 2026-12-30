@@ -8,7 +8,7 @@ import { openState } from '../../../src/resolver/state'
 import { readRecord, recordBlock, sqlView } from '../../../src/resolver/stream'
 import { worldDbName } from '../../helper/world_seed'
 import { type Snapshot, type State, startWorldApi } from './_contract'
-import { baseline, DID, mkService, snapshot, T, timeline, vtj, withProbe } from './_world'
+import { addSchema, baseline, DID, mkEvaluation, mkService, snapshot, T, timeline, vtj, withProbe } from './_world'
 
 jest.setTimeout(120_000)
 
@@ -112,6 +112,29 @@ describe('the fetches that are a source of presentations on an Ecosystem DID', (
       `FETCH ${DID.a} [presentations]`,
       `FETCH ${DID.b} [presentations]`,
       `FETCH ${DID.c} [presentations]`,
+    ])
+    expect(out.replayed).toEqual(out.stored)
+  })
+
+  it('the fetch of the Ecosystem DID a record names only after the change reads nothing of it', async () => {
+    const two = (): State => {
+      const s = before()
+      const vsHistory = [{ vsId: '8', fromHeight: 5, untilHeight: null, transitionUntil: null }]
+      s.ecosystems.push({ ...structuredClone(s.ecosystems[0]), id: '2', vsId: '8', vsHistory })
+      addSchema(s, '6', { ecosystemId: '2' })
+      s.evaluations.push(mkEvaluation(ECS8, []))
+      return s
+    }
+    const cur = two()
+    // the record now names a schema of ecosystem 2 and is signed by its DID
+    const signed = JSON.parse(JSON.stringify(vtj(cur, '1')).replaceAll(DID.ecs, ECS8))
+    Object.assign(vtj(cur, '1'), signed, { vprRef: vtj(cur, '6').vprRef })
+    const out = await block('fs_other', two(), cur, [], [DID.a, ECS8])
+    expect(pairOf(out.stored, DID.ecs, '1')?.triggers).toEqual([`FETCH ${DID.a} [presentations]`])
+    // its own fetch reads its own presentations
+    expect(pairOf(out.stored, ECS8, '8')?.triggers).toEqual([
+      `FETCH ${DID.a} [presentations]`,
+      `FETCH ${ECS8} [presentations]`,
     ])
     expect(out.replayed).toEqual(out.stored)
   })

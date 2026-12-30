@@ -21,7 +21,7 @@ export interface Gfv {
   created: string
   version: number
   active_since: string | null
-  // the deadline kept per version (indexer-held, not in `changes`)
+  // the deadline kept per version, the `acceptance_deadline` of the response
   deadline: string | null
 }
 
@@ -33,6 +33,8 @@ export interface Gfd {
   url: string
   digest_sri: string
   modified: string
+  // null for a genesis document and for the first document of an ecosystem or corporation (L2324)
+  creation_fee: { denom: string; amount: string } | null
 }
 
 export interface Acc {
@@ -76,6 +78,8 @@ export interface State {
   corps: Record<string, Corp>
   ecos: Record<string, Eco>
   graceMin: string
+  documentFee: string
+  vprId: string
 }
 
 export interface Item {
@@ -156,6 +160,8 @@ export class World {
       corps: {},
       ecos: {},
       graceMin: '2592000s',
+      documentFee: '0',
+      vprId: '',
     }
     const council = chains[0].appState.group?.group_policies?.find((p: any) => String(p.group_id) === '1')
     this.councilAccount = council?.address ?? ''
@@ -276,6 +282,8 @@ export class World {
         this.owner.set(String(v.id), { corporation: String(v.corporation_id), height: h })
     }
     s.graceMin = g.gf?.params?.gf_acceptance_grace_min ?? s.graceMin
+    s.documentFee = g.gf?.params?.gf_document_creation_fee ?? s.documentFee
+    s.vprId = g.gf?.network_governance?.vpr_id || s.vprId || c.chainId.replace(/-[1-9][0-9]*$/, '')
     // corporations and ecosystems
     for (const e of g.co?.corporations ?? []) {
       this.policy.set(e.policy_address, String(e.id))
@@ -319,6 +327,8 @@ export class World {
     const subjectOfRow = (v: any) =>
       idOrNull(v.ecosystem_id) !== null ? 'e' : idOrNull(v.corporation_id) !== null ? 'c' : 'n'
     // GFVs
+    const touched = new Set<string>()
+    const deadlineBefore = new Map(Object.values(s.gfv).map((v) => [v.id, v.deadline]))
     for (const v of versions) {
       const id = String(v.id)
       const eco = idOrNull(v.ecosystem_id)
@@ -350,8 +360,7 @@ export class World {
         known.active_since === stored.active_since
       if (known && same) continue
       s.gfv[id] = known ? { ...stored, deadline: known.deadline } : stored
-      this.dirty = true
-      this.genesisItemGfv(c, s.gfv[id], first)
+      touched.add(id)
     }
     // the version in force of each subject takes the subject's deadline (G5)
     const inForceDeadline = (v: Gfv): string | null | undefined => {
@@ -373,6 +382,13 @@ export class World {
     const ngfDeadline = gf.network_governance?.ngf_acceptance_deadline ?? null
     const lastActive = ngfInForce(s)
     if (lastActive && (first || ngfDeadline !== s.ngfDeadline)) lastActive.deadline = ngfDeadline
+    // a restart writes a version item when the version differs, its deadline included
+    for (const v of versions) {
+      const row = s.gfv[String(v.id)]
+      if (!touched.has(row.id) && row.deadline === deadlineBefore.get(row.id)) continue
+      this.dirty = true
+      this.genesisItemGfv(c, row, first)
+    }
     // documents
     for (const d of gf.documents ?? []) {
       const id = String(d.id)
@@ -391,6 +407,7 @@ export class World {
         url: d.url,
         digest_sri: d.digest_sri,
         modified: created,
+        creation_fee: s.gfd[id]?.creation_fee ?? null,
       }
       const known = s.gfd[id]
       if (
@@ -416,6 +433,7 @@ export class World {
           language: stored.language,
           url: stored.url,
           digest_sri: stored.digest_sri,
+          ...(known ? {} : { creation_fee: stored.creation_fee }),
         },
         {
           vs_ids: this.gfvVsIds(s, s.gfv[stored.gfv_id], h),
@@ -489,6 +507,7 @@ export class World {
         created: v.created,
         version: v.version,
         active_since: v.active_since,
+        acceptance_deadline: v.deadline,
       },
       { vs_ids: this.gfvVsIds(this.cur, v, c.initialHeight), network: this.isNetwork(v), restart: !first }
     )
@@ -649,6 +668,10 @@ export class World {
           s.graceMin = msg.params.gf_acceptance_grace_min
           this.dirty = true
         }
+        if (keys.length === 0 || keys.includes('gf_document_creation_fee')) {
+          s.documentFee = msg.params?.gf_document_creation_fee ?? s.documentFee
+          this.dirty = true
+        }
       }
     }
   }
@@ -675,6 +698,7 @@ export class World {
       url: body.doc_url,
       digest_sri: body.doc_digest_sri,
       modified: bt,
+      creation_fee: null,
     }
     if (!withItems) return
     const vs = this.gfvVsIds(s, v, b.height)
@@ -685,6 +709,7 @@ export class World {
         created: bt,
         version: 1,
         active_since: bt,
+        acceptance_deadline: null,
       },
       optional: ['id'],
       vs_ids: vs,
@@ -696,6 +721,7 @@ export class World {
         language: body.language,
         url: body.doc_url,
         digest_sri: body.doc_digest_sri,
+        creation_fee: null,
       },
       optional: ['id', 'modified'],
       vs_ids: vs,
@@ -731,6 +757,7 @@ export class World {
             created: bt,
             version: g.version,
             active_since: null,
+            acceptance_deadline: null,
           },
           optional: ['id'],
           network,
@@ -749,6 +776,7 @@ export class World {
         digest_sri: body.doc_digest_sri,
         // block time of the add that set the url and digest (spec L2125), sub-second
         modified: b.time,
+        creation_fee: { denom: 'uvna', amount: a.creation_fee },
       }
       gfdItem = this.evItem(l, b, 'GOVERNANCE_FRAMEWORK_DOCUMENT', a.gfd_id, {
         changes: {
@@ -757,6 +785,7 @@ export class World {
           language: body.doc_language,
           url: body.doc_url,
           digest_sri: body.doc_digest_sri,
+          creation_fee: s.gfd[a.gfd_id].creation_fee,
         },
         optional: ['id', 'modified'],
         network,
@@ -800,12 +829,13 @@ export class World {
     const s = this.cur
     const g = s.gfv[a.gfv_id]
     const network = a.network === 'true'
-    const before = g.active_since
+    const before = { active_since: g.active_since, deadline: g.deadline }
     g.active_since = a.active_since
     g.deadline = a.acceptance_deadline ?? null
+    const changed = g.deadline !== before.deadline
     const gi = this.evItem(l, b, 'GOVERNANCE_FRAMEWORK_VERSION', a.gfv_id, {
-      changes: { active_since: a.active_since },
-      previous: { active_since: before },
+      changes: { active_since: a.active_since, ...(changed ? { acceptance_deadline: g.deadline } : {}) },
+      previous: { active_since: before.active_since, ...(changed ? { acceptance_deadline: before.deadline } : {}) },
       network,
     })
     if (network) {
@@ -1019,6 +1049,7 @@ export class World {
         url: d.url,
         digest_sri: d.digest_sri,
         modified: d.modified,
+        creation_fee: d.creation_fee,
       })),
       subject: subjectOf(g),
       acceptance_deadline: g.deadline,
@@ -1053,7 +1084,8 @@ export class World {
   ngfParams(h: number): any {
     const s = this.stateAt(h)
     return {
-      params: { gf_acceptance_grace_min: s.graceMin },
+      params: { gf_acceptance_grace_min: s.graceMin, gf_document_creation_fee: s.documentFee },
+      vpr_id: s.vprId,
       council_account: this.councilAccount,
       network_governance_framework_versions: [...s.ngfVersions],
       ngf_acceptance_deadline: s.ngfDeadline,

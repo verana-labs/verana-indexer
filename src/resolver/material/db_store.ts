@@ -52,8 +52,15 @@ const proofColumns = (p: ProofOutcome | null) => ({
   proof_method: p?.used[0]?.verificationMethod ?? null,
   proof_key: p?.used[0]?.digestSri ?? null,
   proof_keys:
-    p && p.used.length > 0
-      ? JSON.stringify(p.used.map((u) => ({ verificationMethod: u.verificationMethod, digestSri: u.digestSri })))
+    p?.valid && p.used.length > 0
+      ? JSON.stringify(
+          p.used.map((u) => ({
+            verificationMethod: u.verificationMethod,
+            digestSri: u.digestSri,
+            expires: u.expires,
+            revoked: u.revoked,
+          }))
+        )
       : null,
 })
 
@@ -265,12 +272,18 @@ export class DbMaterialStore implements MaterialStore {
           error: p.error,
           detail: JSON.stringify({
             signature: p.signature,
+            proofKeys: p.proofKeys,
             artifact: p.artifact,
             fetchedAtBlock: p.fetchedAtBlock,
             fetchedAtTime: p.fetchedAtTime?.toString() ?? null,
             credentialIds: p.credentialIds,
             credentialIdentities: p.credentialIdentities,
-            notYetValid: p.notYetValid.map((n) => ({ id: n.id, validFromNs: n.validFromNs.toString() })),
+            notYetValid: p.notYetValid.map((n) => ({
+              id: n.id,
+              digestSri: n.digestSri,
+              validFromNs: n.validFromNs.toString(),
+              vtjscUrl: n.vtjscUrl,
+            })),
           }),
         })
       await insertRows(this.db, 'did_linked_vp', rows)
@@ -298,6 +311,7 @@ export class DbMaterialStore implements MaterialStore {
           unlisted: c.unlisted === null ? null : JSON.stringify(c.unlisted),
           ...proofColumns(c.proof),
           detail: JSON.stringify({
+            digestSri: c.digestSri,
             datesValid: c.datesValid,
             validFrom: c.validFrom,
             validUntil: c.validUntil,
@@ -390,7 +404,8 @@ function presentationOf(r: Row): PresentationRecord {
     fetchedAtTime: string | null
     credentialIds: (string | null)[]
     credentialIdentities: string[]
-    notYetValid: { id: string | null; validFromNs: string }[]
+    notYetValid: { id: string | null; digestSri: string; validFromNs: string; vtjscUrl: string | null }[]
+    proofKeys?: PresentationRecord['proofKeys']
   }
   return {
     ord: r.ord as number,
@@ -400,17 +415,24 @@ function presentationOf(r: Row): PresentationRecord {
     error: text(r.error) as FetchErrorCode | null,
     signatureValid: (r.signature_valid as boolean | null) ?? null,
     signature: d.signature,
+    proofKeys: d.proofKeys ?? null,
     artifact: d.artifact,
     fetchedAtBlock: d.fetchedAtBlock,
     fetchedAtTime: d.fetchedAtTime === null ? null : BigInt(d.fetchedAtTime),
     credentialIds: d.credentialIds,
     credentialIdentities: d.credentialIdentities,
-    notYetValid: d.notYetValid.map((n) => ({ id: n.id, validFromNs: BigInt(n.validFromNs) })),
+    notYetValid: d.notYetValid.map((n) => ({
+      id: n.id,
+      digestSri: n.digestSri,
+      validFromNs: BigInt(n.validFromNs),
+      vtjscUrl: n.vtjscUrl,
+    })),
   }
 }
 
 function credentialOf(r: Row): CredentialRecord {
   const d = json(r.detail) as {
+    digestSri: string
     datesValid: boolean
     validFrom: string | null
     validUntil: string | null
@@ -437,6 +459,7 @@ function credentialOf(r: Row): CredentialRecord {
     datesValid: d.datesValid,
     claims: json(r.claims) as Record<string, unknown> | null,
     document: d.document ?? null,
+    digestSri: d.digestSri,
     digestSha384: text(r.digest_sha384),
     digestSha512: text(r.digest_sha512),
     presentations: r.linked_vp_ords as number[],

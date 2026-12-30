@@ -17,12 +17,9 @@ importers:
       '@cosmjs/proto-signing':
         specifier: 0.32.4
         version: 0.32.4
-      '@eslint-community/regexpp':
-        specifier: 4.12.4
-        version: 4.12.4
-      '@noble/curves':
-        specifier: ^2.5.1
-        version: 2.5.1
+      '@noble/post-quantum':
+        specifier: 0.8.1
+        version: 0.8.1
       '@ourparentcenter/moleculer-decorators-extended':
         specifier: ^1.1.1
         version: 1.1.1(cbor-x@1.6.0)(debug@4.4.3)(ioredis@5.8.1)(pino@10.3.0)(protobufjs@7.2.6)
@@ -68,9 +65,6 @@ importers:
       protobufjs:
         specifier: 7.2.6
         version: 7.2.6
-      re2js:
-        specifier: 2.11.0
-        version: 2.11.0
       semver:
         specifier: ^7.7.3
         version: 7.7.3
@@ -120,6 +114,9 @@ importers:
       cross-env:
         specifier: ^10.1.0
         version: 10.1.0
+      didwebvh-ts:
+        specifier: 3.2.1
+        version: 3.2.1
       jest:
         specifier: 29.7.0
         version: 29.7.0(@types/node@22.20.8)(ts-node@10.9.2(@types/node@22.20.8)(typescript@5.4.5))
@@ -656,10 +653,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@eslint-community/regexpp@4.12.4':
-    resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
-    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
-
   '@fastify/busboy@1.2.1':
     resolution: {integrity: sha512-7PQA7EH43S0CxcOa9OeAnaeA0oQ+e/DHNPZwSQM9CQHW76jle5+OvLdibRp/Aafs9KXbLhxyjOTkRjWUbQEd3Q==}
     engines: {node: '>=14'}
@@ -805,12 +798,20 @@ packages:
     resolution: {integrity: sha512-1FShlPp+nntgIrpGmAShGLiF/hOJGFV7oP99Wckc1VQEXnt9NURZQqXwdAe9f/1lC3tbYs30ca3tiGI/Kg0wdQ==}
     engines: {node: '>= 20.19.0'}
 
+  '@noble/curves@2.5.2':
+    resolution: {integrity: sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
   '@noble/hashes@2.5.1':
     resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/post-quantum@0.8.1':
+    resolution: {integrity: sha512-Z0xcFaLfURnLVOv5cr2a++ISaHxYd8a61lJAYjwMYfEWZvhC6tdaacSK5mIuLTnDEjVNq63CHJv9Y4Xm4rDdvg==}
     engines: {node: '>= 20.19.0'}
 
   '@ourparentcenter/moleculer-decorators-extended@1.1.1':
@@ -848,6 +849,9 @@ packages:
 
   '@protobufjs/utf8@1.1.0':
     resolution: {integrity: sha512-Vvn3zZrhQZkkBE8LSuW3em98c0FwgO4nxzv6OdSxPKJIEKY2bGbHn+mhGIPerzI4twdxaP8/0+06HBpwf345Lw==}
+
+  '@scure/base@2.5.1':
+    resolution: {integrity: sha512-pi38Cjk4fPUzffos11L3gf7w5WQMcY1PUG96T7FNb7OOdUxpvJaKg/SCSU/O8xaDqoJdcfDj1w3bz75wYW6fqQ==}
 
   '@sinclair/typebox@0.27.8':
     resolution: {integrity: sha512-+Fj43pSMwJs4KRrH/938Uf+uAELIgVBmQzg/q1YG10djyfA3TnrU8N8XzqCh/okZdszqBQTZf96idMfE5lnwTA==}
@@ -1398,6 +1402,14 @@ packages:
   detect-newline@3.1.0:
     resolution: {integrity: sha512-TLz+x/vEXm/Y7P7wn1EJFNLxYpUD4TgMosxY6fAVJUnJMbupHBOncxyWUG9OpTaH9EBD7uFI5LfEgmMOc54DsA==}
     engines: {node: '>=8'}
+
+  did-resolver@6.0.0:
+    resolution: {integrity: sha512-qYlNpucsgfBE0foIqlnEjLx7ZvMTUOkPeIjOhVKPJKm4h8afFNS78zDLbiJPZ2yvY3Z7C79FW1UHSRyehRCpOg==}
+
+  didwebvh-ts@3.2.1:
+    resolution: {integrity: sha512-EsZRz6lo+xPBW1n/1u1B0tGTRF2WQi7u3D/B5TAJkFuiBsIv+Lpnw0EpLpUMVDx6kCYNHI13ZWAx110PjejPiQ==}
+    engines: {node: '>=22.12.0'}
+    hasBin: true
 
   diff-sequences@29.6.3:
     resolution: {integrity: sha512-EjePK1srD3P08o2j4f0ExnylqRs5B9tJjcp9t1krH2qRi8CCdsYfwe9JgSLurFBWwq4uOlipzfk5fHNvwFKr8Q==}
@@ -2016,6 +2028,10 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
+  json-canonicalize@3.0.1:
+    resolution: {integrity: sha512-xEzkTucfHhDooWOSMOvrlll9oTk6/mXZIerF2DFWA2chHZsnc2zrmAKjVOyDbSYHr0e3Djx9F89nZ3U2Bn+lSw==}
+    engines: {node: '>=8.5'}
+
   json-parse-even-better-errors@2.3.1:
     resolution: {integrity: sha512-xyFwyhro/JEof6Ghe2iz2NcXoj2sloNsWr/XsERDK/oiPCfaNhl5ONfp+jQdAZRQQ0IJWNzH9zIZF7li91kh2w==}
 
@@ -2614,10 +2630,6 @@ packages:
   raw-body@2.5.2:
     resolution: {integrity: sha512-8zGqypfENjCIqGhgXToC8aB2r7YrBX+AQAfIPs/Mlk+BtPTztOvTS01NRW/3Eh60J+a48lt8qsCzirQ6loCVfA==}
     engines: {node: '>= 0.8'}
-
-  re2js@2.11.0:
-    resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
-    engines: {node: '>=20.0.0'}
 
   react-is@18.3.1:
     resolution: {integrity: sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==}
@@ -3673,8 +3685,6 @@ snapshots:
   '@esbuild/win32-x64@0.27.2':
     optional: true
 
-  '@eslint-community/regexpp@4.12.4': {}
-
   '@fastify/busboy@1.2.1':
     dependencies:
       text-decoding: 1.0.0
@@ -3949,9 +3959,18 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.5.1
 
+  '@noble/curves@2.5.2':
+    dependencies:
+      '@noble/hashes': 2.5.1
+
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.5.1': {}
+
+  '@noble/post-quantum@0.8.1':
+    dependencies:
+      '@noble/curves': 2.5.2
+      '@noble/hashes': 2.5.1
 
   '@ourparentcenter/moleculer-decorators-extended@1.1.1(cbor-x@1.6.0)(debug@4.4.3)(ioredis@5.8.1)(pino@10.3.0)(protobufjs@7.2.6)':
     dependencies:
@@ -4005,6 +4024,8 @@ snapshots:
   '@protobufjs/pool@1.1.0': {}
 
   '@protobufjs/utf8@1.1.0': {}
+
+  '@scure/base@2.5.1': {}
 
   '@sinclair/typebox@0.27.8': {}
 
@@ -4581,6 +4602,16 @@ snapshots:
     optional: true
 
   detect-newline@3.1.0: {}
+
+  did-resolver@6.0.0: {}
+
+  didwebvh-ts@3.2.1:
+    dependencies:
+      '@noble/curves': 2.5.1
+      '@noble/hashes': 2.5.1
+      '@scure/base': 2.5.1
+      did-resolver: 6.0.0
+      json-canonicalize: 3.0.1
 
   diff-sequences@29.6.3: {}
 
@@ -5459,6 +5490,8 @@ snapshots:
 
   jsesc@3.1.0: {}
 
+  json-canonicalize@3.0.1: {}
+
   json-parse-even-better-errors@2.3.1: {}
 
   json-schema-traverse@1.0.0: {}
@@ -5975,8 +6008,6 @@ snapshots:
       http-errors: 2.0.0
       iconv-lite: 0.4.24
       unpipe: 1.0.0
-
-  re2js@2.11.0: {}
 
   react-is@18.3.1: {}
 

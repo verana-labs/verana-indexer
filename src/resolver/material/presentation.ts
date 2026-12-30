@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { parseBody } from './body'
 import { asArray, digestJcs, isObject, jcs, parseDateTimeStamp, sha256Hex, str } from './canonical'
 import { lookupIn, type ParsedDidDocument } from './did_document'
@@ -7,8 +8,10 @@ export type CredentialFormat = 'W3C_VTC' | 'OTHER'
 
 // A credential as a Linked Verifiable Presentation carries it
 export interface ReadCredential {
-  // sha-256 (hex) of the JCS canonical form; of the bytes as carried for another container
+  // sha-256 (hex) of the JCS canonical form of the element, a string or an object
   identity: string
+  // SHA-384 of that form as `sha384-<base64>`
+  digestSri: string
   format: CredentialFormat
   id: string | null
   issuerDid: string | null
@@ -71,8 +74,10 @@ function read(element: unknown): ReadCredential {
       const subject = isObject(element.credentialSubject) ? element.credentialSubject : null
       const from = 'validFrom' in element ? parseDateTimeStamp(element.validFrom) : null
       const until = 'validUntil' in element ? parseDateTimeStamp(element.validUntil) : null
+      const digestSha384 = digestJcs(element, 'sha384')
       return {
         identity: sha256Hex(canonical),
+        digestSri: `sha384-${digestSha384}`,
         format: 'W3C_VTC',
         id: str(element.id),
         issuerDid: actorId(element.issuer),
@@ -87,7 +92,7 @@ function read(element: unknown): ReadCredential {
         datesValid:
           ('validFrom' in element ? from !== null : true) && ('validUntil' in element ? until !== null : true),
         claims: subject,
-        digestSha384: digestJcs(element, 'sha384'),
+        digestSha384,
         digestSha512: digestJcs(element, 'sha512'),
         document: element,
       }
@@ -95,9 +100,10 @@ function read(element: unknown): ReadCredential {
       // not I-JSON: it has no canonical form, so it is identified by the text as parsed
     }
   }
-  const carried = typeof element === 'string' ? element : JSON.stringify(element)
+  const carried = safeJcs(element)
   return {
-    identity: sha256Hex(isObject(element) ? safeJcs(element) : carried),
+    identity: sha256Hex(carried),
+    digestSri: `sha384-${createHash('sha384').update(carried, 'utf8').digest('base64')}`,
     format: 'OTHER',
     id: isObject(element) ? str(element.id) : null,
     issuerDid: null,
@@ -117,7 +123,8 @@ function read(element: unknown): ReadCredential {
   }
 }
 
-function safeJcs(value: Record<string, unknown>): string {
+// a value with no JCS form (a lone surrogate) is taken as JSON writes it
+function safeJcs(value: unknown): string {
   try {
     return jcs(value)
   } catch {
@@ -127,17 +134,17 @@ function safeJcs(value: Record<string, unknown>): string {
 
 // A Linked Verifiable Presentation fetched for the DID of `doc`
 // `known` is the verdict of an earlier verification of the same bytes against the same DID Document.
-export function readPresentation(
+export async function readPresentation(
   bytes: Uint8Array,
   doc: ParsedDidDocument,
   known?: ProofVerdict
-): ReadPresentation | null {
+): Promise<ReadPresentation | null> {
   const json = parseBody(bytes)
   if (!isObject(json)) return null
   const carried = asArray(json.verifiableCredential as unknown)
   const credentials = carried.map(read)
   const signature =
-    known ?? verifyDocument(json, lookupIn(doc, { controllerOnly: true }), { purposes: ['assertionMethod'] })
+    known ?? (await verifyDocument(json, lookupIn(doc, { controllerOnly: true }), { purposes: ['assertionMethod'] }))
   const signatureValid = signature.code === 'OK'
   return {
     signature,

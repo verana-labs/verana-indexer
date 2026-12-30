@@ -126,7 +126,7 @@ describe('shape', () => {
       reasons: ['VS_ACCOUNT_NOT_AUTHORIZED'],
       unevaluated: [],
       transaction_required: true,
-      fees: null,
+      fees: { debit: [] },
       network_fee: null,
       funding_account: {
         address: policyOf(w, corpOf('41')),
@@ -149,7 +149,13 @@ describe('shape', () => {
 
   it('an authorized message of an entry in good standing is allowed', async () => {
     const b = await run({ vs_id: '5', msg_type: MSG.STORE })
-    expect(b).toMatchObject({ allowed: true, reasons: [], unevaluated: [], transaction_required: true, fees: null })
+    expect(b).toMatchObject({
+      allowed: true,
+      reasons: [],
+      unevaluated: [],
+      transaction_required: true,
+      fees: { debit: [] },
+    })
   })
 
   it('block_height is the requested block, and the node is asked for that block', async () => {

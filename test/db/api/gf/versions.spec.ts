@@ -41,6 +41,7 @@ describe('GF-QRY-1 get', () => {
             url: 'https://example.com/14',
             digest_sri: 'sha384-14',
             modified: iso(sec(6)),
+            creation_fee: null,
           },
           {
             id: '13',
@@ -50,6 +51,7 @@ describe('GF-QRY-1 get', () => {
             url: 'https://example.com/13',
             digest_sri: 'sha384-13',
             modified: iso(sec(6)),
+            creation_fee: null,
           },
         ],
         subject: 'ECOSYSTEM',

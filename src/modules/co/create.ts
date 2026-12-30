@@ -1,6 +1,7 @@
 import { writeEntity } from '../../core/activity/write_entity'
 import { attrOf, msgField } from '../../core/batch/msg_fields'
 import { parseTimeNs } from '../../core/decode/time'
+import { optionalNativeCoin } from '../../core/encode/event_values'
 import { setPolicy } from '../../core/store/policy_map'
 import type { Handler, HandlerCtx } from '../../core/types'
 import { wholeSecondsNs } from '../_values'
@@ -34,7 +35,8 @@ export const createCorporation: Handler = async (ctx) => {
   if (!msg) throw new Error('create_corporation: the batch has no message')
   const id = required(ctx, 'corporation_id')
   const policy = required(ctx, 'policy_address').toLowerCase()
-  const vsId = required(ctx, 'vs_id')
+  // a corporation created without an identifier has no entry
+  const vsId = attrOf(ctx.event, 'vs_id')
   const gfvId = required(ctx, 'gfv_id')
   const gfdId = required(ctx, 'gfd_id')
   const now = parseTimeNs(required(ctx, 'now'))
@@ -57,11 +59,12 @@ export const createCorporation: Handler = async (ctx) => {
     sponsor_corporation_id: null,
     accepted_ngf_version: Number(required(ctx, 'accepted_ngf_version')),
     acceptance_deadline: null,
+    creation_fee: optionalNativeCoin(ctx.event.attrs.creation_fee),
   })
 
   // its own entry and identifier row, as a registration writes them
-  await createVerifiableService(ctx)
-  addCorporationCreated(ctx)
+  if (vsId !== null) await createVerifiableService(ctx)
+  addCorporationCreated(ctx, vsId !== null)
 
   await writeEntity(ctx, GOVERNANCE_FRAMEWORK_VERSION, Number(gfvId), gfvId, {
     id: gfvId,
@@ -79,5 +82,6 @@ export const createCorporation: Handler = async (ctx) => {
     language,
     url: msgField(msg, 'doc_url') ?? '',
     digest_sri: msgField(msg, 'doc_digest_sri') ?? '',
+    creation_fee: null,
   })
 }

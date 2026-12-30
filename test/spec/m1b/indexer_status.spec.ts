@@ -293,12 +293,12 @@ describe('A8 earliest_proxy_height probes GET /td/v1/params at the current segme
 })
 
 describe('B36 L5098-5115, A13 Get Version', () => {
-  it('app_version and spec_version are SemVer with major 5, spec_version is 5.0.0-draft.1 for spec v5-draft1', async () => {
+  it('app_version and spec_version are SemVer with major 5, spec_version is 5.0.0-draft.2 for spec v5-draft2', async () => {
     await withApi(DB2, undefined, async (api) => {
       const v = expectOk(await get(api, '/v5/indexer/version'))
       expect(v.app_version).toMatch(RE.semver)
       expect(v.app_version.split('.')[0]).toBe('5')
-      expect(v.spec_version).toBe('5.0.0-draft.1')
+      expect(v.spec_version).toBe('5.0.0-draft.2')
     })
   })
 

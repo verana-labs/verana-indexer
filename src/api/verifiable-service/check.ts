@@ -5,6 +5,7 @@ import { readParams } from '../../modules/_params/params_route'
 import { wholeSecondsNs } from '../../modules/_values'
 import { ActionReads } from '../../modules/ac/derived/u3_reads'
 import { type EntryFacts, oClear, type Party, VALIDATE, validatorTable } from '../../modules/ac/derived/u3_tables'
+import { DI_PARAMS_ENTITY } from '../../modules/di/params'
 import { TD_PARAMS_ENTITY } from '../../modules/td/params'
 import { participationKey } from '../../modules/td/participation'
 import { genesisRateAt } from '../../modules/td/repay'
@@ -61,6 +62,7 @@ type Obj = Record<string, unknown>
 const ISSUANCE: CheckMsgType = 'MSG_TYPE_RECORD_CREDENTIAL_ISSUANCE'
 const PRESENTATION: CheckMsgType = 'MSG_TYPE_RECORD_CREDENTIAL_PRESENTATION'
 const VALIDATION: CheckMsgType = 'MSG_TYPE_VALIDATE_ONBOARDING'
+const STORE: CheckMsgType = 'MSG_TYPE_STORE_DIGEST'
 const REVOKE: CheckMsgType = 'MSG_TYPE_REVOKE_DIGEST'
 const TRIGGER: CheckMsgType = 'MSG_TYPE_TRIGGER_RESOLVER'
 
@@ -155,6 +157,25 @@ async function liveDigest(ctx: RouteCtx, digest: string, timeNs: bigint) {
   return row
 }
 
+// Get Price from a pricing asset to uvna at the response block; null when it finds no rate
+async function toNative(ctx: RouteCtx, type: string, asset: unknown, amount: bigint): Promise<bigint | null> {
+  try {
+    const price = await getPrice(
+      asking(ctx, {
+        base_asset_type: type,
+        base_asset: asset as string,
+        quote_asset_type: 'COIN',
+        quote_asset: NATIVE,
+        amount,
+      })
+    )
+    return BigInt(String(price.price))
+  } catch (e) {
+    if (e instanceof ApiError) return null
+    throw e
+  }
+}
+
 type VsVersion = NonNullable<Awaited<ReturnType<typeof store.get>>>
 
 // What the parameters name: the entry, its owner, the schema and the entries of the message
@@ -194,6 +215,8 @@ interface Run extends Inputs {
   // the terms the authorization checks read: the entry's own, or those of the digest's entry for Revoke
   terms: Terms
   settlement: Settlement | null
+  // the creation fee of Store in uvna; null when unknown
+  storeDebit: CoinN[] | null
   txRequired: boolean | null
 }
 
@@ -304,7 +327,11 @@ async function openRun(ctx: RouteCtx, i: Inputs): Promise<Run> {
   const reads = new ActionReads(ctx.db, point, await stateReadsOf(ctx))
   const findings = new Findings()
   const corporation = await corporationChecks(i, reads, findings)
-  const tdParams = await readParams(ctx, TD_PARAMS_ENTITY, ['trust_deposit_rate', 'vua_reward_rate'])
+  const tdParams = await readParams(ctx, TD_PARAMS_ENTITY, [
+    'trust_deposit_rate',
+    'vua_reward_rate',
+    'main_fiat_currency',
+  ])
   if (!tdParams) throw notFound('no parameters at this block')
   return {
     ...i,
@@ -321,6 +348,7 @@ async function openRun(ctx: RouteCtx, i: Inputs): Promise<Run> {
     xrg: await genesisRateAt(ctx.db, ctx.height, point.timeNs),
     terms: i.own,
     settlement: null,
+    storeDebit: null,
     txRequired: true,
   }
 }
@@ -441,23 +469,7 @@ async function feeChecks(run: Run, x: Exchange): Promise<void> {
     if (!(e instanceof ApiError)) throw e
   }
 
-  const convert = async (amount: bigint): Promise<bigint | null> => {
-    try {
-      const price = await getPrice(
-        asking(ctx, {
-          base_asset_type: schema.pricing.type,
-          base_asset: schema.pricing.asset,
-          quote_asset_type: 'COIN',
-          quote_asset: NATIVE,
-          amount,
-        })
-      )
-      return BigInt(String(price.price))
-    } catch (e) {
-      if (e instanceof ApiError) return null
-      throw e
-    }
-  }
+  const convert = (amount: bigint) => toNative(ctx, schema.pricing.type, schema.pricing.asset, amount)
   const globalRate = scaledOf(run.tdParams.vua_reward_rate)
   const vua = named.vua === null ? undefined : accs.get(named.vua)
   const vuaTerms = vua
@@ -536,6 +548,26 @@ async function validationChecks(run: Run, applicant: AccRow, applicantSchema: Sc
   findings.set('NO_EXCHANGE_RATE', (validatorBound > 0n || applicantBound > 0n) && xrg === null)
 }
 
+// The creation fee of a digest stored directly, paid only by a message that creates an entry
+async function storeChecks(run: Run): Promise<void> {
+  const { ctx, p, point, findings, xrg } = run
+  const params = await readParams(ctx, DI_PARAMS_ENTITY, ['digest_creation_fee'])
+  if (!params) throw notFound('no parameters at this block')
+  const fee = BigInt(String(params.digest_creation_fee))
+  if (fee === 0n || (p.digest !== undefined && (await liveDigest(ctx, p.digest, point.timeNs)) !== null)) {
+    run.storeDebit = []
+    return
+  }
+  if (p.digest === undefined) {
+    findings.set('NO_EXCHANGE_RATE', xrg === null ? null : false)
+    return
+  }
+  const { main_fiat_currency: fiat } = run.tdParams
+  const amount = await toNative(ctx, 'FIAT', fiat, fee)
+  findings.set('NO_EXCHANGE_RATE', amount === null)
+  if (amount !== null) run.storeDebit = amount > 0n ? [{ denom: NATIVE, amount }] : []
+}
+
 async function triggerChecks(run: Run): Promise<void> {
   const { ctx, reads, accs, named, vsId, findings } = run
   if (named.id !== null) findings.set('NO_ACCREDITATION', !(await triggerServes(ctx, reads, accs, named.id, vsId)))
@@ -566,6 +598,7 @@ async function authorizationChecks(run: Run): Promise<void> {
   const { type, isExchange, schema, applicant, applicantSchema, findings } = run
   if (isExchange && schema) await exchangeChecks(run, schema)
   if (type === VALIDATION && applicant && applicantSchema) await validationChecks(run, applicant, applicantSchema)
+  if (type === STORE) await storeChecks(run)
   if (type === TRIGGER) await triggerChecks(run)
   if (type === REVOKE) await revokeChecks(run)
   const { terms } = run
@@ -736,13 +769,13 @@ async function fundingAccount(run: Run, nf: NodeFacts, payer: Payer | null, owed
   return corporation
 }
 
-// The budget and the funds of the exchange; the other messages debit nothing
+// The budget and the funds of the exchange or of Store; the other messages debit nothing
 async function fundingChecks(run: Run, nf: NodeFacts, payer: Payer | null): Promise<Funding> {
-  const { isExchange, settlement, findings, co } = run
-  const debit = settlement?.debit ?? null
+  const { isExchange, type, settlement, findings, co } = run
+  const debit = type === STORE ? run.storeDebit : (settlement?.debit ?? null)
   const corporation: Funding = { kind: 'CORPORATION', address: co.policyAddress, corporation: co.id, owed: debit ?? [] }
-  if (!isExchange) return corporation
-  if (settlement === null || debit === null) {
+  if (!isExchange && type !== STORE) return corporation
+  if (debit === null) {
     findings.set('BUDGET_EXCEEDED', null)
     findings.set('INSUFFICIENT_FUNDS', null)
     return corporation
@@ -761,6 +794,7 @@ function responseBody(
 ): Body {
   const { findings, schema, settlement, isExchange } = run
   let feesBody: Body | null = null
+  if (run.type === STORE) feesBody = { debit: run.storeDebit === null ? null : coinsOut(run.storeDebit) }
   if (isExchange && schema && settlement) {
     feesBody = {
       trust_fees: decimalText(settlement.trustFees),

@@ -69,6 +69,27 @@ describe('genesis entries', () => {
     expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 1, 1))?.fields.vs_account).toBe('verana1xyz')
   })
 
+  test('reserved_vid is taken as exported, an empty one is null', async () => {
+    await seed(
+      1,
+      GENESIS_TIME,
+      appState([entry(1, 'did:a', { reserved_vid: 'did:r' }), entry(2, 'did:b', { reserved_vid: '' })]),
+      false
+    )
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 1, 1))?.fields.reserved_vid).toBe('did:r')
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 2, 1))?.fields.reserved_vid).toBeNull()
+    expect(await t.db('vid_history')).toHaveLength(2)
+  })
+
+  test('a restart takes reserved_vid from the export', async () => {
+    await seed(1, GENESIS_TIME, appState([entry(1, 'did:a', { reserved_vid: 'did:r' })]), false)
+    await seed(500, GENESIS_TIME + BigInt(500) * SEC, appState([entry(1, 'did:a', { reserved_vid: '' })]), true)
+    expect((await t.store.get(t.db, VERIFIABLE_SERVICE, 1, 500))?.fields.reserved_vid).toBeNull()
+    const last = (await items()).at(-1)
+    expect(last).toMatchObject({ origin: 'GENESIS', height: '500' })
+    expect(last.changes.reserved_vid).toBeNull()
+  })
+
   test('each entry gets one open identifier row from its creation, linked by its GENESIS item', async () => {
     const created = BigInt(Date.parse('2026-01-01T00:00:00Z')) * BigInt(1_000_000)
     await seed(

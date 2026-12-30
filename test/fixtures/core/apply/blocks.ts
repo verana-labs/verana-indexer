@@ -91,6 +91,13 @@ export function genesisDoc(chainId: string, initialHeight: number, timeNs: bigin
   return { chain_id: chainId, genesis_time: isoOf(timeNs), initial_height: String(initialHeight), app_state: appState }
 }
 
+// The genesis of an export of the `test` network, which carries its vpr_id
+export function exportDoc(chainId: string, initialHeight: number, timeNs: bigint, appState: object): GenesisDoc {
+  const gf = (appState as { gf?: { network_governance?: object } }).gf
+  const governance = { ...gf?.network_governance, vpr_id: 'test' }
+  return genesisDoc(chainId, initialHeight, timeNs, { ...appState, gf: { ...gf, network_governance: governance } })
+}
+
 export interface MemoryOptions {
   // wait before each block, ms
   delayMs?: number

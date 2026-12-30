@@ -41,8 +41,6 @@ chain:
   previousRpc: ""
   # Path of a genesis file in the container, read instead of the node's genesis
   genesisFile: ""
-  # vpr_id, when the genesis carries none
-  vprId: ""
   # REST of the node, for the chain-proxied fields
   restUrl: ""
   # JSON object of earlier chain ids to their REST URLs, e.g. '{"vna-testnet-1":"https://archive.example.org"}'

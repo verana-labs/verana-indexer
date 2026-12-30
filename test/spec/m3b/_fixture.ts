@@ -88,7 +88,7 @@ export function shape(object: string, body: unknown): void {
   expectRegistryShape(object, withoutM5a1(object, body), { milestone: 'M3b', closed: true, registry: m3bRegistry() })
 }
 
-export const DOC_KEYS = ['created', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']
+export const DOC_KEYS = ['created', 'creation_fee', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']
 
 // A GovernanceFrameworkVersion: the registry fields of M3b, the nested documents, no field of a later milestone
 export function shapeVersion(v: any): void {

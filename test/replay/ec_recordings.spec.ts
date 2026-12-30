@@ -88,13 +88,12 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
     t.db('activity_items').where({ event_module: 'ec', event_type: type }).orderBy('id')
 
   test('the recording has the three events to check', () => {
-    // the m3b, m5a1, m5a2, m5b and m6 recordings create ecosystems and update or archive none, the m4 and m7 ones create and archive
-    const types =
-      name === 'm3b' || name === 'm5a1' || name === 'm5a2' || name === 'm5b' || name === 'm6'
-        ? (['create_ecosystem'] as const)
-        : name === 'm4' || name === 'm7'
-          ? (['create_ecosystem', 'archive_ecosystem'] as const)
-          : (['create_ecosystem', 'update_ecosystem', 'archive_ecosystem'] as const)
+    // the m3b, m5a1, m5a2, m5b, m6 and creation_fees recordings create ecosystems and update or archive none, the m4 and m7 ones create and archive
+    const types = ['m3b', 'm5a1', 'm5a2', 'm5b', 'm6', 'creation_fees'].includes(name)
+      ? (['create_ecosystem'] as const)
+      : name === 'm4' || name === 'm7'
+        ? (['create_ecosystem', 'archive_ecosystem'] as const)
+        : (['create_ecosystem', 'update_ecosystem', 'archive_ecosystem'] as const)
     for (const type of types) expect(of(type).length).toBeGreaterThan(0)
   })
 
@@ -113,7 +112,7 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
         active_version: 1,
         acceptance_deadline: null,
         archived_at: null,
-        deposit: { denom: 'uvna', amount: c.attrs.deposit },
+        creation_fee: { denom: 'uvna', amount: c.attrs.creation_fee },
       })
       expect(
         await t.db('ecosystem_vs_history').where({ ecosystem_id: id, from_height: String(c.height) })
@@ -160,7 +159,18 @@ describe.each(RECORDING_SETS)('ec over the %s recording', (name, dir) => {
     for (const [i, u] of of('update_ecosystem').entries()) {
       const id = u.attrs.ecosystem_id
       expect(rows[i]).toMatchObject({ entity_type: 'ECOSYSTEM', entity_key: id, height: String(u.height) })
-      expect(Object.keys(rows[i].changes).sort()).toEqual(['modified', 'vs_id'])
+      expect(Object.keys(rows[i].changes).sort()).toEqual(['ecosystem_vs_history', 'modified', 'vs_id'])
+      const after = rows[i].changes.ecosystem_vs_history
+      const before = rows[i].previous.ecosystem_vs_history
+      expect(after).toHaveLength(before.length + 1)
+      expect(before.at(-1)).toMatchObject({ vs_id: u.attrs.former_vs_id, until: null, transition_until: null })
+      expect(after.at(-2)).toMatchObject({
+        ...before.at(-1),
+        until: expect.any(String),
+        until_height: String(u.height),
+        transition_until: expect.any(String),
+      })
+      expect(after.at(-1)).toMatchObject({ vs_id: u.attrs.vs_id, until: null, transition_until: null })
       expect(rows[i].changes.vs_id).toBe(u.attrs.vs_id)
       expect(rows[i].previous.vs_id).toBe(u.attrs.former_vs_id)
       expect(rows[i].vs_ids).toEqual(

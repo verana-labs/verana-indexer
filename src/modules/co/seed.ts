@@ -1,15 +1,42 @@
 import { fieldOf } from '../../core/encode'
 import { setPolicy } from '../../core/store/policy_map'
-import type { Fields, SeedCtx, SeedRecord } from '../../core/types'
+import type { EntityDef, Fields, SeedCtx, SeedRecord } from '../../core/types'
 import { type Json, list, text, timeOf, unsetTime } from '../_values'
 import { seedTime, versionsAtGenesis } from '../gf/first_genesis'
-import { CORPORATION_TYPE, GOVERNANCE_FRAMEWORK_DOCUMENT_TYPE, GOVERNANCE_FRAMEWORK_VERSION_TYPE } from './entities'
+import {
+  CORPORATION,
+  CORPORATION_TYPE,
+  GOVERNANCE_FRAMEWORK_DOCUMENT,
+  GOVERNANCE_FRAMEWORK_DOCUMENT_TYPE,
+  GOVERNANCE_FRAMEWORK_VERSION,
+  GOVERNANCE_FRAMEWORK_VERSION_TYPE,
+} from './entities'
 
 export const listIn = (appState: unknown, module: string, name: string): Json[] =>
   list(fieldOf(fieldOf(appState, module), name))
 
 // "0" stands for no id
 export const idOrNull = (v: unknown): string | null => (unsetTime(v) || text(v) === '0' ? null : text(v))
+
+const CHUNK = 2000
+
+// An export carries no `field`: it is null for an entry the index does not hold, and a held entry keeps its own
+export async function nullWhereNew(records: SeedRecord[], def: EntityDef, field: string, ctx: SeedCtx): Promise<void> {
+  const own = records.filter((r) => r.entityType === def.type)
+  const before = ctx.genesis.initialHeight - 1
+  for (let at = 0; at < own.length; at += CHUNK) {
+    const chunk = own.slice(at, at + CHUNK)
+    const ids = chunk.map((r) => Number(r.key))
+    const held = before < 1 ? new Map<number, unknown>() : await ctx.store.getMany(ctx.trx, def, ids, before)
+    for (const r of chunk) if (!held.has(Number(r.key))) r.fields[field] = null
+  }
+}
+
+// The framework versions and documents of a genesis
+export async function nullFrameworkExtras(records: SeedRecord[], ctx: SeedCtx): Promise<void> {
+  await nullWhereNew(records, GOVERNANCE_FRAMEWORK_VERSION, 'acceptance_deadline', ctx)
+  await nullWhereNew(records, GOVERNANCE_FRAMEWORK_DOCUMENT, 'creation_fee', ctx)
+}
 
 function corporationRecord(c: Json): SeedRecord {
   const created = timeOf(c.created)
@@ -19,7 +46,7 @@ function corporationRecord(c: Json): SeedRecord {
     policy_address: text(c.policy_address).toLowerCase(),
     created,
     language: text(c.language),
-    vs_id: text(c.vs_id),
+    vs_id: idOrNull(c.vs_id),
     active_version: Number(c.active_version),
     sponsor_corporation_id: idOrNull(c.sponsor_corporation_id),
     accepted_ngf_version: Number(c.accepted_ngf_version),
@@ -98,5 +125,8 @@ export async function seedCorporations(appState: unknown, ctx: SeedCtx): Promise
     })
   }
   const versions = versionRecords(appState, ctx.genesis.genesisTimeNs)
-  return [...corporations, ...versions, ...documentRecords(appState, versions, ctx.genesis.genesisTimeNs)]
+  const records = [...corporations, ...versions, ...documentRecords(appState, versions, ctx.genesis.genesisTimeNs)]
+  await nullWhereNew(records, CORPORATION, 'creation_fee', ctx)
+  await nullFrameworkExtras(records, ctx)
+  return records
 }

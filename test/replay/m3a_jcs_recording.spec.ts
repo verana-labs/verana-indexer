@@ -5,6 +5,7 @@ import { decodeBlock } from '../../src/core/decode/block'
 import { createCodecs } from '../../src/core/decode/codecs'
 import { JsonError } from '../../src/core/encode/jcs'
 import { RecordingSource } from '../../src/core/fetch/recording_source'
+import { resolveVprId } from '../../src/core/genesis/vpr_id'
 import { genesisJsonSchema } from '../../src/modules/cs/json_schema'
 import { M3A_DIR } from '../helper/recordings'
 
@@ -14,7 +15,7 @@ const dir = M3A_DIR
 const CREATE = '/verana.cs.v1.MsgCreateCredentialSchema'
 
 interface Seen {
-  chainId: string
+  vprId: string
   id: number
   input: string
   stored: string
@@ -23,6 +24,7 @@ interface Seen {
 async function scan(file: string): Promise<{ accepted: Seen[]; refused: { input: string; log: string }[] }> {
   const source = new RecordingSource(file)
   const header = await source.header()
+  const vprId = resolveVprId(header.genesis.app_state, header.chain_id)
   const codecs = createCodecs()
   const accepted: Seen[] = []
   const refused: { input: string; log: string }[] = []
@@ -36,7 +38,7 @@ async function scan(file: string): Promise<{ accepted: Seen[]; refused: { input:
         const input = (JSON.parse(ev.attrs.msg) as { json_schema?: string }).json_schema
         if (input !== undefined)
           accepted.push({
-            chainId: header.chain_id,
+            vprId,
             id: Number(ev.attrs.schema_id),
             input,
             stored: ev.attrs.json_schema,
@@ -52,7 +54,7 @@ async function scan(file: string): Promise<{ accepted: Seen[]; refused: { input:
         const ev = tx.events.find((e) => e.type === 'create_credential_schema' && e.msgIndex === index)
         if (ev)
           accepted.push({
-            chainId: header.chain_id,
+            vprId,
             id: Number(ev.attrs.schema_id),
             input,
             stored: ev.attrs.json_schema,
@@ -71,7 +73,7 @@ describe('JCS against the m3a recording', () => {
     for (const file of files) {
       const { accepted } = await scan(file)
       for (const v of accepted) {
-        expect({ id: v.id, got: genesisJsonSchema(v.input, v.chainId, v.id) }).toEqual({ id: v.id, got: v.stored })
+        expect({ id: v.id, got: genesisJsonSchema(v.input, v.vprId, v.id) }).toEqual({ id: v.id, got: v.stored })
         count++
       }
     }

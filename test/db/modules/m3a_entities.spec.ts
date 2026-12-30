@@ -81,7 +81,7 @@ const ecosystem = (id: number, vsId: number): Fields => ({
   active_version: 1,
   acceptance_deadline: null,
   archived_at: null,
-  deposit: { denom: 'uvna', amount: '3000000' },
+  creation_fee: { denom: 'uvna', amount: '3000000' },
 })
 
 describe('ecosystem items and routing', () => {
@@ -97,7 +97,7 @@ describe('ecosystem items and routing', () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '3000000' },
+      creation_fee: { denom: 'uvna', amount: '3000000' },
       modified: '2025-12-01T13:53:30.123456789Z',
     })
     expect(item.previous).toEqual({})
@@ -138,23 +138,23 @@ describe('ecosystem items and routing', () => {
     expect(row?.fields).toMatchObject({
       archived: false,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '3000000' },
+      creation_fee: { denom: 'uvna', amount: '3000000' },
     })
   })
 
-  test('a genesis ecosystem has previous {} and no deposit', async () => {
+  test('a genesis ecosystem has previous {} and no creation fee', async () => {
     await putVs(8, 4)
     const item = await write({
       def: ECOSYSTEM,
       id: 3,
-      fields: { ...ecosystem(3, 8), deposit: null, active_version: 4, acceptance_deadline: T0 },
+      fields: { ...ecosystem(3, 8), creation_fee: null, active_version: 4, acceptance_deadline: T0 },
       height: 1,
       genesis: true,
     })
     expect(item.origin).toBe('GENESIS')
     expect(item.previous).toEqual({})
     expect(item.changes).toMatchObject({
-      deposit: null,
+      creation_fee: null,
       active_version: 4,
       acceptance_deadline: '2025-12-01T13:53:20Z',
     })

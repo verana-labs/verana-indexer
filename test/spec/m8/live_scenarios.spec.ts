@@ -167,15 +167,15 @@ describe('fetching (spec FETCH-1..8)', () => {
   )
 
   live(
-    'only did:web is fetched; a did:example identifier gives DID_DOCUMENT_NOT_FETCHED without a request',
+    'only did:web and did:webvh are fetched; a did:example identifier gives DID_METHOD_NOT_ALLOWED without a request',
     async () => {
       const did = `did:example:${fresh('live')}`
       await admin('DELETE', '/admin/requests')
       kit(`use_corp CA; one "register example" "$(msg_register "$POLICY" "${did}")" >/dev/null; m8_wait >/dev/null`)
       const r = await resolve(did)
       expect(r.trusted).toBe(false)
-      expect(r.failure).toEqual({ rule: 'VS-REQ-1', code: 'DID_DOCUMENT_NOT_FETCHED' })
-      expect((await requests()).filter((x) => x.host.includes('live'))).toEqual([])
+      expect(r.failure).toEqual({ rule: 'VS-REQ-1', code: 'DID_METHOD_NOT_ALLOWED' })
+      expect(await requests()).toEqual([])
     }
   )
 
@@ -261,8 +261,8 @@ describe('fetching (spec FETCH-1..8)', () => {
     expect(await cred()).toMatchObject({ trusted: true })
   })
 
-  live('the tip fetches, replay and catch-up do not', async () => {
-    if (!CATCHUP_DB) return
+  const caughtUp = CATCHUP_DB ? live : it.skip
+  caughtUp('the tip fetches, replay and catch-up do not', async () => {
     // a second indexer caught up from block 1 over the whole run: one bootstrap fetch per DID at the tip, none for the old triggers
     const base = getConfigForEnv('test') as { connection: object }
     const open = (database: string) =>
@@ -345,8 +345,7 @@ describe('fetching (spec FETCH-1..8)', () => {
     }
   )
 
-  live('re-indexing from genesis gives the same Resolve answers at every block as the first run', async () => {
-    // the live indexer re-derives every past answer from its stored material: Resolve at a past block equals the answer served then
+  live('a Resolve at a past block equals the answer served then, after a later evaluation', async () => {
     const p = fresh('LR')
     const a = party(p)
     trigger(p, a.vs)
@@ -360,10 +359,10 @@ describe('fetching (spec FETCH-1..8)', () => {
     expect(again).toEqual(served)
   })
 
-  live('the per-host concurrency and request caps hold under many DIDs on one host', async () => {
+  live('the slots of one host hold under many DIDs on it, and a slow answer gives its slot to the next', async () => {
     const host = kit(`rt_host ${fresh('lh').toLowerCase()} >/dev/null; echo HOST=$RT_HOST`)
     const h = printed(host, 'HOST')
-    const n = 16
+    const n = 40
     const dids = Array.from({ length: n }, (_, i) => `did:web:${h}:u:${fresh('d')}${i}`)
     for (const did of dids) await admin('POST', '/admin/did', { did, seed: did })
     await mode(h, 'delay', { delayMs: 700 })
@@ -373,21 +372,27 @@ describe('fetching (spec FETCH-1..8)', () => {
     expect(Number(printed(out, 'H'))).toBeGreaterThan(0)
     const rows = (await requests(h)).filter((r) => r.path.endsWith('did.json'))
     expect(rows.length).toBe(n)
-    // started within the 700 ms of one another: the most that overlap
+    // started within 200 ms of one another: the most that held a slot together
     const t = rows.map((r) => Date.parse(r.time)).sort((x, y) => x - y)
     let most = 0
     for (let i = 0; i < t.length; i++)
-      most = Math.max(most, t.filter((x) => (t[i] as number) <= x && x < (t[i] as number) + 600).length)
-    expect(most).toBeLessThanOrEqual(8)
+      most = Math.max(most, t.filter((x) => (t[i] as number) <= x && x < (t[i] as number) + 200).length)
+    expect(most).toBeLessThanOrEqual(16)
     for (const did of dids)
       expect((await resolve(did, { evidence: true })).evidence.didDocumentFetchedAtBlock).not.toBeNull()
     await mode(h, 'ok')
   })
 
   live(
-    'a Linked Verifiable Presentation and each VTJSC are verified with the proof suites of the pinned spike',
+    'a Linked Verifiable Presentation and each VTJSC are verified with the proof suites of VT-SIG-2 only',
     async () => {
-      // ecdsa-jcs-2019 on a P-256 key: a trusted service
+      // eddsa-jcs-2022 on an Ed25519 key: a trusted service
+      const q = fresh('LQ')
+      const listed = party(q)
+      const good = await resolve(listed.did, { presentations: true })
+      expect(good.trusted).toBe(true)
+      expect(good.presentations.map((x: any) => x.signatureValid)).toEqual([true, true])
+      // ecdsa-jcs-2019 on a P-256 key is no suite of VT-SIG-2: the Linked VPs are not signed
       const label = fresh('lp').toLowerCase()
       const host = printed(kit(`rt_host ${label} >/dev/null; echo HOST=$RT_HOST`), 'HOST')
       const created = await admin('POST', '/admin/did', { did: `did:web:${host}`, keyType: 'p256' })
@@ -400,12 +405,14 @@ describe('fetching (spec FETCH-1..8)', () => {
       )
       const did = `did:web:${host}`
       const r = await resolve(did, { presentations: true })
-      expect(r.trusted).toBe(true)
-      expect(r.presentations.every((x: any) => x.signatureValid === true)).toBe(true)
+      expect(r.trusted).toBe(false)
+      expect(r.failure).toEqual({ rule: 'VS-REQ-2', code: 'SERVICE_CREDENTIAL_MISSING' })
+      expect(r.presentations.map((x: any) => x.signatureValid)).toEqual([false, false])
+      expect(r.credentials).toEqual([])
       // a suite the indexer does not verify fails the check it belongs to
       const out = kit(
-        `m8_entry ${p} ${fresh('lh')} >/dev/null; HD=$RT_DID; HV=$NEW_VS; m8_issue ${p} "$HD" "$(state_get W1_S_xopen)" "$(state_get W1_U_xopen)" vpr-schemas-rdfc-vtc-vp '{"claims":{"case":"rdfc"},"cryptosuite":"eddsa-rdfc-2022"}' - 1 >/dev/null; ` +
-          `m8_trigger ${p} "$HV" >/dev/null; m8_wait >/dev/null; echo H=$HD; echo C=$RT_CRED`
+        `m8_entry ${q} ${fresh('lh')} >/dev/null; HD=$RT_DID; HV=$NEW_VS; m8_issue ${q} "$HD" "$(state_get W1_S_xopen)" "$(state_get W1_U_xopen)" vpr-schemas-rdfc-vtc-vp '{"claims":{"case":"rdfc"},"cryptosuite":"eddsa-rdfc-2022"}' - 1 >/dev/null; ` +
+          `m8_trigger ${q} "$HV" >/dev/null; m8_wait >/dev/null; echo H=$HD; echo C=$RT_CRED`
       )
       const c = (await resolve(printed(out, 'H'))).credentials.find((x: any) => x.id === printed(out, 'C'))
       expect(c).toMatchObject({ trusted: false, failure: { code: 'SIGNATURE_INVALID' } })

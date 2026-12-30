@@ -36,7 +36,7 @@ function ports(): VtPorts {
     timeOf: async () => 1_700_000_000_000_000_000n,
     indexedDids: async () => [],
     nextHeight: async () => null,
-    ecsFromHeight: async (h) => (h < 2000 ? 1 : 2000),
+    ecsFromHeights: async (heights) => heights.map((h) => (h < 2000 ? 1 : 2000)),
     changedBlocks: async (_selector, _bits, from, _to, limit) => {
       const heights = [...held.keys()].filter((h) => h >= from).sort((a, b) => a - b)
       const blocks = heights.slice(0, limit).map((height) => ({

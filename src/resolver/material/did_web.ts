@@ -1,3 +1,5 @@
+import { webvhLogUrl } from './did_webvh'
+
 // DID syntax (DID Core ABNF): method name, then method-specific id of idchars and colons, not ending in a colon.
 const DID = /^did:([a-z0-9]+):((?:[A-Za-z0-9._%-]*:)*[A-Za-z0-9._%-]+)$/
 const HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$/
@@ -15,9 +17,9 @@ function plainSegment(segment: string): boolean {
 }
 
 export type DocumentUrl =
-  // a did:web DID: the https URL of its DID Document
+  // the https URL of the DID Document of a did:web, of the log of a did:webvh
   | { status: 'URL'; url: string }
-  // a DID of a method the indexer does not resolve, or a did:web that maps to no URL: nothing is fetched
+  // a DID of a method the indexer does not resolve, or one that maps to no URL: nothing is fetched
   | { status: 'UNSUPPORTED' }
   // not a DID at all
   | { status: 'NOT_A_DID' }
@@ -26,9 +28,21 @@ export function isDid(text: string): boolean {
   return DID.test(text)
 }
 
+// The DID methods of VT-SIG-1
+const METHODS: readonly string[] = ['web', 'webvh']
+
+// Whether a DID is of a method that the indexer resolves; a text that is not a DID is of none
+export function methodListed(did: string): boolean {
+  return METHODS.includes(DID.exec(did)?.[1] ?? '')
+}
+
 export function documentUrl(did: string): DocumentUrl {
   const m = DID.exec(did)
   if (!m) return { status: 'NOT_A_DID' }
+  if (m[1] === 'webvh') {
+    const url = webvhLogUrl(did)
+    return url === null ? { status: 'UNSUPPORTED' } : { status: 'URL', url }
+  }
   if (m[1] !== 'web') return { status: 'UNSUPPORTED' }
   const parts = m[2].split(':')
   let host: string

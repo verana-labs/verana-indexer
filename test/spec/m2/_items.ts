@@ -200,5 +200,6 @@ const M2_KINDS = new Set([
 export function inM2(item: any, restart = restartHeight()): boolean {
   if (item.origin === 'GENESIS') return Number(item.height) < restart
   const e = item.event
+  if (!e) return false
   return e.module === 'group' || M2_KINDS.has(`${e.module}/${e.type}`)
 }

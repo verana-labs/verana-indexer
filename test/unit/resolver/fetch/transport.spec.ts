@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
+import { type AddressInfo, createServer } from 'node:net'
 import { brotliCompressSync, constants, deflateSync, gzipSync } from 'node:zlib'
 import { afterAll, afterEach, describe, expect, test } from '@jest/globals'
 import { FETCH_TIMEOUT_MS, MAX_BODY_BYTES, MAX_REDIRECTS } from '../../../../src/resolver/fetch/limits'
@@ -386,6 +387,22 @@ describe('FETCH-5 time', () => {
     expect(code(await fetchResource(`https://a.example:${s.port}/r/3`, testing(3000)))).toBe('ok')
   })
 
+  test('the budget ends a connection that a redirect opened late', async () => {
+    const silent = createServer((socket) => socket.on('error', () => undefined))
+    await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done))
+    const { port } = silent.address() as AddressInfo
+    const s = await startServer((_, res) => {
+      setTimeout(() => {
+        res.writeHead(302, { location: `https://b.example:${port}/` })
+        res.end()
+      }, 250)
+    })
+    const t = Date.now()
+    expect(code(await fetchResource(`https://a.example:${s.port}/`, testing(400)))).toBe('TIMEOUT')
+    expect(Date.now() - t).toBeLessThan(1500)
+    silent.close()
+  })
+
   test('the shipped budget is 10 seconds', async () => {
     const s = await startServer((_, res) => body(res, 'x'))
     expect(code(await fetchResource(`https://a.example:${s.port}/`, publicNames()))).toBe('ok')
@@ -480,5 +497,30 @@ describe('no ambient state', () => {
     })
     await fetchResource(`https://a.example:${s.port}/`, publicNames())
     expect(s.hits).toBe(1)
+  })
+})
+
+describe('the body limit of one fetch (IDX-VT-FETCH-5)', () => {
+  test('smaller and larger than the default, after content decoding', async () => {
+    const s = await startServer((req, res) =>
+      req.url === '/zip'
+        ? body(res, gzipSync(Buffer.alloc(101)), { 'content-encoding': 'gzip' })
+        : body(res, Buffer.alloc(Number(req.url?.slice(1))))
+    )
+    const get = async (path: string, maxBytes?: number) =>
+      code(await fetchResource(`https://a.example:${s.port}${path}`, { ...publicNames(), maxBytes }))
+    expect(await get('/100', 100)).toBe('ok')
+    expect(await get('/101', 100)).toBe('TOO_LARGE')
+    expect(await get('/zip', 100)).toBe('TOO_LARGE')
+    expect(await get(`/${MIB + 1}`)).toBe('TOO_LARGE')
+    expect(await get(`/${MIB + 1}`, 2 * MIB)).toBe('ok')
+  })
+
+  test('the time already spent counts against the 10 seconds', async () => {
+    const s = await startServer((_, res) => body(res, 'x'))
+    const since = performance.now() - FETCH_TIMEOUT_MS
+    const r = await fetchResource(`https://a.example:${s.port}/`, { ...publicNames(), since })
+    expect(code(r)).toBe('TIMEOUT')
+    expect(s.hits).toBe(0)
   })
 })

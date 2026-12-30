@@ -15,7 +15,8 @@ import type { Api } from '../spec/m1b/_harness'
 
 // The live run of the resolver milestone: a restart from an export with a new chain id and three WL-ECS versions, one of them at the
 // restart. Replayed with its stored artifacts and a transport that fails the test when it is used. A stage of the replay ends at a block
-// with no resolver work: the applier fetches at the end of its source, which the stored artifacts do not serve.
+// with no resolver work: the applier fetches at the end of its source, which the stored artifacts do not serve. The answers of the live run came
+// from an earlier resolver: expected.json.gz holds those of this replay, each difference checked against the specification.
 const DIR = path.join(process.cwd(), 'test', 'fixtures', 'recordings', 'm8')
 const NAME = `${(getConfigForEnv('test').connection as { database: string }).database}_m8_resolver_replay`
 // The list of the live run: ecosystem 1 and 4 listed with a time that is later than their creation, 2 with a time that is not a date, 3 with
@@ -175,13 +176,13 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
 
     test.each(
       Object.keys(expected.resolve).filter((h) => Number(h) <= RESTART)
-    )('Resolve of every DID at block %s equals the live answer', async (h) => {
+    )('Resolve of every DID at block %s equals the stored answer', async (h) => {
       expect(await answersAt(Number(h))).toEqual(expected.resolve[h])
     }, 120_000)
 
-    test('the change stream of every block equals the live stream', async () => {
-      const live = Object.fromEntries(Object.entries(expected.changes).filter(([h]) => Number(h) <= RESTART))
-      expect(await changes(RESTART)).toEqual(live)
+    test('the change stream of every block equals the stored stream', async () => {
+      const stored = Object.fromEntries(Object.entries(expected.changes).filter(([h]) => Number(h) <= RESTART))
+      expect(await changes(RESTART)).toEqual(stored)
     }, 120_000)
 
     test('the stored artifacts were used: the replay fetched only DIDs that have no material', () => {
@@ -202,7 +203,7 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
 
     test.each(
       Object.keys(expected.resolve).filter((h) => Number(h) > RESTART)
-    )('Resolve of every DID at block %s equals the live answer', async (h) => {
+    )('Resolve of every DID at block %s equals the stored answer', async (h) => {
       expect(await answersAt(Number(h))).toEqual(expected.resolve[h])
     }, 120_000)
 
@@ -210,12 +211,27 @@ describe('the resolver of the live run, replayed with its stored artifacts', () 
       expect(await answersAt(RESTART)).toEqual(expected.resolve[String(RESTART)])
     }, 120_000)
 
-    test('the change stream of the whole run equals the live stream', async () => {
+    test('the change stream of the whole run equals the stored stream', async () => {
       expect(await changes(expected.upTo)).toEqual(expected.changes)
     }, 120_000)
 
-    test('every resolver table equals the live one, row for row', async () => {
+    test('every resolver table equals the stored one, row for row', async () => {
       expect(await fingerprints(db as Knex, expected.upTo)).toEqual(expected.tables)
+    })
+
+    test('the result of check 3 is kept for every credential whose schema exists while its evaluation is in force', async () => {
+      const { rows } = await (db as Knex).raw(
+        `SELECT count(*)::int AS credentials, count(r.ok)::int AS kept, count(*) FILTER (WHERE NOT r.ok)::int AS failed
+         FROM did_credential c
+         JOIN did_evaluation_v e ON e.did = c.did AND e.valid_from = c.eval_from
+         JOIN credential_schema_json s ON s.schema_id = c.vtjsc_schema_id
+         LEFT JOIN resolver_conformance r ON r.identity_sha256 = c.identity_sha256
+           AND r.json_schema_sha256 = encode(sha256(convert_to(s.json_schema, 'UTF8')), 'hex')
+         WHERE c.format = 'W3C_VTC' AND (e.valid_to IS NULL OR e.valid_to > s.created_height)`
+      )
+      expect(rows[0].kept).toBe(rows[0].credentials)
+      expect(rows[0].kept).toBeGreaterThan(rows[0].failed)
+      expect(rows[0].failed).toBeGreaterThan(0)
     })
 
     test('the WL-ECS versions start at the first block, at the relisting and at the restart; the restarts with the same list started none', async () => {

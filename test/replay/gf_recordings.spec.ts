@@ -166,9 +166,19 @@ describe.each(RECORDING_SETS)('gf over the %s recording', (_name, dir) => {
     }
   })
 
-  test('G3 no item of a version carries its deadline', async () => {
-    const rows = await t.db('activity_items').where('entity_type', 'GOVERNANCE_FRAMEWORK_VERSION')
-    for (const r of rows) expect(r.changes).not.toHaveProperty('acceptance_deadline')
+  test('G3 the item of an activation carries the deadline of its event, the one of a new version null', async () => {
+    const rows = await t
+      .db('activity_items')
+      .where('entity_type', 'GOVERNANCE_FRAMEWORK_VERSION')
+      .whereNot('origin', 'GENESIS')
+    expect(rows.length).toBeGreaterThan(0)
+    for (const r of rows) {
+      const raw = (r.attributes as Record<string, string>).acceptance_deadline
+      const deadline = r.changes.acceptance_deadline
+      if (r.event_type !== 'increase_active_governance_framework_version') expect(deadline).toBeNull()
+      else if (raw) expect(Date.parse(deadline)).toBe(Math.floor(Date.parse(raw) / 1000) * 1000)
+      else expect(deadline ?? null).toBeNull()
+    }
   })
 
   test('G21 an item of a version, a document or an acceptance of an ecosystem or corporation links an entry', async () => {

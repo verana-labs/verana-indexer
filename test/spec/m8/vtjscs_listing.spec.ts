@@ -89,7 +89,7 @@ describe('evidence.vtjscs', () => {
   it('keeps a listed record while a copy of it is in force, with the failure of its proof', async () => {
     const records = await listed(80)
     const one = records.find((r) => r.url === url('1'))
-    expect(one).toMatchObject({ schemaId: '1', proofFailure: 'VTJSC_SIGNATURE_INVALID', verificationMethod: null })
+    expect(one).toMatchObject({ schemaId: '1', proofFailure: 'VTJSC_SIGNATURE_INVALID', verificationMethods: null })
   })
 
   it('drops a record whose copy in force names no schema of the ecosystem', async () => {

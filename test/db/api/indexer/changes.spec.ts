@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from '@jest/globals'
 import { expectRegistryShape } from '../../../helper/registry_shape'
+import { GENESIS_ITEMS, ITEMS } from '../harness'
 import {
   dropSynthetic,
   expectProblem,
@@ -35,7 +36,9 @@ const at = (height: number | string, query = '') =>
 const ids = (reply: { json: { activity: { id: string }[] } }) => reply.json.activity.map((i) => i.id)
 const SHAPE = { milestone: 'M1b', closed: true } as const
 
-// Real data: seven GENESIS items at block 1, one proposal item at 37, two GENESIS items at 919 (ids 1-7, 8, 9-10)
+const from = (first: number) => Array.from({ length: GENESIS_ITEMS - first + 1 }, (_, i) => String(first + i))
+
+// Real data: the GENESIS items at block 1, one proposal item at 37, two GENESIS items at 919
 describe('List Changes (L5125-5170)', () => {
   test('B37 the items of a block with next_change_at, in the registry shape', async () => {
     const r = await at(1)
@@ -44,7 +47,7 @@ describe('List Changes (L5125-5170)', () => {
     expect(Object.keys(r.json)).toEqual(['block_height', 'next_change_at', 'activity'])
     expect(r.json.block_height).toBe('1')
     expect(r.json.next_change_at).toBe('37')
-    expect(ids(r)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    expect(ids(r)).toEqual(from(1))
     for (const item of r.json.activity) {
       expectRegistryShape('ActivityItem', item, SHAPE)
       expect(item).toMatchObject({ origin: 'GENESIS', height: '1', entity_type: 'MODULE_PARAMS' })
@@ -55,7 +58,7 @@ describe('List Changes (L5125-5170)', () => {
     const r = await at(1)
     const order = ids(r).map(Number)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    expect(ids(await at(SECOND_START))).toEqual(['9', '10'])
+    expect(ids(await at(SECOND_START))).toEqual([String(ITEMS - 1), String(ITEMS)])
   })
 
   test('B37 a transaction or proposal item carries its transaction fields', async () => {
@@ -140,12 +143,12 @@ describe('List Changes (L5125-5170)', () => {
 describe('List Changes pagination (P2, P3, P4, P8, P14)', () => {
   test('P2 limit cuts the page; the default is 64 and the range 1 to 1024', async () => {
     expect(ids(await at(1, '?limit=3'))).toEqual(['1', '2', '3'])
-    expect(ids(await at(1, '?limit=1024'))).toHaveLength(7)
+    expect(ids(await at(1, '?limit=1024'))).toHaveLength(GENESIS_ITEMS)
     for (const bad of ['0', '1025', '-1', 'x', '']) expectProblem(await at(1, `?limit=${bad}`), 400)
   })
 
   test('P3 min_id is inclusive and max_id exclusive', async () => {
-    expect(ids(await at(1, '?min_id=4'))).toEqual(['4', '5', '6', '7'])
+    expect(ids(await at(1, '?min_id=4'))).toEqual(from(4))
     expect(ids(await at(1, '?max_id=4'))).toEqual(['1', '2', '3'])
     expect(ids(await at(1, '?min_id=3&max_id=5'))).toEqual(['3', '4'])
     expect(ids(await at(1, '?min_id=5&max_id=5'))).toEqual([])
@@ -164,7 +167,7 @@ describe('List Changes pagination (P2, P3, P4, P8, P14)', () => {
       seen.push(...ids(r))
       min = Number(ids(r).at(-1)) + 1
     }
-    expect(seen).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    expect(seen).toEqual(from(1))
   })
 
   test('P8 sort is not accepted', async () => {

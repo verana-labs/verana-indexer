@@ -5,11 +5,12 @@ import type { SelectionReads, VtView } from '../../src/api/verifiable-trust/type
 // The change stream over the states of the M8 spec suite: a StreamView of a test point, the selection of the pairs
 // and the envelopes a subscription receives at a block
 import { createResolver } from '../../src/resolver/eval'
-import { compareIds } from '../../src/resolver/eval/util'
+import { compareIds, signedAt } from '../../src/resolver/eval/util'
 import { SELF_PRESENTATION } from '../../src/resolver/presented_index'
 import type { StatMembers, StreamReads, StreamView } from '../../src/resolver/stream'
 import { expandRecord, pairsOfCorporation, pairsOfEntry, recordBlock, renderEnvelope } from '../../src/resolver/stream'
 import type { BlockInput, EvalPoint, Selector, State, SubscriptionSpec } from '../spec/m8/_contract'
+import { modelDigest } from '../spec/m8/_world'
 import { contextOf, readerOf, storedVtjsc } from './m8_seams'
 
 const ids = (list: string[]): string[] => [...new Set(list)].sort(compareIds)
@@ -25,6 +26,14 @@ function readsOf(p: EvalPoint, before: EvalPoint | null): StreamReads {
     s.accreditations.filter((a) => a.vsId === vs).sort((a, b) => compareIds(a.id, b.id))
 
   return {
+    verificationMethods: async (did) => {
+      const e = s.evaluations.find((v) => v.did === did)
+      return [...(e?.keys ?? []), ...(e?.otherKeys ?? [])].map((k) => ({
+        id: k,
+        digestSri: modelDigest(k),
+        ...(e?.keyDates?.[k] ?? {}),
+      }))
+    },
     entriesOfCorporation: async (c) => ids(s.services.filter((x) => x.corporationId === c).map((x) => x.id)),
     vidsOf: async (vs) => [
       ...new Set(
@@ -219,7 +228,7 @@ export function selectionReadsOf(s: State, view: StreamView): SelectionReads {
         const local = await view.resolver.ev.localCreds(ref)
         const keys = new Set(
           (local.material?.presentations ?? [])
-            .filter((x) => x.fetched && x.signatureValid === true && SELF_PRESENTATION.test(x.serviceId))
+            .filter((x) => x.fetched && signedAt(x, view.resolver.cx.time) && SELF_PRESENTATION.test(x.serviceId))
             .flatMap((x) => x.credentialKeys)
         )
         if (local.creds.some((c) => keys.has(c.cred.key) && c.schema !== null && schemaIds.includes(c.schema.id))) {

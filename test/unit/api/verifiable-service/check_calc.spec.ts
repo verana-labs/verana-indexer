@@ -126,7 +126,7 @@ describe('settlement of the fees of the beneficiaries', () => {
     expect(r.mints).toBe(true)
   })
 
-  test('a discount lowers trust_fees exactly and the debit by the rounded share', async () => {
+  test('a discount lowers trust_fees and the debit by the rounded share', async () => {
     const r = await settle({
       fees: [1001n],
       discount: dec('0.5'),
@@ -135,9 +135,21 @@ describe('settlement of the fees of the beneficiaries', () => {
       vua: null,
       convert: none,
     })
-    expect(r.trustFees).toBe(dec('500.5'))
+    expect(r.trustFees).toBe(dec('500'))
     // amount 500, deposit 100: 400 + 200
     expect(r.debit).toEqual([coin('uvna', 600)])
+  })
+
+  test('trust_fees is the sum of the shares, each rounded down', async () => {
+    const r = await settle({
+      fees: [3n, 3n],
+      discount: dec('0.5'),
+      pricing: native,
+      depositRate: dec('0.2'),
+      vua: null,
+      convert: none,
+    })
+    expect(r.trustFees).toBe(dec('2'))
   })
 
   test('a fee of zero adds nothing and a zero total has no coins', async () => {

@@ -101,7 +101,7 @@
         },
         "presentations": {
           "const": true,
-          "description": "At a fetch, a LinkedVerifiablePresentation service entry the evaluation reads was added or removed, or its credential set or its `notYetValid` changed. On an Ecosystem DID, also any fetch at the block, whoever's material it reads, that changed a stored VTJSC record whose `vpr:` reference names a schema of one of its ecosystems before or after the change."
+          "description": "At a fetch, a LinkedVerifiablePresentation service entry the evaluation reads was added or removed, or its credential set (by `digestSri`, not by `id`, when its `signatureValid` is true both before and after the block; as its `credentialIds` otherwise), its `notYetValid` or its `verificationMethods` changed. On an Ecosystem DID, also any fetch at the block, whoever's material it reads, that changed a stored VTJSC record whose `vpr:` reference names a schema of one of its ecosystems before or after the change."
         },
         "services": {
           "const": true,

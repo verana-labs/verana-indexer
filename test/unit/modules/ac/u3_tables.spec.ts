@@ -131,7 +131,7 @@ describe('AV11 the validator table', () => {
   test.each([
     ['ONBOARDING PENDING PENDING', { state: 'PENDING', pending: true, effectiveFromSet: false }, [VALIDATE]],
     ['ONBOARDING ACTIVE renewal', { pending: true }, [VALIDATE, SET_UNTIL, REVOKE, SLASH]],
-    ['ONBOARDING EXPIRED renewal', { pending: true, state: 'EXPIRED' }, [VALIDATE, SET_UNTIL, REVOKE, SLASH]],
+    ['ONBOARDING EXPIRED renewal', { pending: true, state: 'EXPIRED' }, [REVOKE, SLASH]],
     ['ONBOARDING ACTIVE VALIDATED', {}, [SET_UNTIL, REVOKE, SLASH]],
     ['ONBOARDING BARRED VALIDATED', { state: 'BARRED' }, [SET_UNTIL, REVOKE, SLASH]],
     ['ONBOARDING EXPIRED VALIDATED', { state: 'EXPIRED' }, []],
@@ -139,6 +139,11 @@ describe('AV11 the validator table', () => {
     ['ROOT', { creationPath: 'ROOT' as const }, []],
   ] as [string, Partial<EntryFacts>, ActionMsgType[]][])('%s', (_name, f, want) => {
     expect(validator(facts(f))).toEqual(want)
+  })
+
+  test('a renewal whose window has ended has empty validate and set-until cells', () => {
+    const table = validatorTable(facts({ pending: true, state: 'EXPIRED' }), V, O)
+    expect([table.get(VALIDATE)?.offered, table.get(SET_UNTIL)?.offered]).toEqual([false, false])
   })
 
   test('AV11 validate needs w_active, o_clear and eco_ok(V)', () => {

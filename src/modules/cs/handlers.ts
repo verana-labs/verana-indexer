@@ -1,5 +1,6 @@
 import { writeEntity } from '../../core/activity/write_entity'
 import { parseTimeNs } from '../../core/decode/time'
+import { optionalNativeCoin } from '../../core/encode/event_values'
 import { persistedFields } from '../../core/store/entity_table'
 import type { Fields, Handler, HandlerCtx } from '../../core/types'
 import { messageOf, required, requiredId } from '../_attrs'
@@ -32,6 +33,7 @@ export const createCredentialSchema: Handler = async (ctx) => {
     archived: false,
     json_schema: jsonSchema,
     root_accreditation_ids: [],
+    creation_fee: optionalNativeCoin(event.attrs.creation_fee),
     ...computedOnce(jsonSchema),
   })
   await putJsonSchema(ctx.trx, { schemaId: id, jsonSchema, height: ctx.block.height })

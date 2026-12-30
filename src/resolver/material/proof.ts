@@ -1,12 +1,11 @@
 import { Buffer } from 'node:buffer'
-import { createHash } from 'node:crypto'
-import { ed25519 } from '@noble/curves/ed25519.js'
-import { p256, p384 } from '@noble/curves/nist.js'
+import { createHash, createPublicKey, type KeyObject, verify } from 'node:crypto'
+import { ml_dsa44, ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import { asArray, isObject, jcs } from './canonical'
-import { verificationMethodRef } from './vm_digest'
+import { pace } from './pacer'
+import { keyDate, verificationMethodRef } from './vm_digest'
 
-// Data Integrity proofs of the two JCS suites, verified from supplied bytes and supplied keys: no network, no
-// document loader.
+// Data Integrity proofs of the suites of VT-SIG-2, verified from supplied bytes and keys: no network, no document loader.
 
 export type ProofCode =
   | 'OK'
@@ -17,14 +16,15 @@ export type ProofCode =
   | 'KEY_TYPE_MISMATCH'
   | 'PURPOSE_INVALID'
   | 'SIGNATURE_INVALID'
+  | 'DID_METHOD_NOT_ALLOWED'
 
 export interface VerificationMethod {
   id: string
   type?: string
   controller?: string
   publicKeyMultibase?: string
-  publicKeyJwk?: Record<string, unknown>
-  publicKeyBase58?: string
+  expires?: unknown
+  revoked?: unknown
   // its digest as listed in the DID Document (IDX-VT-EVAL-12)
   digestSri?: string
 }
@@ -33,9 +33,12 @@ export interface UsedKey {
   // the DID URL of the verification method in absolute form, and its digest
   verificationMethod: string
   digestSri: string
+  // the two dates of the key as UTC text; null when absent
+  expires: string | null
+  revoked: string | null
   cryptosuite: string
   keyType: KeyType
-  publicKeyMultibase: string | null
+  publicKeyMultibase: string
 }
 
 export interface ProofVerdict {
@@ -44,19 +47,56 @@ export interface ProofVerdict {
   used?: UsedKey[]
 }
 
-export type KeyType = 'Ed25519' | 'P-256' | 'P-384'
+export type KeyType = 'Ed25519' | 'ML-DSA-44' | 'ML-DSA-65'
 export type LookupKey = (verificationMethod: string, proofPurpose: string) => VerificationMethod | undefined
 
-const SUITES: Record<
-  string,
-  { keys: KeyType[]; signature: Partial<Record<KeyType, number>>; hash: (k: KeyType) => string }
-> = {
-  'eddsa-jcs-2022': { keys: ['Ed25519'], signature: { Ed25519: 64 }, hash: () => 'sha256' },
-  'ecdsa-jcs-2019': {
-    keys: ['P-256', 'P-384'],
-    signature: { 'P-256': 64, 'P-384': 96 },
-    hash: (k) => (k === 'P-384' ? 'sha384' : 'sha256'),
+type Base = 'z' | 'u'
+
+interface Algorithm {
+  // VT-SIG-10: multicodec header, key length and multibase of the key; a proofValue uses the same base
+  header: readonly [number, number]
+  keyLength: number
+  base: Base
+  signatureLength: number
+  hash: 'sha256' | 'sha384'
+  verify: (signature: Uint8Array, data: Uint8Array, publicKey: Uint8Array) => boolean
+}
+
+export const ed25519KeyObject = (raw: Uint8Array): KeyObject =>
+  createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(raw).toString('base64url') }, format: 'jwk' })
+
+const ALGORITHMS: Record<KeyType, Algorithm> = {
+  Ed25519: {
+    header: [0xed, 0x01],
+    keyLength: 32,
+    base: 'z',
+    signatureLength: 64,
+    hash: 'sha256',
+    verify: (s, d, k) => verify(null, d, ed25519KeyObject(k), s),
   },
+  // ML-DSA.Verify of FIPS 204 with an empty context
+  'ML-DSA-44': {
+    header: [0x90, 0x24],
+    keyLength: 1312,
+    base: 'u',
+    signatureLength: 2420,
+    hash: 'sha256',
+    verify: (s, d, k) => ml_dsa44.verify(s, d, k),
+  },
+  'ML-DSA-65': {
+    header: [0x91, 0x24],
+    keyLength: 1952,
+    base: 'u',
+    signatureLength: 3309,
+    hash: 'sha384',
+    verify: (s, d, k) => ml_dsa65.verify(s, d, k),
+  },
+}
+
+const SUITES: Record<string, KeyType> = {
+  'eddsa-jcs-2022': 'Ed25519',
+  'mldsa44-jcs-2024': 'ML-DSA-44',
+  'mldsa65-jcs-2024': 'ML-DSA-65',
 }
 
 // A value of an untrusted proof as text, for a name or a detail; a value that has no text form reads as ''
@@ -67,12 +107,6 @@ function textOf(value: unknown): string {
     return ''
   }
 }
-
-const MULTICODEC: readonly [number, number, KeyType, number][] = [
-  [0xed, 0x01, 'Ed25519', 32],
-  [0x80, 0x24, 'P-256', 33],
-  [0x81, 0x24, 'P-384', 49],
-]
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
@@ -125,40 +159,56 @@ export function base64UrlDecode(text: string): Uint8Array {
   return Uint8Array.from(Buffer.from(text, 'base64url'))
 }
 
-function decodeMultibase(text: string): Uint8Array {
-  if (text[0] === 'z') return base58Decode(text.slice(1))
-  if (text[0] === 'u') return base64UrlDecode(text.slice(1))
-  throw new Error('multibase')
+function decodeMultibase(text: string, base: Base): Uint8Array {
+  if (text[0] !== base) throw new Error('multibase')
+  return base === 'z' ? base58Decode(text.slice(1)) : base64UrlDecode(text.slice(1))
 }
 
-const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
+// The key of a `Multikey` in the encoding of VT-SIG-10; null for any other form, or with a date that is not one
+export function publicKeyOf(vm: VerificationMethod): PublicKey | null {
+  return readKey(vm).key
+}
 
-// the key a verification method holds: its type and raw (Ed25519) or compressed (P-256, P-384) public key
-export function publicKeyOf(vm: VerificationMethod): { type: KeyType; bytes: Uint8Array } | null {
+interface PublicKey {
+  type: KeyType
+  bytes: Uint8Array
+}
+
+interface ReadKey {
+  key: PublicKey | null
+  expires: string | null
+  revoked: string | null
+}
+
+// Each key is read once: many proofs can name one, and its dates can be long
+const READ_KEYS = new WeakMap<VerificationMethod, ReadKey>()
+
+function keyOf(vm: VerificationMethod): ReadKey {
+  let held = READ_KEYS.get(vm)
+  if (!held) {
+    held = readKey(vm)
+    READ_KEYS.set(vm, held)
+  }
+  return held
+}
+
+function readKey(vm: VerificationMethod): ReadKey {
+  const expires = keyDate(vm, 'expires')
+  const revoked = keyDate(vm, 'revoked')
+  const dated = expires !== undefined && revoked !== undefined
+  return { key: dated ? multikeyOf(vm) : null, expires: expires ?? null, revoked: revoked ?? null }
+}
+
+function multikeyOf(vm: VerificationMethod): PublicKey | null {
+  const text = vm.publicKeyMultibase
+  if (vm.type !== 'Multikey' || typeof text !== 'string') return null
+  const base = text[0]
+  if (base !== 'z' && base !== 'u') return null
   try {
-    if (typeof vm.publicKeyMultibase === 'string') {
-      const raw = decodeMultibase(vm.publicKeyMultibase)
-      for (const [a, b, type, length] of MULTICODEC) {
-        if (raw[0] === a && raw[1] === b && raw.length === 2 + length) return { type, bytes: raw.slice(2) }
-      }
-      return null
-    }
-    const jwk = vm.publicKeyJwk
-    if (isObject(jwk) && typeof jwk.x === 'string') {
-      if (jwk.kty === 'OKP' && jwk.crv === 'Ed25519') return { type: 'Ed25519', bytes: base64UrlDecode(jwk.x) }
-      if (jwk.kty === 'EC' && (jwk.crv === 'P-256' || jwk.crv === 'P-384') && typeof jwk.y === 'string') {
-        const curve = jwk.crv === 'P-256' ? p256 : p384
-        const point = curve.Point.fromAffine({
-          x: BigInt(`0x${hex(base64UrlDecode(jwk.x))}`),
-          y: BigInt(`0x${hex(base64UrlDecode(jwk.y))}`),
-        })
-        return { type: jwk.crv, bytes: point.toBytes(true) }
-      }
-      return null
-    }
-    if (typeof vm.publicKeyBase58 === 'string' && vm.type === 'Ed25519VerificationKey2018') {
-      const bytes = base58Decode(vm.publicKeyBase58)
-      return bytes.length === 32 ? { type: 'Ed25519', bytes } : null
+    const raw = decodeMultibase(text, base)
+    for (const [type, a] of Object.entries(ALGORITHMS) as [KeyType, Algorithm][]) {
+      if (a.base === base && raw[0] === a.header[0] && raw[1] === a.header[1] && raw.length === 2 + a.keyLength)
+        return { type, bytes: raw.slice(2) }
     }
   } catch {
     return null
@@ -168,11 +218,12 @@ export function publicKeyOf(vm: VerificationMethod): { type: KeyType; bytes: Uin
 
 const digest = (algorithm: string, text: string): Buffer => createHash(algorithm).update(text, 'utf8').digest()
 
-function sameJson(a: unknown, b: unknown): boolean {
+// The canonical form of a value; null for a value that has none
+function canonical(value: unknown): string | null {
   try {
-    return jcs(a) === jcs(b)
+    return jcs(value)
   } catch {
-    return false
+    return null
   }
 }
 
@@ -185,69 +236,97 @@ export interface VerifyOptions {
   purposes: readonly string[]
 }
 
-export function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyOptions): ProofVerdict {
+// The digests of the document that the proofs of a set sign, each worked out once: a proof set may be long
+function securedDigests(unsecured: Record<string, unknown>) {
+  const contexts = asArray(unsecured['@context'] as unknown)
+  const canonicalContexts: (string | null)[] = []
+  const contextAt = (i: number): string | null => {
+    if (!(i in canonicalContexts)) canonicalContexts[i] = canonical(contexts[i])
+    return canonicalContexts[i]
+  }
+  const digests = new Map<string, Buffer>()
+  return {
+    // whether a proof's @context leads the document's own
+    leads(proofContext: unknown): boolean {
+      const listed = asArray(proofContext)
+      if (listed.length > contexts.length) return false
+      return listed.every((c, i) => {
+        const text = canonical(c)
+        return text !== null && text === contextAt(i)
+      })
+    },
+    of(algorithm: Algorithm['hash'], config: Record<string, unknown>): Buffer {
+      const bound = '@context' in config
+      const key = `${algorithm} ${bound ? jcs(config['@context']) : ''}`
+      let held = digests.get(key)
+      if (!held) {
+        held = digest(algorithm, jcs(bound ? { ...unsecured, '@context': config['@context'] } : unsecured))
+        digests.set(key, held)
+      }
+      return held
+    },
+  }
+}
+
+export async function verifyDocument(doc: unknown, lookupKey: LookupKey, opts: VerifyOptions): Promise<ProofVerdict> {
   if (!isObject(doc)) return fail('MALFORMED', 'not an object')
   const proofs = asArray(doc.proof)
   if (proofs.length === 0) return fail('NO_PROOF')
   const { proof: _proof, ...unsecured } = doc
+  const secured = securedDigests(unsecured)
   const used: UsedKey[] = []
   for (const proof of proofs) {
+    await pace()
     if (!isObject(proof) || proof.type !== 'DataIntegrityProof') {
       return fail('UNSUPPORTED_SUITE', `proof type ${isObject(proof) ? textOf(proof.type) : 'none'}`)
     }
-    const cryptosuite = textOf(proof.cryptosuite)
-    const suite = Object.hasOwn(SUITES, cryptosuite) ? SUITES[cryptosuite] : undefined
-    if (!suite) return fail('UNSUPPORTED_SUITE', `cryptosuite ${cryptosuite}`)
+    const { cryptosuite, proofPurpose: purpose } = proof
+    const keyType =
+      typeof cryptosuite === 'string' && Object.hasOwn(SUITES, cryptosuite) ? SUITES[cryptosuite] : undefined
+    if (!keyType) return fail('UNSUPPORTED_SUITE', `cryptosuite ${textOf(cryptosuite)}`)
+    if ('previousProof' in proof) return fail('SIGNATURE_INVALID', 'previousProof')
+    const algorithm = ALGORITHMS[keyType]
     if (typeof proof.proofValue !== 'string' || typeof proof.verificationMethod !== 'string') {
       return fail('MALFORMED', 'proofValue or verificationMethod')
     }
-    const purpose = textOf(proof.proofPurpose)
-    if (!opts.purposes.includes(purpose)) return fail('PURPOSE_INVALID', purpose)
+    if (typeof purpose !== 'string' || !opts.purposes.includes(purpose)) {
+      return fail('PURPOSE_INVALID', textOf(purpose))
+    }
     const vm = lookupKey(proof.verificationMethod, purpose)
     if (!vm) return fail('KEY_NOT_FOUND', proof.verificationMethod)
     const listed = vm.digestSri ?? verificationMethodRef(vm as unknown as Record<string, unknown>, vm.id)?.digestSri
     if (!listed) return fail('KEY_NOT_FOUND', proof.verificationMethod)
-    const key = publicKeyOf(vm)
-    if (!key || !suite.keys.includes(key.type))
-      return fail('KEY_TYPE_MISMATCH', `${key?.type ?? 'unknown'} for ${cryptosuite}`)
+    const { key, expires, revoked } = keyOf(vm)
+    if (key?.type !== keyType) return fail('KEY_TYPE_MISMATCH', `${key?.type ?? 'unknown'} for ${cryptosuite}`)
     let signature: Uint8Array
     try {
-      signature = decodeMultibase(proof.proofValue)
+      signature = decodeMultibase(proof.proofValue, algorithm.base)
     } catch {
       return fail('MALFORMED', 'proofValue multibase')
     }
-    if (signature.length !== suite.signature[key.type]) return fail('SIGNATURE_INVALID', 'signature length')
+    if (signature.length !== algorithm.signatureLength) return fail('SIGNATURE_INVALID', 'signature length')
 
     const { proofValue: _value, ...config } = proof
-    let secured: Record<string, unknown> = unsecured
-    if ('@context' in config) {
-      // the proof binds the document to its @context, which must lead the document's own
-      const proofContext = asArray(config['@context'] as unknown)
-      const docContext = asArray(unsecured['@context'] as unknown)
-      if (docContext.length < proofContext.length || !proofContext.every((c, i) => sameJson(c, docContext[i]))) {
-        return fail('SIGNATURE_INVALID', 'proof context is not a prefix of the document context')
-      }
-      secured = { ...unsecured, '@context': config['@context'] }
+    // the proof binds the document to its @context, which must lead the document's own
+    if ('@context' in config && !secured.leads(config['@context'])) {
+      return fail('SIGNATURE_INVALID', 'proof context is not a prefix of the document context')
     }
-    let data: Buffer
     let ok = false
     try {
-      const algorithm = suite.hash(key.type)
-      data = Buffer.concat([digest(algorithm, jcs(config)), digest(algorithm, jcs(secured))])
-      ok =
-        key.type === 'Ed25519'
-          ? ed25519.verify(signature, data, key.bytes)
-          : (key.type === 'P-256' ? p256 : p384).verify(signature, data, key.bytes, { lowS: false })
+      const data = Buffer.concat([digest(algorithm.hash, jcs(config)), secured.of(algorithm.hash, config)])
+      ok = algorithm.verify(signature, data, key.bytes)
     } catch {
       ok = false
     }
-    if (!ok) return fail('SIGNATURE_INVALID', cryptosuite)
+    if (!ok) return fail('SIGNATURE_INVALID', cryptosuite as string)
     used.push({
       verificationMethod: vm.id,
       digestSri: listed,
-      cryptosuite,
-      keyType: key.type,
-      publicKeyMultibase: vm.publicKeyMultibase ?? null,
+      expires,
+      revoked,
+      cryptosuite: cryptosuite as string,
+      keyType,
+      publicKeyMultibase: vm.publicKeyMultibase as string,
     })
   }
   return { code: 'OK', used }

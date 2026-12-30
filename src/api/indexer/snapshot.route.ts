@@ -142,7 +142,7 @@ export default defineRoute({
     const named = (bodies: Body[], vsOf: (b: Body) => unknown) =>
       enrich(
         ctx,
-        bodies.map((body) => ({ body, vsId: String(vsOf(body)) })),
+        bodies.map((body) => ({ body, vsId: vsOf(body) === null ? null : String(vsOf(body)) })),
         { names: true, trust: null }
       )
     await named(verifiableServices, (b) => b.id)

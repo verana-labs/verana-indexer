@@ -293,17 +293,17 @@ export async function readEntryCounters(
   )
 }
 
-// `pending_validations` of corporations: the live PENDING entries whose live validator a service entry of the corporation
-// owns, at a block. The sum over the ecosystems of the pending flat view.
+// `pending_validations` of corporations: their open tasks at a block, the sum over the ecosystems of the pending flat view
 export async function pendingValidationCounts(
   db: Db,
   corporationIds: number[],
   height: number,
-  head: boolean
+  head: boolean,
+  timeNs: bigint
 ): Promise<Map<number, number>> {
   const out = new Map<number, number>(corporationIds.map((id) => [id, 0]))
   if (corporationIds.length === 0) return out
-  const from = tasksFrom({ height, current: head }, [...new Set(corporationIds)].map(String))
+  const from = tasksFrom({ height, current: head, timeNs }, [...new Set(corporationIds)].map(String))
   const { rows } = await db.raw(
     `SELECT ws.corporation_id, count(*) AS n ${from.text} GROUP BY ws.corporation_id`,
     from.bindings

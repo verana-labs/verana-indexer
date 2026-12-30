@@ -169,9 +169,10 @@ describe('proofs with two keys (spec L5934)', () => {
     const row = await t.db('did_credential').where({ did: p.did }).first()
     expect(row.proof_valid).toBe(true)
     expect(row.proof_method).toBe(`${p.did}#key-1`)
+    const noEnd = { expires: null, revoked: null }
     expect(row.proof_keys).toEqual([
-      { verificationMethod: `${p.did}#key-1`, digestSri: sriOracle(doc.verificationMethod[0]) },
-      { verificationMethod: id, digestSri: sriOracle(doc.verificationMethod[1]) },
+      { verificationMethod: `${p.did}#key-1`, digestSri: sriOracle(doc.verificationMethod[0]), ...noEnd },
+      { verificationMethod: id, digestSri: sriOracle(doc.verificationMethod[1]), ...noEnd },
     ])
     const material = await new SqlStateReader(t.db, { height: 10, timeNs: 1000n, head: false }).material(p.did)
     expect(material?.credentials[0].proof.keys).toEqual(row.proof_keys)

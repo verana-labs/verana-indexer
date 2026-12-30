@@ -1,3 +1,5 @@
 credo.json: documents signed by the Credo build the Verana VS Agent uses (eddsa-jcs-2022 Ed25519, ecdsa-jcs-2019 P-256 and P-384), as VC and VP.
 db-*.json: the same shape signed by an independent implementation (digitalbazaar jcs suites).
 ed2020-vc.json, rdfc-vc.json: a legacy Ed25519Signature2020 credential and an eddsa-rdfc-2022 one, both unsupported suites.
+signed-mldsa*-jcs-2024.json: the signed test vectors of w3c/vc-di-quantum-resistant (testVectors, commit 7024c66), unmodified, under the W3C Software and Document License. Their verificationMethod is a did:key, whose suffix is the Multikey.
+credo.json P-256 and P-384 and db-ecdsa-jcs.json: ecdsa-jcs-2019, not a suite the resolver verifies.

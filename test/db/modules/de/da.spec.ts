@@ -4,7 +4,7 @@ import { ensureBlockPartitions } from '../../../../src/core/store/partitions'
 import type { ChainEvent, DecodedMsg, Handler } from '../../../../src/core/types'
 import deModule from '../../../../src/modules/de'
 import { delegateUnit } from '../../../../src/modules/de/da'
-import { emptyBlocks, genesisDoc, MemorySource } from '../../../fixtures/core/apply/blocks'
+import { emptyBlocks, exportDoc, genesisDoc, MemorySource } from '../../../fixtures/core/apply/blocks'
 import fxCore from '../../../fixtures/modules_m1a/fx_core'
 import { account } from '../../../unit/modules/de/helpers'
 import { items as itemRows, makeApplier, openApplierDb } from '../../core/apply/helpers'
@@ -256,7 +256,9 @@ describe('genesis', () => {
     remaining_spend: [{ denom: 'uvna', amount: '10' }],
     ...over,
   })
-  const app = (list: unknown[]) => ({ de: { delegate_authorizations: list } })
+  const app = (list: unknown[]) => ({
+    de: { params: { vs_account_fee_period: '86400s' }, delegate_authorizations: list },
+  })
   // each restart continues the block before: the first segment is blocks 1 to 3
   let n = 1
   let next = 4
@@ -267,14 +269,14 @@ describe('genesis', () => {
       registry: registry(),
     }).run()
   }
-  const restart = (state: unknown, time = at(60 * (n + 1))) => {
+  const restart = (state: object, time = at(60 * (n + 1))) => {
     n += 1
     const chain = `test-${n}`
     const initial = next
     next += 3
     return makeApplier(
       t,
-      new MemorySource(genesisDoc(chain, initial, time, state), emptyBlocks(initial, 3, time + SEC, chain)),
+      new MemorySource(exportDoc(chain, initial, time, state), emptyBlocks(initial, 3, time + SEC, chain)),
       {
         registry: registry(),
       }

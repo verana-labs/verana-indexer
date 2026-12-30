@@ -50,10 +50,9 @@ export function storeReader(
 
 export interface BlockFetchSettings {
   fetch: FetchFn
+  maxBytes?: number
   concurrency: number
   perHost: number
-  didBudgetMs?: number
-  now?: () => number
   flush?: (records: FetchRecord[]) => Promise<void>
   flushBytes?: number
   // the DIDs whose material is fetched at the block
@@ -71,14 +70,13 @@ export function blockFetcher(
     height,
     timeOfHeight: store.blockTimeNs ? (h) => (store.blockTimeNs as MaterialStore['blockTimeNs'])(h) : undefined,
     fetch: s.fetch,
+    maxBytes: s.maxBytes,
     state: (url, kind, drained, from) => store.resourceStateAt(url, kind, drained ? height : height - 1, from),
     floor: (did, url) => store.presentationFloor(did, url, height - 1),
     mismatches: (did, url) => store.mismatchesOf(did, url, height - 1),
     dids: s.dids,
     concurrency: s.concurrency,
     perHost: s.perHost,
-    didBudgetMs: s.didBudgetMs,
-    now: s.now,
     flush: s.flush,
     flushBytes: s.flushBytes,
   })

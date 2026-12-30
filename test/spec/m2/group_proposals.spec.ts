@@ -431,8 +431,9 @@ describe('A19 and Q43 the status, tally and decision follow the blocks', () => {
     expect(seen[31].executor_result).toBe('PROPOSAL_EXECUTOR_RESULT_FAILURE')
     expect(seen[31].decision).toBeNull()
     expect(seen[31].executed_height).toBeNull()
-    expect(seen[31].earliest_execution).not.toBeNull()
-    expect(seen[36].earliest_execution).not.toBeNull()
+    // a failed proposal is final (L4561)
+    expect(seen[31].earliest_execution).toBeNull()
+    expect(seen[36].earliest_execution).toBeNull()
     expect(seen[37].executor_result).toBe('PROPOSAL_EXECUTOR_RESULT_SUCCESS')
     expect(seen[37].executed_height).toBe('37')
     expect(seen[37].exec_tx_hash).toMatch(/^[0-9A-F]{64}$/)
@@ -440,18 +441,18 @@ describe('A19 and Q43 the status, tally and decision follow the blocks', () => {
     expect(seen[37].final_tally_result).toEqual(seen[37].tally)
   })
 
-  it('G18 earliest_execution is null unless submitted, or accepted and not yet executed successfully', async () => {
-    let retry = 0
+  it('L4561 earliest_execution is null unless submitted, or accepted and not run: a failed proposal is final', async () => {
+    let failed = 0
     for (const p of all()) {
       const body = expectOk(await one(p.id)).proposal
-      if (p.executor_result.endsWith('FAILURE') && p.status === 'PROPOSAL_STATUS_ACCEPTED') {
-        retry++
-        expect(body.earliest_execution).not.toBeNull()
-      } else {
-        expect(body.earliest_execution).toBeNull()
-      }
+      const waiting =
+        p.status === 'PROPOSAL_STATUS_SUBMITTED' ||
+        (p.status === 'PROPOSAL_STATUS_ACCEPTED' && p.executor_result.endsWith('NOT_RUN'))
+      if (p.status === 'PROPOSAL_STATUS_ACCEPTED' && p.executor_result.endsWith('FAILURE')) failed++
+      if (waiting) expect(body.earliest_execution).not.toBeNull()
+      else expect(body.earliest_execution).toBeNull()
     }
-    expect(retry).toBe(23)
+    expect(failed).toBe(23)
   })
 
   it('G19 decision for a percentage policy (council) and a threshold policy, at the heights where proposals are submitted', async () => {

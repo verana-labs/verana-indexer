@@ -14,11 +14,10 @@
       "value": {
         "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
         "params": {
-          "vsRegistrationDeposit": "5",
-          "vidRotationMaxTransition": "15552000s",
-          "vsAccountFeePeriod": "86400s"
+          "vsCreationFee": "5",
+          "vidRotationMaxTransition": "15552000s"
         },
-        "keys": ["vs_registration_deposit"]
+        "keys": ["vs_creation_fee"]
       }
     }
   },

@@ -130,7 +130,7 @@ describe('Store Digest and Revoke Digest', () => {
       'fee_allowance',
     ])
     expectRegistryShape('CheckVsAccountMessageResponse', r.json, { milestone: 'RP' })
-    expect(r.json.fees).toBeNull()
+    expect(r.json.fees).toEqual({ debit: [] })
     expect(r.json.network_fee).toBeNull()
     expect(r.json.fee_payer).toBeNull()
     expect(r.json.funding_account).toMatchObject({ kind: 'CORPORATION', corporation_id: '4' })

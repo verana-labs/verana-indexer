@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
 import type { ChainEvent, DecodedMsg, Handler } from '../../../src/core/types'
 import { CORPORATION } from '../../../src/modules/co/entities'
+import { grantFeeAllowance, revokeFeeAllowance } from '../../../src/modules/de/fee_rows'
 import { sponsorUnit } from '../../../src/modules/de/sponsor'
 import { seedTdParams, TD_PARAMS_ENTITY } from '../../../src/modules/td/params'
 import { chainEvent, handlerCtx, openTestDb, type TestDb, txBatch } from '../core/harness'
@@ -356,6 +357,65 @@ describe('S5 revoke_sponsorship', () => {
   })
 })
 
+// the node keeps an expired entry when a sponsorship takes its slot, and removes it with a delegate authorization
+describe('an expired delegate fee grant whose slot a sponsorship takes', () => {
+  const de = (type: string, attrs: Record<string, string>) => chainEvent(type, attrs, { module: 'de' })
+  async function fee(handler: Handler, height: number, events: ChainEvent[], decoded: DecodedMsg | null) {
+    await t.db.transaction(async (trx) => {
+      await handler(handlerCtx(t, trx, height, timeAt(height), txBatch(decoded, { events }), events[0]))
+      await t.items.flush(trx)
+    })
+  }
+  const feeGrant = (height: number) =>
+    fee(
+      grantFeeAllowance,
+      height,
+      [
+        de('grant_fee_allowance', {
+          grantor_corporation_id: '1',
+          grantee: addr(2),
+          msg_types: URLS[0],
+          spend_limit: '5uvna',
+        }),
+        de('grant_delegate_authorization', { corporation_id: '1', delegate: addr(2) }),
+      ],
+      msg('MsgGrantDelegateAuthorization', { corporationId: '1', delegate: addr(2), expiration: iso(timeAt(5)) })
+    )
+  const feeRevoke = (height: number) =>
+    fee(
+      revokeFeeAllowance,
+      height,
+      [
+        de('revoke_fee_allowance', { grantor_corporation_id: '1', grantee: addr(2) }),
+        de('revoke_delegate_authorization', { corporation_id: '1', delegate: addr(2) }),
+      ],
+      null
+    )
+  const covering = () => grant(10, terms({ coversFees: true, feeSpendLimit: uvna(3) }))
+
+  test('the later revoke_fee_allowance leaves the SPONSORSHIP row', async () => {
+    await feeGrant(2)
+    await covering()
+    const before = await fgRows()
+    await feeRevoke(20)
+    expect(await fgRows()).toEqual(before)
+    expect(before.at(-1)).toMatchObject({ kind: 'SPONSORSHIP', deleted: false })
+  })
+
+  test('after revoke_sponsorship it writes nothing, and a new grant starts a new row', async () => {
+    await feeGrant(2)
+    await covering()
+    await revoke(15, false)
+    const before = await fgRows()
+    const written = (await items('FEE_GRANT')).length
+    await feeRevoke(20)
+    expect(await fgRows()).toEqual(before)
+    expect(await items('FEE_GRANT')).toHaveLength(written)
+    await feeGrant(25)
+    expect((await fgRows()).at(-1)).toMatchObject({ kind: 'DELEGATE', deleted: false, granted_height: '25' })
+  })
+})
+
 describe('S16 co set_sponsor', () => {
   test('the elected sponsor is the sponsor of the message, 0 clears it', async () => {
     const set = (height: number, sponsor: string) =>
@@ -444,6 +504,28 @@ describe('S12 sponsor_could_not_pay', () => {
       msg_type_url: '/verana.vs.v1.MsgRegisterVerifiableService',
     })
     expect(rows[1]).toMatchObject({ totals: [], origin: 'PROPOSAL', tx_hash: 'AB12', msg_index: 2, proposal_id: '7' })
+  })
+
+  test.each([
+    ['MSG_TYPE_CREATE_CREDENTIAL_SCHEMA', '/verana.cs.v1.MsgCreateCredentialSchema'],
+    ['MSG_TYPE_ADD_GOVERNANCE_FRAMEWORK_DOCUMENT', '/verana.gf.v1.MsgAddGovernanceFrameworkDocument'],
+    ['MSG_TYPE_STORE_DIGEST', '/verana.di.v1.MsgStoreDigest'],
+    ['MSG_TYPE_UPDATE_VERIFIABLE_SERVICE', '/verana.vs.v1.MsgUpdateVerifiableService'],
+  ])('a failure of %s is recorded with its message', async (msgType, typeUrl) => {
+    await run(
+      failH,
+      10,
+      'sponsor_could_not_pay',
+      { sponsor_corporation_id: '1', sponsored_corporation_id: '2', msg_type: msgType, totals: '5uvna' },
+      { typeUrl, value: {}, inner: null }
+    )
+    const [row] = await t.db('sponsor_failure_v')
+    expect(row).toMatchObject({
+      msg_type: msgType,
+      msg: typeUrl.slice(typeUrl.lastIndexOf('.') + 1),
+      msg_type_url: typeUrl,
+      totals: uvna(5),
+    })
   })
 
   test('one item per row, keyed by the row id, with no previous state', async () => {

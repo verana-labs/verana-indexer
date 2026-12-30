@@ -41,10 +41,11 @@ describe.each(DATASETS)('GF-QRY-5 $name', (ds) => {
         'ngf_acceptance_deadline',
         'ngf_version',
         'params',
+        'vpr_id',
       ].sort()
     )
     shape('GovernanceFrameworkParams', body)
-    expect(Object.keys(body.params)).toEqual(['gf_acceptance_grace_min'])
+    expect(Object.keys(body.params)).toEqual(['gf_acceptance_grace_min', 'gf_document_creation_fee'])
     expect(body.params.gf_acceptance_grace_min).toMatch(RE.duration)
     expect(body.block_height).toBe(String(w.lastHeight))
   })
@@ -156,6 +157,14 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
 
   const pick = (o: any, keys: string[]) => Object.fromEntries(keys.map((k) => [k, o[k]]))
 
+  // Corporation, Ecosystem, Delegation and Digests have no method: genesis and the update events of the recording
+  const genesisOnlyGroups = (r: any, h: number) => ({
+    corporation: paramsAt(r, 'co', h).params,
+    ecosystem: paramsAt(r, 'ec', h).params,
+    delegation: paramsAt(r, 'de', h).params,
+    digests: paramsAt(r, 'di', h).params,
+  })
+
   // The groups the spec lists, built from the source methods at the same block
   async function composed(h: number): Promise<any> {
     const src: Record<string, any> = {}
@@ -182,12 +191,8 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
       distribution: src.ds.params,
       native_denom: { vna_total_supply: src.td.params.vna_total_supply },
       exchange_rate: { twap_window: src.xr.params.twap_window },
-      delegation: { vs_account_fee_period: src.vs.params.vs_account_fee_period },
-      verifiable_service: pick(src.vs.params, [
-        'vs_registration_deposit',
-        'ecosystem_creation_deposit',
-        'vid_rotation_max_transition',
-      ]),
+      verifiable_service: src.vs.params,
+      ...genesisOnlyGroups(recOf(h), h),
       network_fees: pick(src.td.params, ['network_gas_price', 'max_gas_per_msg_type']),
       network_governance: {
         vpr_id: status.vpr_id,
@@ -196,11 +201,13 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
         ngf_acceptance_deadline: src.gf.ngf_acceptance_deadline,
         ngf_version: src.gf.ngf_version,
       },
-      governance_framework: { gf_acceptance_grace_min: src.gf.params.gf_acceptance_grace_min },
+      governance_framework: src.gf.params,
     }
   }
 
   const GROUPS = [
+    'corporation',
+    'ecosystem',
     'credential_schema',
     'accreditation',
     'trust_deposit',
@@ -208,13 +215,14 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
     'native_denom',
     'exchange_rate',
     'delegation',
+    'digests',
     'verifiable_service',
     'network_fees',
     'network_governance',
     'governance_framework',
   ]
 
-  it('answers { params, block_height } with the eleven groups of NetworkParams and no other', async () => {
+  it('answers { params, block_height } with the fourteen groups of NetworkParams and no other', async () => {
     const body = expectOk(await getAt(fx, NET))
     expect(Object.keys(body).sort()).toEqual(['block_height', 'params'])
     expect(body.block_height).toBe(String(w.lastHeight))
@@ -225,7 +233,11 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
   it('the fields of each group are exactly the ones of the spec table', async () => {
     const p = expectOk(await getAt(fx, NET)).params
     const fields: Record<string, string[]> = {
+      corporation: ['corporation_creation_fee'],
+      ecosystem: ['ecosystem_creation_fee'],
+      digests: ['digest_creation_fee'],
       credential_schema: [
+        'credential_schema_creation_fee',
         'credential_schema_schema_max_size',
         'credential_schema_issuer_grantor_accreditation_validity_period_max_days',
         'credential_schema_verifier_grantor_accreditation_validity_period_max_days',
@@ -258,7 +270,12 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
       native_denom: ['vna_total_supply'],
       exchange_rate: ['twap_window'],
       delegation: ['vs_account_fee_period'],
-      verifiable_service: ['vs_registration_deposit', 'ecosystem_creation_deposit', 'vid_rotation_max_transition'],
+      verifiable_service: [
+        'vs_creation_fee',
+        'vid_rotation_max_transition',
+        'vs_max_published_credentials',
+        'vs_max_document_size',
+      ],
       network_fees: ['network_gas_price', 'max_gas_per_msg_type'],
       network_governance: [
         'vpr_id',
@@ -267,7 +284,7 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
         'ngf_acceptance_deadline',
         'ngf_version',
       ],
-      governance_framework: ['gf_acceptance_grace_min'],
+      governance_framework: ['gf_acceptance_grace_min', 'gf_document_creation_fee'],
     }
     for (const g of GROUPS) expect({ g, keys: Object.keys(p[g]).sort() }).toEqual({ g, keys: [...fields[g]].sort() })
   })
@@ -312,10 +329,13 @@ describe.each(DATASETS)('INDEXER-QRY-8 $name', (ds) => {
     })
     expect(p.native_denom).toEqual({ vna_total_supply: td.params.vna_total_supply })
     expect(p.network_fees).toEqual(pick(td.params, ['network_gas_price', 'max_gas_per_msg_type']))
-    expect(p.delegation).toEqual({ vs_account_fee_period: vs.vs_account_fee_period })
-    expect(p.verifiable_service).toEqual(
-      pick(vs, ['vs_registration_deposit', 'ecosystem_creation_deposit', 'vid_rotation_max_transition'])
-    )
+    expect({
+      corporation: p.corporation,
+      ecosystem: p.ecosystem,
+      delegation: p.delegation,
+      digests: p.digests,
+    }).toEqual(genesisOnlyGroups(rec, h))
+    expect(p.verifiable_service).toEqual(vs)
   })
 
   it.each(

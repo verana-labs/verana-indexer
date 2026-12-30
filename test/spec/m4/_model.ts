@@ -483,10 +483,9 @@ export class World {
     const urls: string[] = (td.max_gas_per_msg_type ?? []).map((x: any) => x.msg_type_url)
     for (const e of de.fee_grants ?? []) {
       const key = `${e.grantor_corporation_id}/${lower(e.grantee)}`
-      // the node does not import a grant with no period whose expiration is not after the genesis time
+      // every entry is seeded, an expired one included (L5753)
       const exp = timeOrNull(e.expiration)
       const period = dur(e.period)
-      if (period === null && exp !== null && parseNs(exp) <= gtNs) continue
       seenFg.add(key)
       const terms: FgTerms = { allowed: null, spend_limit: coinsOf(e.spend_limit), expiration: exp, period }
       const row: FgRow = {

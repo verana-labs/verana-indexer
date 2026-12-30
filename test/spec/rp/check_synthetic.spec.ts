@@ -520,15 +520,15 @@ describe('fees with discounts (L1805-1807, V MOD-AC-MSG-17-3 and 17-4: each shar
     return BigInt(i) * SCALE + BigInt(f.padEnd(18, '0').slice(0, 18))
   }
 
-  // trust_fees (sum of fee x (1 - d), not rounded) and the debit: each share rounded down
+  // trust_fees (the sum of fee x (1 - d)) and the debit: each share rounded down
   function expected(discount: string, vua: bigint | null) {
     const keep = SCALE - scaledOf(discount)
     const deposit = rate('trust_deposit_rate')
     let trust = 0n
     let debit = 0n
     for (const f of FEES) {
-      trust += BigInt(f) * keep
       const fee = (BigInt(f) * keep) / SCALE
+      trust += fee * SCALE
       debit += fee + (fee * deposit) / SCALE
       if (vua !== null) debit += (fee * vua) / SCALE
     }
@@ -1084,8 +1084,14 @@ describe('fees null and the rates (L1818)', () => {
     expect(b.funding_account).toMatchObject({ address: policy(corpOf(p.vs_id as string)), kind: 'CORPORATION' })
   })
 
+  it('Store: fees holds the debit alone, nothing with no creation fee', async () => {
+    refused()
+    const b = await run({ vs_id: '5', msg_type: MSG.STORE })
+    expect(b.fees).toEqual({ debit: [] })
+    expect(b.unevaluated).toEqual([])
+  })
+
   it.each([
-    ['Store', { vs_id: '5', msg_type: MSG.STORE }],
     ['Revoke', { vs_id: '5', msg_type: MSG.REVOKE, digest: 'A'.repeat(64) }],
     ['Trigger', { vs_id: VERIFIER_VS, msg_type: MSG.TRIG, id: E.verifierAcc }],
     ['Validation', { vs_id: E.validatorVs, msg_type: MSG.VAL, id: E.applicant }],

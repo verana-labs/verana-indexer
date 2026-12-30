@@ -67,35 +67,55 @@ function childOf(vs: string, h: string, inSet: (vs: string) => string): string {
     WHERE ${c}.vs_id = ${vs} AND ${live(c, h)} AND ${live(v, h)} AND NOT ${c}.deleted AND NOT ${v}.deleted AND ${inSet(`${v}.vs_id`)})`
 }
 
-// The rows that show the DID presents a credential of one of `:schemas` itself, at the block (the record, schema and
-// evaluation in force there)
-const presentsFrom = (did: string, h: string): string => {
+// A `vtjscs` has listed the record from a block at or before `h`
+function listedAt(p: string, h: string): string {
+  const r = alias('lr')
+  const l = alias('lf')
+  return `EXISTS (SELECT 1 FROM vtjsc_record_v ${r} CROSS JOIN LATERAL jsonb_each_text(${r}.listed_from) ${l}
+    WHERE ${r}.url_digest = ${p}.url_digest AND ${r}.url = ${p}.url AND ${live(r, h)} AND CAST(${l}.value AS int8) <= ${h})`
+}
+
+// DIDs presenting a credential of `:schemas` at block `h`: by the record, or by the stored schema while it is unlisted
+export function presentingDids(h: string, t: string, did: string | null): string {
+  const from = (p: string, e: string): string => `FROM resolver_presented_vtjsc ${p}
+    JOIN did_evaluation_v ${e} ON ${e}.did = ${p}.did AND ${e}.valid_from = ${p}.eval_from AND ${live(e, h)}
+      AND ${e}.did_document_fetched_height IS NOT NULL`
+  const signed = (p: string): string => `(${p}.keys_end_ns IS NULL OR ${p}.keys_end_ns > ${t})`
+  const only = (p: string): string => (did === null ? '' : ` AND ${p}.did = ${did}`)
   const p = alias('p')
-  const e = alias('e')
   const r = alias('rec')
   const s = alias('cs')
-  return `FROM resolver_presented_vtjsc ${p}
-    JOIN did_evaluation_v ${e} ON ${e}.did = ${p}.did AND ${e}.valid_from = ${p}.eval_from AND ${live(e, h)}
-      AND ${e}.did_document_fetched_height IS NOT NULL
+  const q = alias('p')
+  const u = alias('cs')
+  return `SELECT ${p}.did ${from(p, alias('e'))}
     JOIN vtjsc_record_v ${r} ON ${r}.url_digest = ${p}.url_digest AND ${r}.url = ${p}.url AND ${live(r, h)} AND ${r}.resolves
       AND ${r}.vpr_schema_id = ${p}.schema_id AND ${r}.vpr_schema_id = ANY(CAST(:schemas AS int8[]))
     JOIN credential_schema_v ${s} ON ${s}.entry_id = ${r}.vpr_schema_id AND ${live(s, h)}
       AND ${s}.json_schema_digest_sri = ${r}.digest_sri
-    WHERE ${p}.did = ${did}`
+    WHERE ${signed(p)}${only(p)} AND (NOT ${p}.unlisted OR ${listedAt(p, h)})
+    UNION ALL
+    SELECT ${q}.did ${from(q, alias('e'))}
+    JOIN credential_schema_v ${u} ON ${u}.entry_id = ${q}.unlisted_schema_id AND ${live(u, h)}
+    WHERE ${q}.unlisted AND ${q}.unlisted_schema_id = ANY(CAST(:schemas AS int8[]))
+      AND ${signed(q)}${only(q)} AND NOT ${listedAt(q, h)}`
 }
 
 // Presents a credential of one of `:schemas` itself, at the block
-export const presentsAt = (did: string, h: string): string => `EXISTS (SELECT 1 ${presentsFrom(did, h)})`
+export const presentsAt = (did: string, h: string, t: string): string =>
+  `EXISTS (SELECT 1 FROM (${presentingDids(h, t, did)}) ${alias('pd')})`
 
-// The same as a lateral subquery of one row at most: it is tested row by row, where the database would otherwise
-// find every DID that presents before it looks at the first
-export const presentsLateral = (did: string, h: string): string => `(SELECT 1 ${presentsFrom(did, h)} LIMIT 1)`
+// The same for a search over every DID: a semi-join that can start from the rows of the schemas
+export const presentsAmong = (did: string, h: string, t: string): string => `${did} IN (${presentingDids(h, t, null)})`
+
+// One row at most per DID, so that a page window is tested row by row
+export const presentsLateral = (did: string, h: string, t: string): string =>
+  `(SELECT 1 FROM (${presentingDids(h, t, did)}) ${alias('pd')} LIMIT 1)`
 
 // The entry's current identifier at the block is a DID that presents one of the schemas
-export function presenterAt(vs: string, did: string, h: string): string {
+export function presenterAt(vs: string, did: string, h: string, t: string): string {
   const s = alias('s')
   return `EXISTS (SELECT 1 FROM verifiable_service_v ${s} WHERE ${s}.entry_id = ${vs} AND ${s}.vid = ${did}
-    AND ${live(s, h)} AND ${presentsAt(`${s}.vid`, h)})`
+    AND ${live(s, h)} AND ${presentsAt(`${s}.vid`, h, t)})`
 }
 
 // `prev`: the block before counts too (vsAccounts, schemaIds), when it is indexed
@@ -171,8 +191,8 @@ export function selectionSql(selector: Selector, at: PairAt, options: { prev: bo
   const parts = [base]
   if (schemas) {
     bindings.schemas = pgArray(selector.schemaIds as string[])
-    const cur = presenterAt(vs, did, h)
-    const prev = options.prev ? ` OR (${prevOk} AND ${presenterAt(vs, did, prevH)})` : ''
+    const cur = presenterAt(vs, did, h, t)
+    const prev = options.prev ? ` OR (${prevOk} AND ${presenterAt(vs, did, prevH, prevT)})` : ''
     parts.push(`(${cur}${prev})`)
   }
   return { all: false, where: parts.join(' OR '), reach: reachOf(selector, schemas), bindings }
@@ -204,7 +224,10 @@ function reachOf(selector: Selector, schemas: boolean): string {
   if (schemas) {
     out.push(`(SELECT s.entry_id FROM verifiable_service_v s WHERE s.vid IN (
       SELECT p.did FROM resolver_presented_vtjsc p
-      WHERE p.schema_id = ANY(CAST(:schemas AS int8[]))))`)
+      WHERE p.schema_id = ANY(CAST(:schemas AS int8[]))
+      UNION ALL
+      SELECT q.did FROM resolver_presented_vtjsc q
+      WHERE q.unlisted_schema_id = ANY(CAST(:schemas AS int8[]))))`)
   }
   return out.length === 0 ? 'SELECT CAST(NULL AS int8) WHERE false' : out.join(' UNION ')
 }

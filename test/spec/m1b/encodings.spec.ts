@@ -241,7 +241,7 @@ describe('encodings on a full two-segment index', () => {
   it('E7 E20 an update item names only the keys the message names, in the response encoding', async () => {
     const vs = expectOk(await get(api, '/v5/indexer/history?entity_type=MODULE_PARAMS&entity_key=vs&sort=id'))
     const at37 = vs.activity.find((i: any) => i.height === '37')
-    expect(at37.changes).toEqual({ vs_registration_deposit: '5' })
-    expect(at37.previous).toEqual({ vs_registration_deposit: '0' })
+    expect(at37.changes).toEqual({ vs_creation_fee: '5' })
+    expect(at37.previous).toEqual({ vs_creation_fee: '0' })
   })
 })

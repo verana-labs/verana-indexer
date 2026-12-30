@@ -7,9 +7,9 @@ import { replayRecordings } from '../../src/scripts/replay'
 import { openTestDb, type TestDb } from '../db/core/harness'
 import { RECORDING_SETS } from '../helper/recordings'
 import { normalise, type Params, paramsAt, readRecording } from './recorded_params'
-import { genesisState, readRecordingSet } from './recording_set'
+import { genesisState, readRecordingSet, vprIdOf } from './recording_set'
 
-const MODULES = ['ac', 'cs', 'ds', 'gf', 'td', 'vs', 'xr']
+const MODULES = ['ac', 'co', 'cs', 'de', 'di', 'ds', 'ec', 'gf', 'td', 'vs', 'xr']
 const WALL_CLOCK = ['processed_at_ns', 'heartbeat_at_ns', 'stopped_at', 'last_error']
 
 // genesis, around and at each update of the recordings, last of segment 1, first and last of segment 2
@@ -99,6 +99,7 @@ describe('real modules over the recordings', () => {
       const files = [set.seg1.file, set.seg2.file]
       const [one, two] = [set.seg1, set.seg2]
       const genesis1 = await genesisState(one.file)
+      const vprId = await vprIdOf(one.file)
       const registry = await loadRegistry()
       const a = await replay(registry, files)
       const b = await replay(registry, files)
@@ -116,7 +117,7 @@ describe('real modules over the recordings', () => {
             kind: 'FIRST',
             initial_height: String(one.initialHeight),
             last_height: String(one.last),
-            vpr_id: one.chainId,
+            vpr_id: vprId,
           },
           {
             seq: 2,
@@ -124,12 +125,12 @@ describe('real modules over the recordings', () => {
             kind: 'EXPORTED',
             initial_height: String(two.initialHeight),
             last_height: null,
-            vpr_id: one.chainId,
+            vpr_id: vprId,
           },
         ])
         expect(await a.t.db('indexer_state').first()).toMatchObject({
           history_complete: true,
-          vpr_id: one.chainId,
+          vpr_id: vprId,
           processed_height: String(two.last),
           chain_applied_height: String(two.last),
           last_error: null,

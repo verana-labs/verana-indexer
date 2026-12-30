@@ -143,7 +143,8 @@ export function renderIndexerEvent(item: ActivityItem, expansion: Expansion): In
     corporation_ids: expansion.corporationIds,
     accounts: item.routing.accounts,
     exchange_id: item.routing.exchangeId,
-    network: expansion.vsIds.length === 0,
+    // a corporation that owns no entry is still linked to the event
+    network: expansion.vsIds.length === 0 && !item.routing.corpAll,
   }
 }
 

@@ -17,8 +17,16 @@ const DEFS: EntityDef[] = [ECOSYSTEM, CREDENTIAL_SCHEMA, EXCHANGE_RATE, EXCHANGE
 
 // Derived by the spec and kept as columns, so that a list page and its filters need no item scan
 const KEPT: Record<string, string[]> = {
-  Ecosystem: ['archived_at', 'deposit'],
-  CredentialSchema: ['json_schema_id', 'title', 'description', 'json_schema_digest_sri', 'ecs_kind', 'archived_at'],
+  Ecosystem: ['archived_at', 'creation_fee'],
+  CredentialSchema: [
+    'json_schema_id',
+    'title',
+    'description',
+    'json_schema_digest_sri',
+    'ecs_kind',
+    'archived_at',
+    'creation_fee',
+  ],
   ExchangeRate: ['last_feeder', 'created_at', 'created_height'],
   ExchangeRateAuthorization: ['granted_at', 'granted_height', 'last_update_at', 'last_update_height'],
 }
@@ -146,10 +154,10 @@ describe('M3a entity definitions', () => {
     expect(enc(EXCHANGE_RATE_AUTHORIZATION, 'max_deviation_bps')(1000)).toBe(1000)
   })
 
-  test('ec, cs and xr register their entities; ec handles its three events, cs and xr only their parameters until a unit adds a handler', async () => {
+  test('ec, cs and xr register their entities; ec handles its four events, cs and xr only their parameters until a unit adds a handler', async () => {
     const registry = await loadRegistry()
     const byName = new Map(registry.modules.map((m) => [m.name, m]))
-    expect(byName.get('ec')?.entities.map((e) => e.type)).toEqual(['ECOSYSTEM'])
+    expect(byName.get('ec')?.entities.map((e) => e.type)).toEqual(['MODULE_PARAMS', 'ECOSYSTEM'])
     expect(byName.get('cs')?.entities.map((e) => e.type)).toEqual(['MODULE_PARAMS', 'CREDENTIAL_SCHEMA'])
     expect(byName.get('xr')?.entities.map((e) => e.type)).toEqual([
       'MODULE_PARAMS',
@@ -157,6 +165,7 @@ describe('M3a entity definitions', () => {
       'EXCHANGE_RATE_AUTHORIZATION',
     ])
     expect(Object.keys(byName.get('ec')?.handlers ?? {})).toEqual([
+      'ec/update_module_parameters',
       'ec/create_ecosystem',
       'ec/update_ecosystem',
       'ec/archive_ecosystem',

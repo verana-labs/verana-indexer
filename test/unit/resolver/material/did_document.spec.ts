@@ -131,3 +131,13 @@ describe('services', () => {
     expect(Object.getPrototypeOf(kept[1])).toBe(Object.prototype)
   })
 })
+
+describe('the dates of a verification method (L6089)', () => {
+  test('the methods under `assertionMethod` carry `expires` and `revoked`', () => {
+    const dated = { ...mk(`${DID}#k`), expires: '2030-01-01T00:00:00Z' }
+    const doc = parseDidDocument(JSON.stringify({ id: DID, assertionMethod: [dated] }), DID)
+    expect(doc?.assertionMethods.map((m) => m.ref)).toEqual([
+      expect.objectContaining({ id: `${DID}#k`, expires: '2030-01-01T00:00:00Z', revoked: null }),
+    ])
+  })
+})

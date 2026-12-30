@@ -51,7 +51,7 @@ const createMsg = (over: Record<string, unknown> = {}): DecodedMsg => ({
 const createEvent = (over: Record<string, string> = {}): ChainEvent =>
   chainEvent(
     'create_ecosystem',
-    { ecosystem_id: '3', gfv_id: '10', gfd_id: '11', deposit: '3000000', now: nowOf(10), ...over },
+    { ecosystem_id: '3', gfv_id: '10', gfd_id: '11', creation_fee: '3000000', now: nowOf(10), ...over },
     { module: 'ec' }
   )
 
@@ -114,7 +114,7 @@ const items = (type?: string) =>
     .orderBy('id')
 
 describe('create_ecosystem', () => {
-  test('E1 E3 E10 the ecosystem has vs_id and language from the message, the deposit and the event time', async () => {
+  test('E1 E3 E10 the ecosystem has vs_id and language from the message, the creation fee and the event time', async () => {
     await create()
     expect(await t.db('ecosystem_v').where('entry_id', '3').first()).toMatchObject({
       id: '3',
@@ -125,21 +125,24 @@ describe('create_ecosystem', () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '3000000' },
+      creation_fee: { denom: 'uvna', amount: '3000000' },
       modified: timeAt(10).toString(),
     })
   })
 
-  test('E10 a zero deposit is kept and an absent one is null', async () => {
-    await create(10, createMsg(), createEvent({ deposit: '0' }))
-    expect((await t.db('ecosystem_v').where('entry_id', '3').first()).deposit).toEqual({ denom: 'uvna', amount: '0' })
+  test('E10 a zero creation fee is kept and an absent one is null', async () => {
+    await create(10, createMsg(), createEvent({ creation_fee: '0' }))
+    expect((await t.db('ecosystem_v').where('entry_id', '3').first()).creation_fee).toEqual({
+      denom: 'uvna',
+      amount: '0',
+    })
     const bare = chainEvent(
       'create_ecosystem',
       { ecosystem_id: '4', gfv_id: '12', gfd_id: '13', now: nowOf(11) },
       { module: 'ec' }
     )
     await create(11, createMsg(), bare)
-    expect((await t.db('ecosystem_v').where('entry_id', '4').first()).deposit).toBeNull()
+    expect((await t.db('ecosystem_v').where('entry_id', '4').first()).creation_fee).toBeNull()
   })
 
   test('E14 the first identifier row opens at the event time and height', async () => {
@@ -182,7 +185,7 @@ describe('create_ecosystem', () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: { denom: 'uvna', amount: '3000000' },
+      creation_fee: { denom: 'uvna', amount: '3000000' },
     })
     for (const i of [eco, gfv, gfd]) {
       expect(i.vs_ids).toEqual(['7'])
@@ -236,11 +239,25 @@ describe('update_ecosystem', () => {
       modified: timeAt(20).toString(),
     })
     const [item] = await items('ECOSYSTEM').where('event_type', 'update_ecosystem')
-    expect(Object.keys(item.changes).sort()).toEqual(['modified', 'vs_id'])
+    expect(Object.keys(item.changes).sort()).toEqual(['ecosystem_vs_history', 'modified', 'vs_id'])
     expect(item.changes.vs_id).toBe('8')
     expect(item.previous).toMatchObject({ vs_id: '7' })
     expect(item.vs_ids).toEqual(['7', '8'])
     expect(item.corporation_ids).toEqual(['4'])
+  })
+
+  test('each update item carries the whole identifier history, before and after', async () => {
+    await update()
+    await update(30, updateEvent({ former_vs_id: '8', vs_id: '7', now: nowOf(30), transition_until: nowOf(130) }))
+    const [first, second] = await items('ECOSYSTEM').where('event_type', 'update_ecosystem')
+    const ids = (history: { vs_id: string }[]) => history.map((r) => r.vs_id)
+    expect(ids(first.previous.ecosystem_vs_history)).toEqual(['7'])
+    expect(ids(first.changes.ecosystem_vs_history)).toEqual(['7', '8'])
+    expect(second.previous.ecosystem_vs_history).toEqual(first.changes.ecosystem_vs_history)
+    expect(ids(second.changes.ecosystem_vs_history)).toEqual(['7', '8', '7'])
+    const [, moved, open] = second.changes.ecosystem_vs_history
+    expect(moved).toMatchObject({ until: nowOf(30), transition_until: nowOf(130) })
+    expect(open).toMatchObject({ from: nowOf(30), until: null, transition_until: null })
   })
 
   test('E4 the open row closes with the window and a new one opens', async () => {

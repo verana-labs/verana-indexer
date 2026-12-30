@@ -439,7 +439,7 @@ class Hub implements VtSubscribeHub {
   private async deliver({ height, timeNs }: { height: number; timeNs: bigint }): Promise<void> {
     const data = new BlockData(this.opts.ports, height)
     const messages = new Map<string, Promise<string>>()
-    const ecsFrom = await this.opts.ports.ecsFromHeight(height)
+    const [ecsFrom] = await this.opts.ports.ecsFromHeights([height])
     const head = `{"type":"block","block":"${height}","blockTime":${JSON.stringify(timeText(timeNs))},"ecsWhitelistFromHeight":"${ecsFrom}","changes":`
     if (this.served?.height !== height) this.served = { height, subs: new Map() }
     const served = this.served.subs

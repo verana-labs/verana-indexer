@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
+import { loadRoutes } from '../../../../src/api/framework/registry'
+import { createApiServer } from '../../../../src/api/server'
 import { DELEGATE_AUTHORIZATION } from '../../../../src/modules/de/entities'
 import { account, CORPORATION, chainEvent, type GfWorld, iso, openGfWorld, sec } from '../../../helper/gf_world'
+import { testConfig } from '../harness'
 
 jest.setTimeout(120000)
 
@@ -285,5 +288,27 @@ describe('GF-QRY-4 kind CORPORATION', () => {
     expect(rows[0]).toMatchObject({ version_in_force: null, current: null, in_grace: null })
     expect(rows[0].activity_id).toBe(rows[0].id)
     expect((await acc(`delegate=${A}&history=true`, 30)).map((r) => r.version)).toEqual([2, 1])
+  })
+})
+
+describe('a finished cycle', () => {
+  test('available_spend is the remaining_spend the node returns, never the spend_limit', async () => {
+    const remaining = [{ denom: 'uvna', amount: '40' }]
+    const proxy = {
+      client: {
+        earliestProxyHeight: async () => 1,
+        get: async () => ({ delegate_authorization: { remaining_spend: remaining, expiration: iso(sec(5)) } }),
+      },
+      node: { nodeInfo: async () => null, nodeLatestHeight: async () => null },
+    }
+    const api = createApiServer({ db: w.t.db, routes: await loadRoutes(), proxy, config: testConfig() })
+    try {
+      const base = `http://127.0.0.1:${await api.listen(0, '127.0.0.1')}`
+      const reply = await fetch(`${base}${ONE(1, C)}`, { headers: at(13) })
+      const body = (await reply.json()) as { delegate_authorization: Row }
+      expect(body.delegate_authorization).toMatchObject({ remaining_spend: remaining, available_spend: remaining })
+    } finally {
+      await api.close()
+    }
   })
 })

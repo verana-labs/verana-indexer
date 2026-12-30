@@ -27,6 +27,8 @@ export const createExchangeRate: Handler = async (ctx) => {
     quote_asset: msgField(msg, 'quote_asset') ?? '',
     rate: rateOf(msg, ctx),
     rate_scale: Number(msgField(msg, 'rate_scale') ?? 0),
+    anchor_rate: rateOf(msg, ctx),
+    anchor_epoch: required(ctx.event, 'anchor_epoch'),
     validity_duration: secondsOf(fieldOf(msg.value, 'validity_duration')),
     expires,
     state: false,
@@ -44,7 +46,14 @@ export const createExchangeRate: Handler = async (ctx) => {
 async function currentRate(ctx: HandlerCtx, id: string) {
   const current = await ctx.store.get(ctx.trx, EXCHANGE_RATE, Number(id), ctx.block.height)
   if (!current) throw new Error(`${ctx.event.type}: exchange rate ${id} is not indexed`)
-  return current.fields as { state: boolean; expires: bigint }
+  return current.fields as {
+    state: boolean
+    expires: bigint
+    rate: string
+    rate_scale: number
+    anchor_rate: string | null
+    anchor_epoch: string | null
+  }
 }
 
 // The feeder's update: the rate and the feeder from the message, `updated` and `expires` from the event
@@ -62,10 +71,20 @@ export const updateExchangeRate: Handler = async (ctx) => {
     expires,
     last_feeder: feeder,
   }
+  // the anchor is in the item only when it moves
+  const anchor: Fields = {}
+  for (const name of ['anchor_rate', 'anchor_epoch'] as const) {
+    const value = required(ctx.event, name)
+    if (value !== before[name]) anchor[name] = value
+  }
   const flags = flagsOf(before, { state: before.state, expires }, ctx.block.timeNs)
-  const item = await ctx.items.emit(ctx, EXCHANGE_RATE, Number(id), id, { ...fields, ...flags.changes })
+  const item = await ctx.items.emit(ctx, EXCHANGE_RATE, Number(id), id, {
+    ...fields,
+    ...anchor,
+    ...flags.changes,
+  })
   Object.assign(item.previous, flags.previous)
-  await ctx.store.write(ctx.trx, EXCHANGE_RATE, Number(id), ctx.block.height, fields)
+  await ctx.store.write(ctx.trx, EXCHANGE_RATE, Number(id), ctx.block.height, { ...fields, ...anchor })
   registerExpiry(ctx, expires)
 
   const row = await ctx.store.liveKey(ctx.trx, EXCHANGE_RATE_AUTHORIZATION, authKey(id, feeder))
@@ -75,6 +94,22 @@ export const updateExchangeRate: Handler = async (ctx) => {
       last_update_height: ctx.block.height,
     })
   }
+}
+
+// A new scale for the rate and its anchor, all from the event; `updated` and `expires` stay
+export const rescaleExchangeRate: Handler = async (ctx) => {
+  const id = required(ctx.event, 'xr_id')
+  const before = await currentRate(ctx, id)
+  const next = {
+    rate_scale: Number(required(ctx.event, 'rate_scale')),
+    rate: required(ctx.event, 'rate'),
+    anchor_rate: required(ctx.event, 'anchor_rate'),
+  }
+  const changes: Fields = {}
+  for (const [name, value] of Object.entries(next)) {
+    if (value !== before[name as keyof typeof next]) changes[name] = value
+  }
+  await writeEntity(ctx, EXCHANGE_RATE, Number(id), id, changes)
 }
 
 export const setExchangeRateState: Handler = async (ctx) => {

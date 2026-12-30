@@ -50,7 +50,7 @@ export interface Under {
   createItemWriter(trx: Trx, store: Store): ItemWriter | Promise<ItemWriter>
   // U4 src/core/genesis
   genesisKind(appState: unknown): GenesisKind
-  resolveVprId(appState: unknown, configured: string | undefined, firstChainId: string): string
+  resolveVprId(appState: unknown, chainId: string): string
   // U4 src/core/apply: the module the indexer sets on an event that carries none
   withModule(event: ChainEvent): ChainEvent
   // history_complete of the first segment of an index, by the kind of its genesis

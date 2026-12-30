@@ -1,11 +1,14 @@
-import type { Db } from '../core/types'
+import type { Db, Trx } from '../core/types'
 import { toRowNumber } from '../core/types'
+import { CREDENTIAL_SCHEMA_JSON, jsonSchemaOf } from '../modules/cs/json_store'
+import { type CarriedCredential, keepConformance } from './conformance_store'
 import { qualifiesForListing } from './eval/vtjscs'
 import { jcs } from './material/canonical'
 import { DbMaterialStore } from './material/db_store'
 import { documentUrl } from './material/did_web'
 import { type VtjscRecord, vtjscRecord } from './material/evaluate'
 import { type DidFetch, type FetchFn, transportFetch } from './material/fetcher'
+import { OPEN_PER_SLOT } from './material/scheduler'
 import { blockFetcher, reevaluate, storeReader } from './material/store'
 import type { FetchRecord } from './material/types'
 import { dbRecordState } from './record_state'
@@ -31,7 +34,6 @@ export interface MaterialSettings {
   fetch: FetchFn
   concurrency: number
   perHost: number
-  didBudgetMs?: number
   now?: () => number
   // DIDs fetched per round
   chunk?: number
@@ -105,6 +107,17 @@ async function vprIdOf(db: Db): Promise<string> {
   return (state?.vpr_id as string | null) ?? ''
 }
 
+// `vs_max_document_size` in force at the block; undefined while it is null
+async function maxDocumentSize(db: Db, height: number): Promise<number | undefined> {
+  const row = (await db('module_params_vs_v')
+    .where('valid_from', '<=', String(height))
+    .where((q) => q.whereNull('valid_to').orWhere('valid_to', '>', String(height)))
+    .orderBy('valid_from', 'desc')
+    .first('vs_max_document_size')) as Row | undefined
+  const size = row?.vs_max_document_size
+  return size === null || size === undefined ? undefined : Number(size)
+}
+
 // Whether the schema exists in the state at the end of the block
 async function schemaExists(db: Db, height: number, schemaId: number): Promise<boolean> {
   const row = await db('credential_schema_v')
@@ -141,6 +154,30 @@ async function digestDids(db: Db, digest: string): Promise<string[]> {
     [digest]
   )
   return (rows as Row[]).map((r) => r.did as string)
+}
+
+// Check 3 of the credentials in force that named a schema before the block created it
+async function checkNamedEarlier(trx: Trx, height: number): Promise<void> {
+  const created = (await trx(CREDENTIAL_SCHEMA_JSON)
+    .where('created_height', String(height))
+    .pluck('schema_id')) as string[]
+  for (const id of created) {
+    const { rows } = await trx.raw(
+      `SELECT c.did, c.eval_from, c.ord FROM did_credential c
+       JOIN did_evaluation_v e ON e.did = c.did AND e.valid_from = c.eval_from AND e.valid_to IS NULL
+       WHERE c.vtjsc_schema_id = ?`,
+      [id]
+    )
+    if (rows.length === 0) continue
+    const jsonSchema = (await jsonSchemaOf(trx, toRowNumber(id), height)) as string
+    // the documents are read one at a time
+    for (const { did, eval_from, ord } of rows as Row[]) {
+      const credential: CarriedCredential = await trx('did_credential')
+        .where({ did, eval_from, ord })
+        .first('identity_sha256 as identity', trx.raw("detail->'document' AS document"))
+      await keepConformance(trx, jsonSchema, credential)
+    }
+  }
 }
 
 const live = (work: readonly StoredWork[]) => work.filter((w) => w.payload.fetch)
@@ -249,10 +286,12 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
       for (const r of done) if (r.kind === 'VTJSC') vtjscUrls.add(r.url)
       await db.transaction((trx) => new DbMaterialStore(trx).saveFetches(done, true))
     }
-    const fetcher = blockFetcher(new DbMaterialStore(db), height, { ...settings, flush: writeAhead, dids })
+    const maxBytes = await maxDocumentSize(db, height)
+    const fetcher = blockFetcher(new DbMaterialStore(db), height, { ...settings, maxBytes, flush: writeAhead, dids })
     const chunk = settings.chunk ?? WAVE_CHUNK
     for (let at = 0; at < dids.length; at += chunk) {
-      results.push(...(await pool(dids.slice(at, at + chunk), settings.concurrency, (d) => fetcher.fetchDid(d))))
+      const open = settings.concurrency * OPEN_PER_SLOT
+      results.push(...(await pool(dids.slice(at, at + chunk), open, (d) => fetcher.fetchDid(d))))
       if (at + chunk >= dids.length) break
       await writeAhead(fetcher.drain())
     }
@@ -354,10 +393,12 @@ export function materialHooks(settings: MaterialSettings): ResolverHooks<Materia
     },
 
     async envelopes(trx, ctx) {
+      await checkNamedEarlier(trx, ctx.height)
       await recordEnvelopes(trx, ctx.height, ctx.fetched.dids)
     },
 
     async stream(trx, height) {
+      await checkNamedEarlier(trx, height)
       await recordEnvelopes(trx, height, [])
     },
   }

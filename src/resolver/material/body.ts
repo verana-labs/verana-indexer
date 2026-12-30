@@ -8,25 +8,14 @@ const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[
 // a string the store cannot hold: a NUL, or a surrogate with no partner
 const unstorable = (text: string): boolean => text.includes('\0') || LONE_SURROGATE.test(text)
 
-function storable(value: unknown): boolean {
-  const pending: [unknown, number][] = [[value, 0]]
-  for (let next = pending.pop(); next; next = pending.pop()) {
-    const [v, depth] = next
-    if (typeof v === 'string') {
-      if (unstorable(v)) return false
-    } else if (typeof v === 'number') {
-      if (!Number.isFinite(v)) return false
-    } else if (typeof v === 'object' && v !== null) {
-      if (depth === MAX_BODY_DEPTH) return false
-      if (Array.isArray(v)) for (const item of v) pending.push([item, depth + 1])
-      else
-        for (const [key, item] of Object.entries(v)) {
-          if (unstorable(key)) return false
-          pending.push([item, depth + 1])
-        }
-    }
-  }
-  return true
+// The depth limit bounds the recursion
+function storable(value: unknown, depth = 0): boolean {
+  if (typeof value === 'string') return !unstorable(value)
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value !== 'object' || value === null) return true
+  if (depth === MAX_BODY_DEPTH) return false
+  if (Array.isArray(value)) return value.every((item) => storable(item, depth + 1))
+  return Object.entries(value).every(([key, item]) => !unstorable(key) && storable(item, depth + 1))
 }
 
 // The JSON value of a fetched body; undefined when the body is no JSON or holds a value that cannot be kept

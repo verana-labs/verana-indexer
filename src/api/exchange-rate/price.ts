@@ -3,8 +3,6 @@ import { isValidAsset } from '../../modules/xr/assets'
 import { ApiError, type Body, badRequest, notFound, type RouteCtx, responseTimeNs } from '../framework'
 import { ratesAt } from './read'
 
-const MAX_BITS = 256
-
 const none = (price: string): Body => ({ price, xr_id: null, rate: null, rate_scale: null, expires: null })
 
 // Steps of L4663-4670: a zero amount, then the asset strings, identical assets, and the rate of the pair
@@ -37,7 +35,6 @@ export async function getPrice(ctx: RouteCtx): Promise<Body> {
   if (expires <= (await responseTimeNs(ctx))) throw new ApiError(410, 'the exchange rate has expired')
 
   const product = amount * BigInt(row.rate as string)
-  if (product.toString(2).length > MAX_BITS) throw badRequest('the price overflows 256 bits')
   return {
     price: (product / BigInt(10) ** BigInt(row.rate_scale as number)).toString(),
     xr_id: encodeInt64(row.entry_id as string),

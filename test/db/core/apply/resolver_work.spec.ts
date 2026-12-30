@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import knexFactory from 'knex'
 import { defineModule, type EntityDef } from '../../../../src/core/types'
 import { type FetchWave, noHooks, type ResolverHooks, ResolverRunner } from '../../../../src/resolver/runner'
+import { recordEnvelopes } from '../../../../src/resolver/stream'
 import type { EcsEntry } from '../../../../src/resolver/whitelist'
 import { blk, emptyBlocks, genesisDoc, MemorySource, SEC, T0, tx, vev } from '../../../fixtures/core/apply/blocks'
 import { control } from '../../../fixtures/modules_m1a/control'
 import { NUMERIC } from '../../../fixtures/modules_m1a/fx_core'
 import type { TestDb } from '../harness'
 import { fxRegistry, makeApplier, openApplierDb, state } from './helpers'
+
+interface Conn {
+  query(sql: string, done: (error: Error | null) => void): void
+}
 
 let t: TestDb
 
@@ -96,6 +102,44 @@ describe('resolver work in the applier', () => {
     ])
     expect(rows.map((r) => r.payload.fetch)).toEqual([false, false, false, true, true, true])
     expect(await state(t.db)).toMatchObject({ chain_applied_height: '6', processed_height: '6' })
+  })
+
+  test('phase 2 can take long: no limit of idle time ends its transactions, and the heartbeat goes on', async () => {
+    const limit = 'SET idle_in_transaction_session_timeout = 100'
+    const db = knexFactory({
+      ...t.db.client.config,
+      pool: {
+        min: 0,
+        max: 4,
+        afterCreate: (conn: Conn, done: (error: Error | null, conn: Conn) => void) =>
+          conn.query(limit, (error) => done(error, conn)),
+      },
+    })
+    const seen: string[] = []
+    const work = async (at: string) => {
+      seen.push(at)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await t.db('indexer_state').where('id', 1).update({ heartbeat_at_ns: '1' }).timeout(2000, { cancel: true })
+    }
+    const hooks: ResolverHooks = {
+      ...noHooks,
+      stream: (_trx, height) => work(`stream ${height}`),
+      envelopes: (_trx, ctx) => work(`envelopes ${ctx.height}`),
+    }
+    try {
+      const result = await makeApplier({ ...t, db }, new MemorySource(doc, chain()), {
+        registry: fxRegistry([resolverModule]),
+        phase2: new ResolverRunner(db, hooks),
+        resolverWork: true,
+        blockIntervalMs: 60_000,
+        // the first commit writes the state row of the new chain
+        commitBlocks: 1,
+      }).run()
+      expect(result).toMatchObject({ status: 'done', error: null })
+      expect(seen).toEqual(['stream 2', 'envelopes 5'])
+    } finally {
+      await db.destroy()
+    }
   })
 
   test('a first genesis with seeded entities is a stream source of its block, a replay records it as a done row', async () => {
@@ -339,6 +383,62 @@ describe('the change stream rows', () => {
     ])
     expect(result.commits).toBe(2)
     expect((await work(t.db)).filter((r) => r.kind === 'RECORD_STREAM').every((r) => r.done)).toBe(true)
+  })
+
+  test('the envelopes of a block at the tip compare it with the block before', async () => {
+    const version = (height: number, types: string[]) => ({
+      entry_id: '2',
+      id: '2',
+      corporation_id: '2',
+      vid: 'did:web:a.test',
+      vs_account: '',
+      msg_types: types,
+      spend_limit: '[]',
+      fee_spend_limit: '[]',
+      created: '1',
+      modified: String(height),
+      valid_from: String(height),
+      valid_to: null,
+    })
+    const services = defineModule({
+      name: 'sv',
+      entities: [],
+      seedAfter: ['fx_core'],
+      skips: [],
+      ticks: [],
+      handlers: {
+        'vs/update_verifiable_service': async (ctx) => {
+          const height = ctx.block.height
+          // the recorder finds the events of a block by its items
+          const id = await ctx.store.newEntry(ctx.trx, NUMERIC as EntityDef, '100')
+          await ctx.items.emit(ctx, NUMERIC, id, '100', { name: 'n' })
+          await ctx
+            .trx('verifiable_service_v')
+            .whereNull('valid_to')
+            .update({ valid_to: String(height) })
+          await ctx.trx('verifiable_service_v').insert(version(height, ['MSG_TYPE_CREATE_ECOSYSTEM']))
+        },
+      },
+    })
+    await t.db('verifiable_service_v').insert(version(1, []))
+    await t.db('vid_history').insert({ vs_id: '2', vid: 'did:web:a.test', acquired_at: '1', acquired_height: '1' })
+    const blocks = emptyBlocks(1, 6, T0)
+    const update = vev('update_verifiable_service', { vs_id: '2' }, 0, { module: 'vs' })
+    blocks[5] = blk(6, T0 + 5n * SEC, { txs: [tx([update])] })
+    const hooks: ResolverHooks = {
+      ...noHooks,
+      async stream(trx, height) {
+        await recordEnvelopes(trx, height, [])
+      },
+    }
+    const result = await makeApplier(t, new MemorySource(doc, blocks), {
+      registry: fxRegistry([services]),
+      phase2: new ResolverRunner(t.db, hooks),
+      resolverWork: true,
+      blockIntervalMs: 60_000,
+    }).run()
+    expect(result).toMatchObject({ status: 'done', error: null })
+    expect(await t.db('resolver_envelope').select('height', 'did')).toEqual([{ height: '6', did: 'did:web:a.test' }])
   })
 
   test('a block whose events are no source of a channel has no row', async () => {

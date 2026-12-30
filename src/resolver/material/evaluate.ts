@@ -1,3 +1,4 @@
+import type { ProofKey } from '../eval/types'
 import type { FetchErrorCode } from '../fetch/transport'
 import { instantAfter, jcs } from './canonical'
 import {
@@ -7,7 +8,7 @@ import {
   type ParsedDidDocument,
   parseDidDocument,
 } from './did_document'
-import { documentUrl } from './did_web'
+import { documentUrl, isDid, methodListed } from './did_web'
 import { type CredentialFormat, type ReadCredential, readPresentation } from './presentation'
 import { type ProofCode, type ProofVerdict, type UsedKey, verifyDocument } from './proof'
 import type { ResourceReader } from './types'
@@ -40,6 +41,8 @@ export interface PresentationRecord {
   // null when nothing was fetched
   signatureValid: boolean | null
   signature: { code: ProofCode; detail: string | null } | null
+  // the verification methods its proofs verified with; null when it was not fetched or did not verify
+  proofKeys: ProofKey[] | null
   artifact: ArtifactRef | null
   // the block of the fetch in force and its time in nanoseconds; null when nothing was fetched
   fetchedAtBlock: number | null
@@ -50,7 +53,7 @@ export interface PresentationRecord {
   credentialIdentities: string[]
   // the credentials it carries that are disregarded for a `validFrom` later than the time of its fetch, in carry order;
   // empty unless it is signed
-  notYetValid: { id: string | null; validFromNs: bigint }[]
+  notYetValid: { id: string | null; digestSri: string; validFromNs: bigint; vtjscUrl: string | null }[]
 }
 
 export interface CredentialRecord {
@@ -72,6 +75,8 @@ export interface CredentialRecord {
   claims: Record<string, unknown> | null
   // the credential as carried; null for another container
   document: Record<string, unknown> | null
+  // `sha384-<base64>` of the canonical form, another container included
+  digestSri: string
   digestSha384: string | null
   digestSha512: string | null
   // the presentations that carry it, by ord
@@ -102,12 +107,16 @@ export interface UnlistedOutcome {
   schema: CheckOutcome
   conformance: CheckOutcome
   vtjscSigner: CheckOutcome
+  // the verification methods the proofs of the record verified with; empty when one did not verify
+  vtjscKeys: ProofKey[]
 }
 
 // What a re-evaluation reads of the indexed state at its block
 export interface RecordState {
   // the schema the `vpr:` reference of the VTJSC record in force names; null when it has no copy in force or no reference
   namedSchema(url: string): Promise<number | null>
+  // makes check 3 of the credential under the schema stored with it, for the reads that follow
+  checkConformance(credential: Pick<CredentialRecord, 'identity' | 'document' | 'vtjscSchemaId'>): Promise<void>
   // a `vtjscs` lists the record
   listed(url: string): Promise<boolean>
   // what the re-evaluation fixes for a credential whose record no `vtjscs` lists
@@ -187,9 +196,16 @@ const outcome = (verdict: ProofVerdict, signer: ArtifactRef): ProofOutcome => ({
   signer,
 })
 
-const noSigner = (): ProofOutcome => ({
+const proofKey = (u: UsedKey): ProofKey => ({
+  verificationMethod: u.verificationMethod,
+  digestSri: u.digestSri,
+  expires: u.expires,
+  revoked: u.revoked,
+})
+
+const noSigner = (did: string | null): ProofOutcome => ({
   valid: false,
-  code: 'DID_DOCUMENT_NOT_FETCHED',
+  code: did !== null && isDid(did) && !methodListed(did) ? 'DID_METHOD_NOT_ALLOWED' : 'DID_DOCUMENT_NOT_FETCHED',
   detail: null,
   used: [],
   signer: null,
@@ -211,7 +227,8 @@ export async function evaluateDid(
       url: null,
       fetchedHeight: null,
       sha256: null,
-      error: mapped.status === 'UNSUPPORTED' ? 'UNREACHABLE' : null,
+      // a method that is not listed is not fetched; a listed one that maps to no URL is a failed fetch
+      error: mapped.status === 'UNSUPPORTED' && methodListed(did) ? 'UNREACHABLE' : null,
     },
     services: [],
     presentations: [],
@@ -259,6 +276,7 @@ export async function evaluateDid(
         error: vpError,
         signatureValid: null,
         signature: null,
+        proofKeys: null,
         artifact: vp ? ref(vp) : null,
         fetchedAtBlock: vp ? vp.height : null,
         fetchedAtTime: vp ? await reader.timeOfHeight(vp.height) : null,
@@ -270,7 +288,11 @@ export async function evaluateDid(
       if (!vp) continue
       const before = previous?.presentations.find((p) => p.endpoint === endpoint)
       const known: ProofVerdict | undefined =
-        before?.signature && sameRef(before.artifact, record.artifact) && previous?.didDocument.sha256 === ownRef.sha256
+        before?.signature &&
+        sameRef(before.artifact, record.artifact) &&
+        previous?.didDocument.sha256 === ownRef.sha256 &&
+        // a verdict stored without its keys is reached again
+        (before.signatureValid !== true || Array.isArray(before.proofKeys))
           ? {
               code: before.signature.code,
               ...(before.signature.detail === null ? {} : { detail: before.signature.detail }),
@@ -278,7 +300,7 @@ export async function evaluateDid(
           : undefined
       if (known) counts.reused++
       else counts.verified++
-      const read = readPresentation(vp.bytes, own, known)
+      const read = await readPresentation(vp.bytes, own, known)
       if (!read) {
         record.signatureValid = false
         record.signature = { code: 'MALFORMED', detail: 'not a JSON object' }
@@ -288,6 +310,7 @@ export async function evaluateDid(
       record.signature = { code: read.signature.code, detail: read.signature.detail ?? null }
       record.credentialIds = read.credentialIds
       if (read.signatureValid) {
+        record.proofKeys = known ? (before?.proofKeys ?? null) : (read.signature.used ?? []).map(proofKey)
         signed.push({ record, verdict: read.signature })
         for (const c of read.credentials) {
           const seen = latestFetch.get(c.identity)
@@ -316,9 +339,14 @@ export async function evaluateDid(
   // a signed presentation is read again, one at a time, for the credentials that are kept
   for (const p of signed) {
     const { copy: vp } = await reader.inForce(p.record.endpoint, 'LINKED_VP', did)
-    for (const c of (vp ? readPresentation(vp.bytes, own, p.verdict) : null)?.credentials ?? []) {
+    for (const c of (vp ? await readPresentation(vp.bytes, own, p.verdict) : null)?.credentials ?? []) {
       if (notYetValid(c)) {
-        p.record.notYetValid.push({ id: c.id, validFromNs: c.validFromNs as bigint })
+        p.record.notYetValid.push({
+          id: c.id,
+          digestSri: c.digestSri,
+          validFromNs: c.validFromNs as bigint,
+          vtjscUrl: c.vtjscUrl,
+        })
         continue
       }
       p.record.credentialIdentities.push(c.identity)
@@ -340,8 +368,10 @@ export async function evaluateDid(
         records && (fetchedNow || !earlier)
           ? await records.namedSchema(record.vtjscUrl)
           : (earlier?.vtjscSchemaId ?? null)
-      if (records && record.format === 'W3C_VTC' && !(await records.listed(record.vtjscUrl)))
-        record.unlisted = await records.unlisted(did, record)
+      if (records && record.format === 'W3C_VTC') {
+        await records.checkConformance(record)
+        if (!(await records.listed(record.vtjscUrl))) record.unlisted = await records.unlisted(did, record)
+      }
     }
     evaluation.credentials.push(record)
   }
@@ -368,13 +398,17 @@ async function proofOf(
     return { valid: false, code: 'MALFORMED', detail: 'no issuer', used: [], signer: null }
   }
   const signer = await signers.of(read.issuerDid)
-  if (!signer) return noSigner()
-  if (before && before.code !== 'DID_DOCUMENT_NOT_FETCHED' && sameRef(before.signer, signer.ref)) {
+  if (!signer) return noSigner(read.issuerDid)
+  const complete = before?.used.every((u) => u.expires !== undefined && u.revoked !== undefined)
+  if (before && complete && before.code !== 'DID_DOCUMENT_NOT_FETCHED' && sameRef(before.signer, signer.ref)) {
     counts.reused++
     return before
   }
   counts.verified++
-  return outcome(verifyDocument(read.document, lookupIn(signer.doc), { purposes: ['assertionMethod'] }), signer.ref)
+  return outcome(
+    await verifyDocument(read.document, lookupIn(signer.doc), { purposes: ['assertionMethod'] }),
+    signer.ref
+  )
 }
 
 function credentialRecord(c: ReadCredential, ord: number): CredentialRecord {
@@ -394,6 +428,7 @@ function credentialRecord(c: ReadCredential, ord: number): CredentialRecord {
     datesValid: c.datesValid,
     claims: c.claims,
     document: c.format === 'W3C_VTC' ? c.document : null,
+    digestSri: c.digestSri,
     digestSha384: c.digestSha384,
     digestSha512: c.digestSha512,
     presentations: [ord],
@@ -472,7 +507,7 @@ export async function vtjscRecord(
     vprRef: read.vprRef,
     vprSchemaId: named !== null && (await exists(named, copy?.height as number)) ? named : null,
     digestSri: read.digestSri,
-    proof: signer ? outcome(verifyVtjsc(read, signer.doc), signer.ref) : noSigner(),
+    proof: signer ? outcome(await verifyVtjsc(read, signer.doc), signer.ref) : noSigner(read.signerDid),
   }
 }
 

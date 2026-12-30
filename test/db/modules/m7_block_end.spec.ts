@@ -25,7 +25,7 @@ const fx = defineModule({
   skips: [],
   ticks: [],
   handlers: {
-    'vs/m7_corporation': (ctx) => addCorporationCreated(ctx),
+    'vs/m7_corporation': (ctx) => addCorporationCreated(ctx, true),
     'vs/m7_ecosystem': (ctx) => addEcosystemCreated(ctx, Number(ctx.event.attrs.id)),
     'vs/m7_archive': (ctx) => moveEcosystem(ctx, Number(ctx.event.attrs.id), ctx.event.attrs.archive === 'true'),
   },

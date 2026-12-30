@@ -132,6 +132,8 @@ export interface StreamReads {
   ecosystemEntries(): Promise<string[]>
   statistics(vsId: string): Promise<StatMembers | null>
   service(vsId: string): Promise<ServiceTerms | null>
+  // every verification method of the DID Document in force, by id
+  verificationMethods(did: string): Promise<{ id: string; digestSri: string | null }[]>
   // DIDs whose stored credentials carry the digest
   digestDids(digest: string): Promise<string[]>
   // the VTJSC records whose copy in force started at the block, with the schema its reference named before and after

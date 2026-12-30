@@ -57,7 +57,7 @@ export default defineRoute({
     if (!exists) throw notFound(`no corporation ${corporation}`)
     if (ctx.page.empty) return { ecosystems: [] }
 
-    const at = { height: ctx.height, current: ctx.view.current }
+    const at = { height: ctx.height, current: ctx.view.current, timeNs: await responseTimeNs(ctx) }
     const ecosystemIds = await ecosystemsWithTasks(ctx.db, corporation, at, {
       minId: ctx.page.minId,
       maxId: ctx.page.maxId,

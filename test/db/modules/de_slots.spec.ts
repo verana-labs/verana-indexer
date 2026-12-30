@@ -41,8 +41,16 @@ const OTHER = account(3)
 // The de module of the product on the fixture core; its seed order names modules this registry lacks
 const registry = () => buildRegistry([fxCore, { ...deModule, seedAfter: [] }])
 
-const run = (blocks: DecodedBlock[], appState: unknown = {}) =>
-  makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G_TIME, appState), blocks), { registry: registry() }).run()
+// every genesis of the node carries the de params
+const withParams = (appState: Record<string, object>) => ({
+  ...appState,
+  de: { params: { vs_account_fee_period: '86400s' }, ...appState.de },
+})
+
+const run = (blocks: DecodedBlock[], appState: Record<string, object> = {}) =>
+  makeApplier(t, new MemorySource(genesisDoc('test-1', 1, G_TIME, withParams(appState)), blocks), {
+    registry: registry(),
+  }).run()
 
 const fg = (type: string, granter = GRANTER, grantee = GRANTEE, msgIndex: number | null = 0): ChainEvent =>
   vev(type, { granter, grantee }, msgIndex, { module: 'feegrant' })
@@ -355,7 +363,14 @@ describe('genesis slots', () => {
         ],
       },
     }
-    const second = new MemorySource(genesisDoc('test-2', 10, at(60), exported), emptyBlocks(10, 3, at(61), 'test-2'))
+    const second = new MemorySource(
+      genesisDoc('test-2', 10, at(60), {
+        ...withParams(exported),
+        // a restart carries the vpr_id of the indexed chain, here the chain id of 'test-1' without its ending
+        gf: { network_governance: { vpr_id: 'test' } },
+      }),
+      emptyBlocks(10, 3, at(61), 'test-2')
+    )
     expect((await makeApplier(t, second, { registry: registry() }).run()).error).toBeNull()
     const got = (await rows()).map((r) => [r.granter, r.grantee, r.valid_from, r.valid_to, r.expires_at])
     const want = [

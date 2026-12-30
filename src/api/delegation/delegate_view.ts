@@ -46,21 +46,9 @@ async function balanceOf(ctx: RouteCtx, corporation: string, delegate: string): 
   }
 }
 
-// Spend limit while a finished cycle waits for its reset, else what the node holds; null without a limit or a value
-function availableSpend(
-  spend: Coin[],
-  period: bigint | null,
-  remaining: Coin[] | null,
-  expiration: bigint | null,
-  nowNs: bigint
-): Coin[] | null {
-  if (spend.length === 0) return null
-  if (period !== null) {
-    if (expiration === null) return null
-    if (expiration <= nowNs) return spend
-  }
-  return remaining
-}
+// What the node holds, a finished cycle already reset; null without a limit or a value
+const availableSpend = (spend: Coin[], remaining: Coin[] | null): Coin[] | null =>
+  spend.length === 0 ? null : remaining
 
 interface Subject {
   active: number
@@ -140,7 +128,7 @@ export async function renderDelegates(ctx: RouteCtx, rows: Row[]): Promise<Body[
       remaining_spend: remaining,
       expiration: expiration === null ? null : encodeTimeNs(expiration, 'sub'),
       period: encoded('period', period),
-      available_spend: live ? availableSpend(spend, period, remaining, expiration, nowNs) : null,
+      available_spend: live ? availableSpend(spend, remaining) : null,
       accepted_cgf_version: encoded('accepted_cgf_version', accepted),
       cgf_accepted: usable || inGrace,
       delegate_status: status,

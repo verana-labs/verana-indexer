@@ -84,12 +84,12 @@ describe('VS-QRY-1 get by id', () => {
     expect((await fx.get(`${SVC}/get/16`, asAt(past))).json.verifiable_service.former_vids).toEqual([])
   })
 
-  test('the deposit of a registration is a uvna coin, a genesis entry has none', async () => {
-    expect((await fx.get(`${SVC}/get/16`)).json.verifiable_service.deposit).toEqual({
+  test('the creation fee of a registration is a uvna coin, a genesis entry has none', async () => {
+    expect((await fx.get(`${SVC}/get/16`)).json.verifiable_service.creation_fee).toEqual({
       denom: 'uvna',
       amount: '5000000',
     })
-    expect((await fx.get(`${SVC}/get/1`)).json.verifiable_service.deposit).toBeNull()
+    expect((await fx.get(`${SVC}/get/1`)).json.verifiable_service.creation_fee).toBeNull()
   })
 
   test('unknown and malformed ids', async () => {
@@ -369,7 +369,9 @@ describe('VS-QRY-3 history', () => {
       'rotate_verifiable_identifier',
     ])
     const rotate = items[6]
-    expect(Object.keys(rotate.changes).sort()).toEqual(['modified', 'vid'])
+    // a rotation keeps the former vid in reserve (L1473)
+    expect(Object.keys(rotate.changes).sort()).toEqual(['modified', 'reserved_vid', 'vid'])
+    expect(rotate.changes.reserved_vid).toBe(rotated().vid)
     expect(rotate.changes.vid).toBe(currentVid(16))
     expect(rotate.previous.vid).toBe(rotated().vid)
     expect(rotate.height).toBe(String(rotated().replacedHeight))
@@ -380,5 +382,13 @@ describe('VS-QRY-3 history', () => {
     expect((await fx.get(`${SVC}/history/16`, asAt(100))).status).toBe(404)
     const reply = await fx.get(`${SVC}/history/16?sort=id`, asAt(109))
     expect(reply.json.activity).toHaveLength(4)
+  })
+})
+
+describe('VS-QRY-1 reserved_vid', () => {
+  test('get by vid does not find an entry by the identifier it reserves', async () => {
+    const vid = 'did:example:reserved-only'
+    await fx.t.db('verifiable_service_v').where('entry_id', 16).update({ reserved_vid: vid })
+    expect((await fx.get(`${SVC}/get?vid=${vid}`)).status).toBe(404)
   })
 })

@@ -151,7 +151,13 @@ const DESC: Record<string, FD[]> = {
     f(7, 'rate_scale', 'u32'),
     f(8, 'validity_duration', 'duration'),
   ],
-  '/verana.xr.v1.MsgUpdateExchangeRate': [f(1, 'signer', 'string'), f(2, 'id', 'u64'), f(3, 'rate', 'u64')],
+  '/verana.xr.v1.MsgUpdateExchangeRate': [
+    f(1, 'signer', 'string'),
+    f(2, 'id', 'u64'),
+    f(3, 'rate', 'u64'),
+    f(4, 'rate_scale', 'u32'),
+    f(5, 'rate_scale_set', 'bool'),
+  ],
   '/verana.xr.v1.MsgSetExchangeRateState': [f(1, 'signer', 'string'), f(2, 'id', 'u64'), f(3, 'state', 'bool')],
   '/verana.xr.v1.MsgGrantExchangeRateAuthorization': [
     f(1, 'signer', 'string'),

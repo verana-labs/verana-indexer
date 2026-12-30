@@ -393,6 +393,38 @@ describe('List Changes from the database', () => {
     expect(seen).toEqual(all.blocks.map((b) => b.block))
   })
 
+  test('a page runs as many statements for 5 blocks as for 500, each block with the first one of its list version', async () => {
+    await t.db.raw(
+      `INSERT INTO resolver_envelope (height, vs_id, did, channels)
+       SELECT g, 4, ?, '{"trust": true}'::jsonb FROM generate_series(100, 599) g`,
+      [C]
+    )
+    await t.db.raw(
+      `INSERT INTO blocks (height, time_ns, hash, tx_count, segment)
+       SELECT g, 1700000000000000000 + g * 6000000000, 'g' || g, 0, 1 FROM generate_series(100, 599) g`
+    )
+    await t.db('ecs_whitelist_version').insert([
+      { from_height: '101', ecosystem_ids: ['1'], entries: '[]' },
+      { from_height: '103', ecosystem_ids: ['2'], entries: '[]' },
+    ])
+    const counts: number[] = []
+    for (const limit of [5, 500]) {
+      let statements = 0
+      const count = () => void statements++
+      t.db.on('query', count)
+      const page = (await listChanges(
+        sqlPorts(t.db),
+        { fromBlock: 100, channels: ['trust'] as never, limit },
+        599
+      )) as { blocks: { block: string; ecsWhitelistFromHeight: string }[] }
+      t.db.removeListener('query', count)
+      counts.push(statements)
+      expect(page.blocks).toHaveLength(limit)
+      expect(page.blocks.slice(0, 5).map((b) => b.ecsWhitelistFromHeight)).toEqual(['1', '101', '101', '103', '103'])
+    }
+    expect(counts[1]).toBe(counts[0])
+  })
+
   test('a selective catch-up over 10,000 blocks of other DIDs is answered in under a second', async () => {
     await t.db.raw(
       `INSERT INTO resolver_envelope (height, vs_id, did, channels)

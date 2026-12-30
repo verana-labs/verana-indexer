@@ -12,19 +12,22 @@ export function createChainProxy(state: StateCache, env: NodeJS.ProcessEnv = pro
       ...init,
       signal: init.signal ? AbortSignal.any([init.signal, stopping.signal]) : stopping.signal,
     })
-  const urls: Record<string, string> = {}
+  let urls: Record<string, string> = {}
   const snapshot = (): ApiState | null => state.peek()
   const segmentFor = (height: number) => {
     const current = snapshot()
     if (!current) return undefined
     const last = current.segments[current.segments.length - 1]
-    Object.assign(urls, nodeUrlMap(config, last?.chainId))
+    // after a restart NODE_REST_URL serves the new chain only
+    urls = nodeUrlMap(config, last?.chainId)
     return current.segments.find((s) => height >= s.initialHeight && (s.lastHeight === null || height <= s.lastHeight))
   }
   return {
     client: new ProxyClient({
       segmentFor,
-      urls,
+      get urls() {
+        return urls
+      },
       processedHeight: () => snapshot()?.processedHeight ?? 0,
       transport,
       concurrency: config.concurrency,

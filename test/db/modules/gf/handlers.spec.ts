@@ -73,7 +73,7 @@ beforeEach(async () => {
       active_version: 1,
       acceptance_deadline: null,
       archived_at: null,
-      deposit: null,
+      creation_fee: null,
       modified: T0,
     })
     await t.store.write(trx, GOVERNANCE_FRAMEWORK_VERSION, 1, 1, version(1, {}, 1, { active_since: T0 }))
@@ -161,6 +161,7 @@ describe('add_governance_framework_document', () => {
       created: whole(10),
       version: 2,
       active_since: null,
+      acceptance_deadline: null,
     })
     expect(rows[1].changes).toEqual({
       id: '30',
@@ -169,6 +170,7 @@ describe('add_governance_framework_document', () => {
       language: 'fr',
       url: 'https://example.com/fr.pdf',
       digest_sri: 'sha384-fr',
+      creation_fee: null,
       modified: exact(10),
     })
     expect(rows[0].previous).toEqual({})
@@ -263,6 +265,18 @@ describe('add_governance_framework_document', () => {
     expect(await t.db('network_governance_v').where('valid_to', null)).toHaveLength(1)
   })
 
+  test('creation_fee of a new document is the fee of the event, "0" included, and an update keeps it', async () => {
+    await add(10, { gfv_id: '20', gfd_id: '30', corporation_id: '4', creation_fee: '250' })
+    await add(11, { gfv_id: '20', gfd_id: '31', corporation_id: '4', creation_fee: '0' }, addMsg({ docLanguage: 'de' }))
+    await add(12, { gfv_id: '20', gfd_id: '30', corporation_id: '4' }, addMsg({ docUrl: 'https://example.com/v2.pdf' }))
+    const fee = async (id: number) => (await row(GOVERNANCE_FRAMEWORK_DOCUMENT, id, 12))?.fields.creation_fee
+    expect(await fee(30)).toEqual({ denom: 'uvna', amount: '250' })
+    expect(await fee(31)).toEqual({ denom: 'uvna', amount: '0' })
+    const rows = await items('GOVERNANCE_FRAMEWORK_DOCUMENT')
+    expect(rows[0].changes.creation_fee).toEqual({ denom: 'uvna', amount: '250' })
+    expect(rows[2].changes).not.toHaveProperty('creation_fee')
+  })
+
   test('an add without a message is refused', async () => {
     await expect(
       run(
@@ -296,8 +310,9 @@ describe('increase_active_governance_framework_version', () => {
     await increase(20, { gfv_id: '20', corporation_id: '4' })
     const [gfv, subject] = (await items()).slice(2)
     expect(gfv).toMatchObject({ entity_type: 'GOVERNANCE_FRAMEWORK_VERSION', entity_key: '20', corporation_id: '4' })
-    expect(gfv.changes).toEqual({ active_since: whole(20) })
-    expect(gfv.previous).toEqual({ active_since: null })
+    const deadlineText = iso(timeAt(20) - (timeAt(20) % SEC) + 600n * SEC)
+    expect(gfv.changes).toEqual({ active_since: whole(20), acceptance_deadline: deadlineText })
+    expect(gfv.previous).toEqual({ active_since: null, acceptance_deadline: null })
     expect(gfv.vs_ids).toEqual(['7'])
     expect(subject).toMatchObject({ entity_type: 'CORPORATION', entity_key: '4' })
     expect(subject.changes).toEqual({
@@ -309,7 +324,7 @@ describe('increase_active_governance_framework_version', () => {
     expect((await row(CORPORATION, 4, 20))?.fields).toMatchObject({ active_version: 2 })
   })
 
-  test('G3 A2 the deadline is stored on the version, never in its item, and a later activation keeps the earlier one', async () => {
+  test('G3 A2 the deadline is stored on the version and in its item, and a later activation keeps the earlier one', async () => {
     await add(10, { gfv_id: '20', gfd_id: '30', corporation_id: '4' })
     await add(11, { gfv_id: '21', gfd_id: '31', corporation_id: '4' }, addMsg({ version: 3 }))
     await increase(20, { gfv_id: '20', corporation_id: '4' })
@@ -319,8 +334,9 @@ describe('increase_active_governance_framework_version', () => {
     expect(await deadline(20, 30)).toBe(BigInt(Date.parse(whole(20))) * 1000000n + 600n * SEC)
     expect(await deadline(21, 30)).toBe(BigInt(Date.parse(whole(40))) * 1000000n)
     expect((await row(CORPORATION, 4, 30))?.fields).toMatchObject({ active_version: 3 })
-    for (const r of await items('GOVERNANCE_FRAMEWORK_VERSION'))
-      expect(r.changes).not.toHaveProperty('acceptance_deadline')
+    const shown = (await items('GOVERNANCE_FRAMEWORK_VERSION')).map((r) => r.changes.acceptance_deadline)
+    expect(shown.slice(0, 2)).toEqual([null, null])
+    expect(shown[3]).toBe(whole(40))
   })
 
   test('G9 an ecosystem increase moves the ecosystem and links its entry', async () => {
@@ -345,7 +361,10 @@ describe('increase_active_governance_framework_version', () => {
     )
     const rows = (await items()).slice(3)
     expect(rows.map((r) => r.entity_type)).toEqual(['GOVERNANCE_FRAMEWORK_VERSION', 'NETWORK_GOVERNANCE'])
-    expect(rows[0].changes).toEqual({ active_since: whole(20) })
+    expect(rows[0].changes).toEqual({
+      active_since: whole(20),
+      acceptance_deadline: iso(timeAt(20) - (timeAt(20) % SEC) + 600n * SEC),
+    })
     expect(rows[1].changes).toEqual({ ngf_acceptance_deadline: iso(timeAt(20) - (timeAt(20) % SEC) + 600n * SEC) })
     expect(rows[1].previous).toEqual({ ngf_acceptance_deadline: null })
     for (const r of rows) {

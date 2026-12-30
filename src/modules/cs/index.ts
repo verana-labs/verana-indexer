@@ -1,4 +1,5 @@
-import { defineModule } from '../../core/types'
+import { defineModule, type SeedCtx, type SeedRecord } from '../../core/types'
+import { nullWhereNew } from '../co/seed'
 import { CREDENTIAL_SCHEMA } from './entities'
 import { seedCs, seedCsRows } from './genesis'
 import { archiveCredentialSchema, createCredentialSchema, updateCredentialSchema } from './handlers'
@@ -11,12 +12,19 @@ const handlers = {
   'cs/archive_credential_schema': archiveCredentialSchema,
 }
 
+// an export carries no creation fee
+async function seed(appState: unknown, ctx: SeedCtx): Promise<SeedRecord[]> {
+  const records = await seedCs(appState, ctx)
+  await nullWhereNew(records, CREDENTIAL_SCHEMA, 'creation_fee', ctx)
+  return records
+}
+
 export default defineModule({
   name: 'cs',
   entities: [CS_PARAMS_ENTITY, CREDENTIAL_SCHEMA],
   handlers,
   skips: [],
-  seed: seedCs,
+  seed,
   seedEffects: seedCsRows,
   seedAfter: [],
   ticks: [],

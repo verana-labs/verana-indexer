@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, test } from '@jest/globals'
+import type { ApiState, StateCache } from '../../../../src/api/framework/state'
 import { createChainProxy, warmEarliest } from '../../../../src/api/proxy'
 import { startApi } from '../../../../src/api/start'
 import type { ChainProxy } from '../../../../src/core/proxy'
@@ -100,6 +101,23 @@ describe('the API builds its chain proxy from the node configuration', () => {
     expect(await proxy.client.get('/probe', SECOND_START + 1)).toEqual({ params: {} })
     expect(earlier.hits.filter((h) => h.path === '/probe').map((h) => h.height)).toEqual(['10'])
     expect(current.hits.filter((h) => h.path === '/probe').map((h) => h.height)).toEqual([String(SECOND_START + 1)])
+  })
+
+  test('after a restart NODE_REST_URL no longer serves the heights of the earlier chain', async () => {
+    const node = await startNode('vna-idx5-2')
+    servers.push(node.server)
+    const first = { chainId: 'vna-idx5-1', initialHeight: 1, lastHeight: null as number | null }
+    let segments = [first]
+    const state = { peek: () => ({ segments, processedHeight: 30 }) as unknown as ApiState } as StateCache
+    const proxy = createChainProxy(state, { NODE_REST_URL: node.url })
+    expect(await proxy.client.get('/probe', 10)).toEqual({ params: {} })
+    segments = [
+      { ...first, lastHeight: 20 },
+      { chainId: 'vna-idx5-2', initialHeight: 21, lastHeight: null },
+    ]
+    expect(await proxy.client.get('/probe', 11)).toBeNull()
+    expect(await proxy.client.get('/probe', 22)).toEqual({ params: {} })
+    expect(node.hits.map((h) => h.height)).toEqual(['10', '22'])
   })
 
   test('the earliest height search starts with the API, before the first status call', async () => {

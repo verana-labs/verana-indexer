@@ -31,7 +31,10 @@ beforeAll(async () => {
     ...over,
   })
   const params = await w.entry(GF_PARAMS_ENTITY, 'gf')
-  await w.put(GF_PARAMS_ENTITY, params, 1, { gf_acceptance_grace_min: '2592000s' })
+  await w.put(GF_PARAMS_ENTITY, params, 1, {
+    gf_acceptance_grace_min: '2592000s',
+    gf_document_creation_fee: '0',
+  })
   const network = await w.entry(NETWORK_GOVERNANCE, 'network')
   await w.put(GOVERNANCE_FRAMEWORK_VERSION, 1, 1, {
     id: 1,

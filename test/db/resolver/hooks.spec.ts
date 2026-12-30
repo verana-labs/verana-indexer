@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
 import { materialHooks } from '../../../src/resolver/hooks'
+import { sha256Hex } from '../../../src/resolver/material/canonical'
 import { DbMaterialStore } from '../../../src/resolver/material/db_store'
 import { dbRecordState } from '../../../src/resolver/record_state'
 import { ResolverRunner } from '../../../src/resolver/runner'
@@ -26,7 +27,8 @@ afterEach(async () => {
   await t.close()
 })
 
-const hooks = () => materialHooks({ fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
+const settings = () => ({ fetch: world.fetchFn(), concurrency: 8, perHost: 4 })
+const hooks = () => materialHooks(settings())
 
 async function entry(vsId: number, corporationId: number, vid: string, former: { vid: string; until: number }[] = []) {
   await t.db('verifiable_service_v').insert({
@@ -131,6 +133,26 @@ async function insertSchema(validFrom: number) {
     description: 'd',
     json_schema_digest_sri: 'sha384-AAAA',
     modified: '1',
+  })
+}
+
+const JSON_SCHEMA = JSON.stringify({ $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object' })
+
+// a schema with its `json_schema` and its item, at a block that is stored
+async function createSchema(height: number) {
+  await insertSchema(height)
+  await t.db('credential_schema_json').insert({
+    schema_id: '1',
+    json_schema: JSON_SCHEMA,
+    created_height: String(height),
+  })
+  await t.db('activity_items').insert({
+    id: String(height),
+    height: String(height),
+    time_ns: '1000',
+    origin: 'TX',
+    entity_type: 'CREDENTIAL_SCHEMA',
+    entity_key: '1',
   })
 }
 
@@ -361,6 +383,126 @@ describe('phase 2 of the resolver', () => {
       ['20', '1', { '4': 20 }],
       ['30', '1', { '4': 20 }],
     ])
+  })
+
+  describe('the result of check 3', () => {
+    const kept = () => t.db('resolver_conformance').select('*')
+    // a credential of `did` that passed under the schema
+    const passed = async (did: string, evalFrom: number) => {
+      const row = await t
+        .db('did_credential')
+        .where({ did, eval_from: String(evalFrom) })
+        .first('identity_sha256')
+      return { identity_sha256: row.identity_sha256, json_schema_sha256: sha256Hex(JSON_SCHEMA), ok: true }
+    }
+    // the hooks with a check that answers `result`, and how often it was made
+    const withCheck = async (
+      result: { ok: boolean; undecided?: true },
+      run: (h: ReturnType<typeof hooks>, made: () => number) => Promise<void>
+    ) => {
+      const check = jest.fn(async () => result)
+      await jest.isolateModulesAsync(async () => {
+        jest.doMock('../../../src/resolver/eval/conformance_thread', () => ({ conformsApart: check }))
+        const { materialHooks: isolated } = await import('../../../src/resolver/hooks')
+        await run(isolated(settings()), () => check.mock.calls.length)
+      })
+      jest.dontMock('../../../src/resolver/eval/conformance_thread')
+    }
+
+    // phase 2 of a block with no work
+    const stream = async (height: number) => {
+      const trx = await t.db.transaction()
+      await new ResolverRunner(t.db, hooks()).recordStream(trx, [height])
+      await trx.commit()
+    }
+
+    async function presented() {
+      const { p, eco } = service('a.example')
+      await entry(1, 1, eco.did)
+      await entry(7, 1, p.did)
+      await insertEcosystem()
+      return { p, eco }
+    }
+
+    test('is kept from the fetch of the credential', async () => {
+      const { p } = await presented()
+      await block(9)
+      await createSchema(9)
+      await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+      await phase2(10)
+      expect(await kept()).toEqual([await passed(p.did, 10)])
+    })
+
+    test.each([
+      ['its record is listed', true],
+      ['no vtjscs lists its record', false],
+    ])('is made once: %s', async (_, listed) => {
+      const { p, eco } = await presented()
+      await block(9)
+      await createSchema(9)
+      await withCheck({ ok: true }, async (h, made) => {
+        if (listed) {
+          await work(9, WORK_KIND.FETCH_DID, '1', 1, { did: eco.did })
+          await phase2(9, h)
+        }
+        await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+        await phase2(10, h)
+        const unlisted = (await t.db('did_credential').where({ did: p.did }).first('unlisted')).unlisted
+        expect(unlisted === null).toBe(listed)
+        await work(11, WORK_KIND.REEVALUATE_ENTRY, '7', 7, { fetch: false })
+        await phase2(11, h)
+        expect(made()).toBe(1)
+      })
+    })
+
+    test.each([
+      ['with no other work', false],
+      ['with other work', true],
+    ])('of a credential that named a schema before it existed is kept from the block of the schema, %s', async (_, other) => {
+      const { p } = await presented()
+      const { p: b } = service('b.example', { name: 'b' })
+      await entry(8, 1, b.did)
+      await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+      await work(10, WORK_KIND.FETCH_DID, '8', 8, { did: b.did })
+      await phase2(10)
+      // the credential of b is replaced before the schema exists
+      service('b.example', { name: 'b again' })
+      await work(12, WORK_KIND.FETCH_DID, '8', 8, { did: b.did })
+      await phase2(12)
+      expect(await kept()).toEqual([])
+      await block(15)
+      await createSchema(15)
+      const versions = await evaluations()
+      if (other) {
+        await work(15, WORK_KIND.REEVALUATE_ENTRY, '9', 9, { fetch: false })
+        await phase2(15)
+      } else {
+        await stream(15)
+      }
+      const both = [await passed(p.did, 10), await passed(b.did, 12)]
+      expect(await kept()).toHaveLength(2)
+      expect(await kept()).toEqual(expect.arrayContaining(both))
+      expect(await evaluations()).toEqual(versions)
+      // a later block goes over no schema created before it
+      await t.db('resolver_conformance').delete()
+      await block(16)
+      await stream(16)
+      expect(await kept()).toEqual([])
+    })
+
+    test('a check that comes to no result is made again at the next re-evaluation', async () => {
+      const { p } = await presented()
+      await block(9)
+      await createSchema(9)
+      await work(10, WORK_KIND.FETCH_DID, '7', 7, { did: p.did })
+      await withCheck({ ok: false, undecided: true }, async (h) => {
+        await phase2(10, h)
+      })
+      expect(await kept()).toEqual([])
+      await work(11, WORK_KIND.REEVALUATE_ENTRY, '7', 7, { fetch: false })
+      await phase2(11)
+      expect(await kept()).toEqual([await passed(p.did, 10)])
+    })
   })
 
   test('a copy whose issuer is no identifier of the ecosystem entry is not listed from its fetch', async () => {

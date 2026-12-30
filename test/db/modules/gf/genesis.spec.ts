@@ -108,14 +108,16 @@ describe('restart compare of the governance frameworks', () => {
     })
   })
 
-  test('A2 G5 an exported subject deadline updates the version in force with no version item and keeps the other versions', async () => {
+  test('A2 G5 an exported subject deadline gives the version in force a version item and keeps the other versions', async () => {
     const state = clone()
     const eco = state.ec.ecosystems.find((e) => e.id === '7') as Row
     const before = ns(eco.acceptance_deadline as string)
     eco.acceptance_deadline = '2030-01-01T00:00:00Z'
     const version = state.gf.versions.find((v) => v.ecosystem_id === '7' && v.version === eco.active_version) as Row
     await restart(state, async (trx) => {
-      expect((await genesisItems(trx, 'GOVERNANCE_FRAMEWORK_VERSION')).map((i) => i.entity_key)).toEqual([])
+      const items = await genesisItems(trx, 'GOVERNANCE_FRAMEWORK_VERSION')
+      expect(items.map((i) => i.entity_key)).toEqual([String(version.id)])
+      expect(items[0].changes).toMatchObject({ acceptance_deadline: '2030-01-01T00:00:00Z' })
       expect((await genesisItems(trx, 'ECOSYSTEM')).map((i) => i.entity_key)).toEqual(['7'])
       expect((await inForce(trx, 'governance_framework_version_v', String(version.id))).acceptance_deadline).toBe(
         ns('2030-01-01T00:00:00Z')
@@ -158,6 +160,8 @@ describe('restart compare of the governance frameworks', () => {
           `GOVERNANCE_FRAMEWORK_DOCUMENT ${gfd}`,
           `GOVERNANCE_FRAMEWORK_DOCUMENT ${doc.id}`,
           `GOVERNANCE_FRAMEWORK_VERSION ${gfv}`,
+          // the network version in force takes the new network deadline (L2334)
+          'GOVERNANCE_FRAMEWORK_VERSION 14',
           'NETWORK_GOVERNANCE network',
         ].sort((a, b) => a.localeCompare(b))
       )
@@ -165,7 +169,7 @@ describe('restart compare of the governance frameworks', () => {
       expect(changed?.changes).toMatchObject({ url: 'https://example.com/changed' })
       const draft = rows.find((r) => r.entity_key === gfv)
       expect(draft?.changes).toMatchObject({ ecosystem_id: '7', corporation_id: null, version: 6, active_since: null })
-      expect(draft?.changes).not.toHaveProperty('acceptance_deadline')
+      expect(draft?.changes).toMatchObject({ acceptance_deadline: null })
       expect(draft?.vs_ids).toHaveLength(1)
       const network = rows.find((r) => r.entity_type === 'NETWORK_GOVERNANCE')
       expect(network?.network).toBe(true)
@@ -323,14 +327,14 @@ describe('the synthetic genesis fixtures of the m3b recording', () => {
     await expect(restart(noAcceptance.state, async () => undefined, noAcceptance.at)).rejects.toThrow(/acceptance/)
   })
 
-  test('subject-deadline-changed gives the ecosystem item only (A2)', async () => {
+  test('subject-deadline-changed gives the ecosystem item and the item of its version in force (A2)', async () => {
     const f = fixture('genesis-gf-subject-deadline-changed')
     await restart(
       f.state,
       async (trx) => {
         expect(
           (await genesisItems(trx, ...M3B_TYPES, 'ECOSYSTEM')).map((i) => `${i.entity_type} ${i.entity_key}`)
-        ).toEqual(['ECOSYSTEM 5'])
+        ).toEqual(['ECOSYSTEM 5', 'GOVERNANCE_FRAMEWORK_VERSION 22'])
       },
       f.at
     )
@@ -347,6 +351,8 @@ describe('the synthetic genesis fixtures of the m3b recording', () => {
           'ECOSYSTEM_ACCEPTANCE 7/10',
           'GOVERNANCE_FRAMEWORK_DOCUMENT 69',
           'GOVERNANCE_FRAMEWORK_DOCUMENT 70',
+          // the network version in force takes the new network deadline (L2334)
+          'GOVERNANCE_FRAMEWORK_VERSION 14',
           'GOVERNANCE_FRAMEWORK_VERSION 51',
           'NETWORK_GOVERNANCE network',
         ])
@@ -377,8 +383,10 @@ describe('the synthetic genesis fixtures of the m3b recording', () => {
           active_version: 2,
           acceptance_deadline: '2026-12-19T12:00:00Z',
         })
-        // the version in force takes the subject deadline, as a column only
-        expect(rows.find((r) => r.entity_key === '51')?.changes).not.toHaveProperty('acceptance_deadline')
+        // the version in force takes the subject deadline
+        expect(rows.find((r) => r.entity_key === '51')?.changes).toMatchObject({
+          acceptance_deadline: '2026-12-19T12:00:00Z',
+        })
         expect((await inForce(trx, 'governance_framework_version_v', '51')).acceptance_deadline).toBe(
           ns('2026-12-19T12:00:00Z')
         )

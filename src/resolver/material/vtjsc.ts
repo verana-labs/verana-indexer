@@ -54,6 +54,6 @@ export function readVtjsc(bytes: Uint8Array, url: string): ReadVtjsc | null {
 }
 
 // The proof of the VTJSC against the signer's DID Document in force
-export function verifyVtjsc(read: ReadVtjsc, signerDocument: ParsedDidDocument): ProofVerdict {
+export function verifyVtjsc(read: ReadVtjsc, signerDocument: ParsedDidDocument): Promise<ProofVerdict> {
   return verifyDocument(read.credential, lookupIn(signerDocument), { purposes: ['assertionMethod'] })
 }

@@ -3,7 +3,7 @@
 import type { EvalCx } from './context'
 import { type CredLocal, evalCredential } from './credential'
 import type { CredentialRow, DidMaterial, Failure, FailureCode, Ns, PairRef } from './types'
-import { distinctBy, earliest, isDid, pairKey } from './util'
+import { distinctBy, earliest, isDid, keysEnd, methodListed, pairKey, signedAt } from './util'
 
 export interface LocalCreds {
   ref: PairRef
@@ -68,18 +68,27 @@ export class Evaluator {
     const base = { ref, corporationId: entry?.corporationId ?? null }
     if (!isDid(ref.did)) return { ...base, material: null, notDid: true, inForce: false, creds: [] }
     const material = await this.cx.material(ref.did)
-    if (!material || material.didDocumentFetchedAtBlock === null) {
+    if (!methodListed(ref.did) || !material || material.didDocumentFetchedAtBlock === null) {
       return { ...base, material, notDid: false, inForce: false, creds: [] }
     }
     const byKey = new Map<string, CredentialRow>(material.credentials.map((c) => [c.key, c]))
-    const keys = material.presentations
-      .filter((p) => p.fetched && p.signatureValid === true)
-      .flatMap((p) => p.credentialKeys)
+    const signed = material.presentations.filter((p) => p.fetched && p.signatureValid === true)
+    // a presentation past the end of one of its keys is disregarded
+    const keys = signed.filter((p) => signedAt(p, this.cx.time)).flatMap((p) => p.credentialKeys)
     const rows = distinctBy(
       keys.flatMap((k) => byKey.get(k) ?? []),
       (c) => c.key
     )
-    const creds = await Promise.all(rows.map((c) => evalCredential(this.cx, c, ref)))
+    // the latest end among the presentations that carry a credential; none when one of them has none
+    const until = new Map<string, Ns | null>()
+    for (const p of signed) {
+      const end = keysEnd(p.proofKeys ?? [])
+      for (const k of p.credentialKeys) {
+        const seen = until.get(k)
+        if (seen === undefined || end === null || (seen !== null && end > seen)) until.set(k, end)
+      }
+    }
+    const creds = await Promise.all(rows.map((c) => evalCredential(this.cx, c, ref, until.get(c.key) ?? null)))
     return { ...base, material, notDid: false, inForce: true, creds }
   }
 
@@ -110,6 +119,10 @@ export class Evaluator {
     }
     if (local.notDid) {
       out.failure = fail('VS-REQ-1', 'NOT_A_DID')
+      return out
+    }
+    if (!methodListed(ref.did)) {
+      out.failure = fail('VS-REQ-1', 'DID_METHOD_NOT_ALLOWED')
       return out
     }
     if (!local.inForce) {

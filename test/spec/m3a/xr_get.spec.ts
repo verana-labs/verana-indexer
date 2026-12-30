@@ -140,7 +140,7 @@ describe('XR-QRY-1 authorizations (X31, A15)', () => {
       xr_id: '1',
       feeder: 'verana16mzeyu9l6kua2cdg9x0jk5g6e7h0kk8q6uadu4',
       expiration: '2100-01-01T00:00:00Z',
-      min_interval: '0s',
+      min_interval: '1s',
       max_deviation_bps: 1000,
       expired: false,
       granted_height: '1',

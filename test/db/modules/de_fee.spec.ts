@@ -159,8 +159,33 @@ describe('grant_fee_allowance and revoke_fee_allowance', () => {
     expect(JSON.stringify(last?.changes)).toContain('REVOKED')
   })
 
-  test('F8 a revoke of a key that holds no grant is an error', async () => {
-    await expect(revoke(2)).rejects.toThrow(/no live fee grant/)
+  test('F8 a revoke of a key that holds no live row writes nothing', async () => {
+    await revoke(2)
+    expect(await rows()).toHaveLength(0)
+    expect(await items()).toHaveLength(0)
+  })
+
+  test('F8 a revoke while the live row of the key is a SPONSORSHIP leaves it', async () => {
+    await t.db.transaction(async (trx) => {
+      const key = `7/${GRANTEE}`
+      const entryId = await t.store.newEntry(trx, FEE_GRANT, key)
+      await t.store.write(trx, FEE_GRANT, entryId, 2, {
+        grantor_corporation_id: 7,
+        grantee: GRANTEE,
+        kind: 'SPONSORSHIP',
+        msg_types: ['MSG_TYPE_UPDATE_CORPORATION'],
+        spend_limit: [],
+        expiration: null,
+        period: null,
+        granted_at: at(2),
+        granted_height: 2,
+      })
+    })
+    await revoke(4)
+    const list = await rows()
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ kind: 'SPONSORSHIP', deleted: false })
+    expect(await items()).toHaveLength(0)
   })
 
   test('F9 the grantee is stored lower case whatever the spelling of the event', async () => {
@@ -332,11 +357,27 @@ describe('genesis', () => {
     expect(kinds[`7/${OTHER}`]).toBe('VS_ACCOUNT')
   })
 
-  test('A2 a grant without a period that expires at or before the genesis time is not imported', async () => {
+  test('A2 every fee_grants entry is imported, an ended one included', async () => {
     const out = await t.db.transaction((trx) => seedFeeGrants(app(), seedCtx(trx)))
     const keys = out.map((r) => r.key)
-    expect(keys).not.toContain(`7/${account(5)}`)
-    expect(keys).not.toContain(`7/${account(6)}`)
+    expect(keys).toContain(`7/${account(5)}`)
+    expect(keys).toContain(`7/${account(6)}`)
+  })
+
+  const ended = (grantee: string) => ({
+    grantor_corporation_id: '7',
+    grantee,
+    msg_types: [],
+    spend_limit: [],
+    expiration: isoOf(G_TIME - SEC),
+  })
+
+  test.each([
+    1, 100,
+  ])('the slot of a fee-covering sponsorship is not seeded from fee_grants at height %i', async (initialHeight) => {
+    const state = app({ fee_grants: [ended(account(8)), ended(account(9))] })
+    const out = await t.db.transaction((trx) => seedFeeGrants(state, seedCtx(trx, initialHeight)))
+    expect(out.map((r) => r.key)).toEqual([`7/${account(9)}`])
   })
 
   test('G2 genesis rows carry the genesis time and height as their origin', async () => {
@@ -347,6 +388,6 @@ describe('genesis', () => {
   test('G4 the seeder leaves the sponsorships to the sponsorship unit', async () => {
     const out = await t.db.transaction((trx) => seedFeeGrants(app(), seedCtx(trx)))
     expect(out.some((r) => r.fields.kind === 'SPONSORSHIP')).toBe(false)
-    expect(out.length).toBe(2)
+    expect(out.length).toBe(4)
   })
 })

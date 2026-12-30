@@ -214,6 +214,18 @@ export async function changedBlocks(
   return { blocks: await envelopesOf(db, sel, base, page), next: found.length > limit ? found[limit] : null }
 }
 
+// The rows of each block, in their order
+function byBlock(rows: readonly Row[]): Map<number, Row[]> {
+  const out = new Map<number, Row[]>()
+  for (const r of rows) {
+    const height = toRowNumber(r.height as string)
+    const held = out.get(height)
+    if (held) held.push(r)
+    else out.set(height, [r])
+  }
+  return out
+}
+
 async function envelopesOf(
   db: Db,
   sel: SelectionSql,
@@ -254,26 +266,26 @@ async function envelopesOf(
     selected.set(h, list)
     chosen.add(key(h, r.vs_id, r.did))
   }
+  const pairsAt = byBlock(pairRows)
+  const corpsAt = byBlock(corpRows)
   const timeOf = new Map(times.map((r) => [toRowNumber(r.height as string), BigInt(r.time_ns as string)]))
   const out: ChangedBlock[] = []
   for (const height of heights) {
     const here = selected.get(height) ?? []
     const record: BlockRecord = {
-      pairs: pairRows
-        .filter((r) => toRowNumber(r.height as string) === height && chosen.has(key(height, r.vs_id, r.did)))
+      pairs: (pairsAt.get(height) ?? [])
+        .filter((r) => chosen.has(key(height, r.vs_id, r.did)))
         .map((r) => ({
           did: String(r.did),
           vsId: String(r.vs_id),
           bits: json(r.channels) as PairEnvelope['bits'],
           triggers: json(r.triggers) as StoredTrigger[],
         })),
-      corporations: corpRows
-        .filter((r) => toRowNumber(r.height as string) === height)
-        .map((r) => ({
-          corporationId: String(r.corporation_id),
-          bit: r.channel as 'corporation' | 'corporationDeposit',
-          triggers: json(r.triggers) as StoredTrigger[],
-        })),
+      corporations: (corpsAt.get(height) ?? []).map((r) => ({
+        corporationId: String(r.corporation_id),
+        bit: r.channel as 'corporation' | 'corporationDeposit',
+        triggers: json(r.triggers) as StoredTrigger[],
+      })),
     }
     const envelopes = await expandRecord(record, async (corporationId) =>
       here.filter((p) => p.matches && p.corporationId === corporationId).map((p) => p.ref)

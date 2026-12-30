@@ -50,7 +50,6 @@ The indexer reads one chain through a node. Without `chain.rpc` the image falls 
 | `chain.rpc`          | CometBFT RPC of the node (`CHAIN_RPC`)                                      | `""`    |
 | `chain.previousRpc`  | RPC of the node of the chain before an exported genesis (`PREVIOUS_CHAIN_RPC`) | `""` |
 | `chain.genesisFile`  | Genesis file in the container, read instead of the node's genesis (`GENESIS_FILE`) | `""` |
-| `chain.vprId`        | `vpr_id` when the genesis carries none (`VPR_ID`)                           | `""`    |
 | `chain.restUrl`      | REST of the node, for the chain-proxied fields (`NODE_REST_URL`)            | `""`    |
 | `chain.restUrls`     | JSON object of earlier chain ids to their REST URLs (`NODE_REST_URLS`)      | `""`    |
 | `chain.blockIntervalMs` | Expected block interval in milliseconds, announced to clients (`BLOCK_INTERVAL_MS`) | `6000` |

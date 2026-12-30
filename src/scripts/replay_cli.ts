@@ -11,7 +11,7 @@ async function main(): Promise<void> {
   const db = knexFactory(getConfigForEnv())
   try {
     const registry = await loadRegistry()
-    const results = await replayRecordings({ db, registry, files, vprId: process.env.VPR_ID || undefined })
+    const results = await replayRecordings({ db, registry, files })
     for (const [i, r] of results.entries()) {
       const rate = Math.round(r.blocks / Math.max(0.001, r.elapsedMs / 1000))
       process.stdout.write(

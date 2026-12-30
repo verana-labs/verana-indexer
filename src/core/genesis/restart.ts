@@ -29,7 +29,11 @@ export function continuityFailures(input: ContinuityInput): string[] {
   if (input.lastTimeNs !== null && input.genesisTimeNs < input.lastTimeNs)
     failed.push('genesis_time is before the time of the last processed block')
   if (input.storedVprId !== null && input.vprId !== input.storedVprId)
-    failed.push(`vpr_id ${input.vprId} is not the indexed ${input.storedVprId}`)
+    failed.push(
+      input.vprId === ''
+        ? `the genesis carries no vpr_id, the indexed one is ${input.storedVprId}`
+        : `vpr_id ${input.vprId} is not the indexed ${input.storedVprId}`
+    )
   return failed
 }
 

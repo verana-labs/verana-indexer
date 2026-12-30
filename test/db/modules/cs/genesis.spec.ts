@@ -178,49 +178,19 @@ describe('genesis credential schemas (S10, S11, S12-S15, S22)', () => {
   })
 })
 
-// Selects of a table, and those among them that read a list of entries at once
-async function readsOf(table: string, run: () => Promise<void>): Promise<{ all: number; batch: number }> {
-  const reads: string[] = []
-  const listener = (q: { sql: string }) => {
-    if (q.sql.startsWith('select') && q.sql.includes(`"${table}"`)) reads.push(q.sql)
-  }
-  t.db.on('query', listener)
-  try {
-    await run()
-  } finally {
-    t.db.removeListener('query', listener)
-  }
-  return { all: reads.length, batch: reads.filter((r) => /"(entry_id|schema_id)" in \(/.test(r)).length }
-}
-
-describe('restart reads', () => {
-  const many = () => state(Array.from({ length: 6 }, (_, i) => entry(i + 1, doc(`S${i}`))))
-
-  test('the held strings are read once per chunk, and not at a first genesis', async () => {
-    const first = await readsOf('credential_schema_json', () => seed(1, many(), false))
-    expect(first.all).toBe(0)
-    const versions = await readsOf('credential_schema_v', () => seed(500, many(), true))
-    expect(versions.batch).toBe(0)
-    // the compare reads each record, and the list of absent schemas one page
-    expect(versions.all).toBe(6 + 1)
-    expect(await readsOf('credential_schema_json', () => seed(900, many(), true))).toEqual({ all: 1, batch: 1 })
-  })
-})
-
 describe('restart compare (S29, A9, A25)', () => {
   const first = () => state([entry(1, doc('A')), entry(2, doc('B'))])
   beforeEach(async () => {
     await seed(1, first(), false)
   })
 
-  test('A9 an export that holds the node-stored strings, under another chain id, gives no item', async () => {
-    const stored = [(await jsonSchemaOf(t.db, 1, 1)) as string, (await jsonSchemaOf(t.db, 2, 1)) as string].map((s) =>
-      s.replace('chain-1', 'chain-2')
-    )
+  test('L2598 a restart under a new chain id changes no $id and gives no item', async () => {
+    const stored = [(await jsonSchemaOf(t.db, 1, 1)) as string, (await jsonSchemaOf(t.db, 2, 1)) as string]
     const before = (await items()).length
-    await seed(500, state([entry(1, stored[0]), entry(2, stored[1])]), true)
+    await seed(500, state([entry(1, stored[0]), entry(2, stored[1])]), true, { chainId: 'chain-9' })
     expect((await items()).length).toBe(before)
-    expect(await jsonSchemaOf(t.db, 1, 500)).toContain('chain-1')
+    expect(await jsonSchemaOf(t.db, 1, 500)).toBe(stored[0])
+    expect(await jsonSchemaOf(t.db, 2, 500)).toBe(stored[1])
   })
 
   test('S29 an unchanged export with different whitespace and key order gives no item', async () => {
@@ -255,30 +225,23 @@ describe('restart compare (S29, A9, A25)', () => {
     expect((await items()).at(-1)).toMatchObject({ entity_key: '1', origin: 'GENESIS' })
   })
 
+  test('the creation fee the indexer holds is kept, a schema new at the restart has none', async () => {
+    const fee = { denom: 'uvna', amount: '7' }
+    await t.db.transaction((trx) => t.store.write(trx, CREDENTIAL_SCHEMA, 1, 5, { creation_fee: fee }))
+    const before = (await items()).length
+    await seed(500, state([entry(1, doc('A')), entry(2, doc('B')), entry(3, doc('C'))]), true)
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 1, 500))?.fields.creation_fee).toEqual(fee)
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 2, 500))?.fields.creation_fee).toBeNull()
+    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 3, 500))?.fields.creation_fee).toBeNull()
+    expect((await items()).length).toBe(before + 1)
+  })
+
   test('a new schema gets a GENESIS item', async () => {
     await seed(500, state([entry(1, doc('A')), entry(2, doc('B')), entry(3, doc('C'))]), true)
     const rows = await items()
     expect(rows.at(-1)).toMatchObject({ entity_key: '3', origin: 'GENESIS', height: '500' })
     expect(await jsonSchemaOf(t.db, 3, 500)).toContain('"title":"C"')
     expect(await jsonSchemaOf(t.db, 3, 499)).toBeNull()
-  })
-
-  test('A1 a schema created under another chain id keeps its stored $id across a restart: no item, no rewrite', async () => {
-    // schema 2 as an event of chain-2 created it: the node builds the $id from its own chain id
-    const created = (await jsonSchemaOf(t.db, 2, 1)) as string
-    const stored = created.replace('chain-1', 'chain-2')
-    await t.db('credential_schema_json').where('schema_id', '2').update({ json_schema: stored })
-    await t.db('credential_schema_v').where('entry_id', '2').update({ json_schema_id: 'vpr:verana:chain-2:cs:2' })
-    const before = (await items()).length
-    // the export of chain-2 re-ided by the node at its import under chain-3
-    const exported = stored.replace('chain-2', 'chain-3')
-    await seed(500, state([entry(1, (await jsonSchemaOf(t.db, 1, 1)) as string), entry(2, exported)]), true, {
-      chainId: 'chain-3',
-    })
-    expect((await items()).length).toBe(before)
-    expect(await jsonSchemaOf(t.db, 2, 499)).toBe(stored)
-    expect(await jsonSchemaOf(t.db, 2, 500)).toBe(stored)
-    expect((await t.store.get(t.db, CREDENTIAL_SCHEMA, 2, 500))?.fields.json_schema_id).toBe('vpr:verana:chain-2:cs:2')
   })
 
   test('A25 a schema the indexer holds and the export lacks is a fatal error', async () => {

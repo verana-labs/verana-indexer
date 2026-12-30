@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer'
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import type { FetchResult } from '../../../../src/resolver/fetch/transport'
 import { type FetchFn, MaterialFetcher } from '../../../../src/resolver/material/fetcher'
 import { Scheduler } from '../../../../src/resolver/material/scheduler'
 import { blockFetcher, storeReader } from '../../../../src/resolver/material/store'
@@ -280,6 +279,51 @@ describe('concurrency: waves, not drops', () => {
     expect(f.records().map((r) => r.ok)).toEqual([true, true, true, true])
   })
 
+  test('a host that never answers holds back no other fetch, and every resource is asked for', async () => {
+    const asked: string[] = []
+    const fetch: FetchFn = async (url) => {
+      asked.push(url)
+      if (new URL(url).host !== 'up.example') {
+        await sleep(600)
+        return { ok: false, code: 'TIMEOUT' }
+      }
+      return { ok: true, bytes: Buffer.from(JSON.stringify(jsc({}))), finalUrl: url, contentType: null }
+    }
+    const f = plain(fetch, { concurrency: 4, perHost: 2 })
+    const hung = Array.from({ length: 24 }, (_, i) => `https://hung${i % 12}.example/${i}`)
+    const up = 'https://up.example/a'
+    const started = performance.now()
+    await f.fetchVtjscs([...hung, up])
+    // six waves of 600 ms when a fetch keeps its slot to the end
+    expect(performance.now() - started).toBeLessThan(2600)
+    expect(asked.sort()).toEqual([...hung, up].sort())
+    expect(
+      f
+        .records()
+        .filter((r) => r.ok)
+        .map((r) => r.url)
+    ).toEqual([up])
+  })
+
+  test('a VTJSC that others name beside resources that hang is asked for each time', async () => {
+    const shared = 'https://up.example/shared'
+    const asked: string[] = []
+    const fetch: FetchFn = async (url) => {
+      asked.push(url)
+      if (url !== shared) {
+        await sleep(50)
+        return { ok: false, code: 'TIMEOUT' }
+      }
+      return { ok: true, bytes: Buffer.from(JSON.stringify(jsc({}))), finalUrl: url, contentType: null }
+    }
+    for (let block = 0; block < 2; block++) {
+      const f = plain(fetch, { concurrency: 2, perHost: 1 })
+      await f.fetchVtjscs([...Array.from({ length: 30 }, (_, i) => `https://a${i}.example/x`), shared])
+      expect(f.records().find((r) => r.url === shared)?.ok).toBe(true)
+    }
+    expect(asked.filter((u) => u === shared)).toHaveLength(2)
+  })
+
   test('a fetch that stalls times out from its connection', async () => {
     world.set('a.example', '/stall.json', { body: {}, stall: true })
     const f = plain(world.fetchFn(300))
@@ -290,82 +334,26 @@ describe('concurrency: waves, not drops', () => {
   })
 })
 
-describe('the 30 seconds of one DID', () => {
-  const body = (bytes: object) => Buffer.from(JSON.stringify(bytes))
-  const result = (bytes: object): FetchResult => ({
-    ok: true,
-    bytes: body(bytes),
-    finalUrl: 'x',
-    contentType: 'application/json',
-  })
-
-  test('levels are skipped once the DID has used its time, and recorded as timeouts', async () => {
+describe('the levels of one DID', () => {
+  test('a slow DID Document and slow presentations leave out no level', async () => {
     const a = party(world, 'a.example')
-    const did = a.did
+    const service = {
+      id: `${a.did}#vpr-schemas-service-vtc-vp`,
+      type: 'LinkedVerifiablePresentation',
+      serviceEndpoint: ['https://a.example/vp.json', 'https://hung.example/vp.json'],
+    }
     const urls: string[] = []
-    let clock = 0
-    const doc = {
-      id: did,
-      service: [
-        {
-          id: `${did}#vpr-schemas-service-vtc-vp`,
-          type: 'LinkedVerifiablePresentation',
-          serviceEndpoint: ['https://a.example/vp.json'],
-        },
-      ],
-    }
-    const f = new MaterialFetcher({
-      height: 5,
-      state: async () => EMPTY_STATE,
-      concurrency: 4,
-      perHost: 4,
-      didBudgetMs: 30_000,
-      now: () => clock,
-      fetch: async (url) => {
-        urls.push(url)
-        clock += 31_000
-        return result(doc)
-      },
-    })
-    const out = await f.fetchDid(did)
-    expect(urls).toEqual([expect.stringContaining('/.well-known/did.json')])
-    expect(out.budgetExceeded).toBe(true)
-    expect(out.presentationUrls).toEqual(['https://a.example/vp.json'])
-    expect(
-      f
-        .records()
-        .map((r) => (r.ok ? 'ok' : r.error))
-        .sort()
-    ).toEqual(['TIMEOUT', 'ok'])
-  })
-
-  test('three levels of 10 seconds are within it', async () => {
-    const a = party(world, 'a.example')
-    const doc = {
-      id: a.did,
-      service: [
-        {
-          id: `${a.did}#vpr-schemas-service-vtc-vp`,
-          type: 'LinkedVerifiablePresentation',
-          serviceEndpoint: ['https://a.example/vp.json'],
-        },
-      ],
-    }
-    let clock = 0
-    const f = new MaterialFetcher({
-      height: 5,
-      state: async () => EMPTY_STATE,
-      concurrency: 4,
-      perHost: 4,
-      now: () => clock,
-      fetch: async (url) => {
-        clock += 10_000
-        return url.endsWith('did.json') ? result(doc) : result({ type: ['VerifiablePresentation'] })
-      },
+    const f = plain(async (url) => {
+      urls.push(url)
+      await sleep(100)
+      if (new URL(url).host === 'hung.example') return { ok: false, code: 'TIMEOUT' }
+      const body = url.endsWith('did.json') ? { id: a.did, service: [service] } : { type: ['VerifiablePresentation'] }
+      return { ok: true, bytes: Buffer.from(JSON.stringify(body)), finalUrl: url, contentType: null }
     })
     const out = await f.fetchDid(a.did)
-    expect(out.budgetExceeded).toBe(false)
-    expect(f.records().map((r) => r.ok)).toEqual([true, true])
+    expect(out.presentationUrls).toEqual(service.serviceEndpoint)
+    expect(urls).toHaveLength(3)
+    expect(f.records().map((r) => (r.ok ? 'ok' : r.error))).toEqual(['ok', 'ok', 'TIMEOUT'])
   })
 })
 

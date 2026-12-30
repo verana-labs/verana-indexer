@@ -32,6 +32,8 @@ export interface DigestRow {
   expires: string | null
   expiresNs: bigint | null
   source: 'STORE_DIGEST' | 'CREDENTIAL_ISSUANCE' | 'GENESIS'
+  // the attribute of store_digest; null for the other sources (L4034)
+  creationFee: { denom: string; amount: string } | null
   genesis: boolean
   createdHeight: number
   // index of the exchange record that created the row
@@ -190,6 +192,7 @@ export class M6Model {
       genesis: false,
       createdHeight: 0,
       anchorSeq: null,
+      creationFee: null,
       revoked: null,
       revokedHeight: null,
       revokedTx: null,
@@ -330,6 +333,7 @@ export class M6Model {
           expiresNs: a.expires ? parseNs(wholeSecond(a.expires)) : null,
           source: 'STORE_DIGEST',
           createdHeight: h,
+          creationFee: { denom: 'uvna', amount: a.creation_fee },
         })
         this.items.push(this.item(b, tx, mi, ev, 'DIGEST', row.digest, 'create', row.seq))
       } else if (ev.module === 'di' && ev.type === 'revoke_digest') {

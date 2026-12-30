@@ -26,7 +26,7 @@ export const shape = (object: string, body: unknown, optional: string[] = []): v
     optional: object === 'Corporation' ? [...optional, ...SPONSOR, 'delegate_count'] : optional,
   })
 
-export const DOCUMENT_KEYS = ['created', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']
+export const DOCUMENT_KEYS = ['created', 'creation_fee', 'digest_sri', 'gfv_id', 'id', 'language', 'modified', 'url']
 
 export function shapeVersion(version: { documents: Record<string, unknown>[] }): void {
   shape('GovernanceFrameworkVersion', version)

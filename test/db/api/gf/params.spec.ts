@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals'
 import { AC_PARAMS_ENTITY } from '../../../../src/modules/ac/params'
+import { CO_PARAMS_ENTITY } from '../../../../src/modules/co/params'
 import { CS_PARAMS_ENTITY } from '../../../../src/modules/cs/params'
+import { DE_PARAMS_ENTITY } from '../../../../src/modules/de/params'
+import { DI_PARAMS_ENTITY } from '../../../../src/modules/di/params'
 import { DS_PARAMS_ENTITY } from '../../../../src/modules/ds/params'
+import { EC_PARAMS_ENTITY } from '../../../../src/modules/ec/params'
 import { TD_PARAMS_ENTITY } from '../../../../src/modules/td/params'
 import { VS_PARAMS_ENTITY } from '../../../../src/modules/vs/params'
 import { XR_PARAMS_ENTITY } from '../../../../src/modules/xr/params'
@@ -11,7 +15,12 @@ import { shape } from './shape'
 
 jest.setTimeout(120000)
 
+const CO = { corporation_creation_fee: '11' }
+const EC = { ecosystem_creation_fee: '12' }
+const DE = { vs_account_fee_period: '2592000s' }
+const DI = { digest_creation_fee: '13' }
 const CS = {
+  credential_schema_creation_fee: '14',
   credential_schema_schema_max_size: '8192',
   credential_schema_issuer_grantor_accreditation_validity_period_max_days: 900,
   credential_schema_verifier_grantor_accreditation_validity_period_max_days: 901,
@@ -46,10 +55,10 @@ const DS = {
 }
 const XR = { twap_window: '3600s' }
 const VS = {
-  vs_registration_deposit: '1000',
-  ecosystem_creation_deposit: '5000',
+  vs_creation_fee: '1000',
   vid_rotation_max_transition: '604800s',
-  vs_account_fee_period: '2592000s',
+  vs_max_published_credentials: 100,
+  vs_max_document_size: null,
 }
 
 let w: GfWorld
@@ -58,6 +67,10 @@ beforeAll(async () => {
   await buildScenario(w)
   const ids: Record<string, number> = {}
   for (const [def, module, values] of [
+    [CO_PARAMS_ENTITY, 'co', CO],
+    [EC_PARAMS_ENTITY, 'ec', EC],
+    [DE_PARAMS_ENTITY, 'de', DE],
+    [DI_PARAMS_ENTITY, 'di', DI],
     [CS_PARAMS_ENTITY, 'cs', CS],
     [AC_PARAMS_ENTITY, 'ac', AC],
     [TD_PARAMS_ENTITY, 'td', TD],
@@ -69,7 +82,7 @@ beforeAll(async () => {
     await w.put(def, ids[module], 1, values)
   }
   // 12: the grace minimum and the pending decay rate change
-  await w.put(GF_PARAMS_ENTITY, 1, 12, { gf_acceptance_grace_min: '86400s' })
+  await w.put(GF_PARAMS_ENTITY, 1, 12, { gf_acceptance_grace_min: '86400s', gf_document_creation_fee: '15' })
   await w.put(TD_PARAMS_ENTITY, ids.td, 12, { ...TD, pending_tu_decay_rate: '0.020000000000000000' })
 }, 180000)
 afterAll(async () => w?.close())
@@ -83,7 +96,8 @@ describe('GF-QRY-5 params', () => {
     const reply = await w.get(GF, at(25))
     expect(reply.json).toEqual({
       block_height: '25',
-      params: { gf_acceptance_grace_min: '86400s' },
+      params: { gf_acceptance_grace_min: '86400s', gf_document_creation_fee: '15' },
+      vpr_id: 'vpr-gf',
       council_account: account(250),
       network_governance_framework_versions: ['1', '2'],
       ngf_acceptance_deadline: iso(DEADLINE_NETWORK),
@@ -118,6 +132,8 @@ describe('GF-QRY-5 params', () => {
 
 describe('INDEXER-QRY-8 network parameters', () => {
   const GROUPS = [
+    'corporation',
+    'ecosystem',
     'credential_schema',
     'accreditation',
     'trust_deposit',
@@ -125,18 +141,21 @@ describe('INDEXER-QRY-8 network parameters', () => {
     'native_denom',
     'exchange_rate',
     'delegation',
+    'digests',
     'verifiable_service',
     'network_fees',
     'network_governance',
     'governance_framework',
   ]
 
-  test('N2 the eleven groups with the fields of the table, in the encoding of their own methods', async () => {
+  test('L5678 N2 the fourteen groups with the fields of the table, in the encoding of their own methods', async () => {
     const reply = await w.get(NET, at(25))
     expect(reply.status).toBe(200)
     expect(Object.keys(reply.json).sort()).toEqual(['block_height', 'params'])
     expect(Object.keys(reply.json.params)).toEqual(GROUPS)
     expect(reply.json.params).toEqual({
+      corporation: CO,
+      ecosystem: EC,
       credential_schema: CS,
       accreditation: AC,
       trust_deposit: {
@@ -151,12 +170,9 @@ describe('INDEXER-QRY-8 network parameters', () => {
       distribution: DS,
       native_denom: { vna_total_supply: '1000000000' },
       exchange_rate: XR,
-      delegation: { vs_account_fee_period: '2592000s' },
-      verifiable_service: {
-        vs_registration_deposit: '1000',
-        ecosystem_creation_deposit: '5000',
-        vid_rotation_max_transition: '604800s',
-      },
+      delegation: DE,
+      digests: DI,
+      verifiable_service: VS,
       network_fees: { network_gas_price: TD.network_gas_price, max_gas_per_msg_type: TD.max_gas_per_msg_type },
       network_governance: {
         vpr_id: 'vpr-gf',
@@ -165,7 +181,7 @@ describe('INDEXER-QRY-8 network parameters', () => {
         ngf_acceptance_deadline: iso(DEADLINE_NETWORK),
         ngf_version: 2,
       },
-      governance_framework: { gf_acceptance_grace_min: '86400s' },
+      governance_framework: { gf_acceptance_grace_min: '86400s', gf_document_creation_fee: '15' },
     })
     shape('NetworkParams', reply.json.params)
   })
@@ -195,12 +211,10 @@ describe('INDEXER-QRY-8 network parameters', () => {
         network_gas_price: td.params.network_gas_price,
         max_gas_per_msg_type: td.params.max_gas_per_msg_type,
       })
-      expect(net.delegation.vs_account_fee_period).toBe(vs.params.vs_account_fee_period)
-      expect(net.verifiable_service.vs_registration_deposit).toBe(vs.params.vs_registration_deposit)
+      expect(net.verifiable_service).toEqual(vs.params)
       expect(net.governance_framework).toEqual(gf.params)
-      const { vpr_id: _vpr, ...rest } = net.network_governance
       const { block_height: _b, params: _p, ...gfRest } = gf
-      expect(rest).toEqual(gfRest)
+      expect(net.network_governance).toEqual(gfRest)
     }
   })
 

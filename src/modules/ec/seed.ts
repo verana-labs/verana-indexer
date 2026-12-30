@@ -1,6 +1,6 @@
 import { type Fields, type SeedCtx, type SeedRecord, type Trx, toRowNumber, type Version } from '../../core/types'
 import { type Json, text, timeOf } from '../_values'
-import { documentRecord, idOrNull, listIn, versionRecord } from '../co/seed'
+import { documentRecord, idOrNull, listIn, nullFrameworkExtras, versionRecord } from '../co/seed'
 import { versionsAtGenesis } from '../gf/first_genesis'
 import { ECOSYSTEM, ECOSYSTEM_TYPE } from './entities'
 import { closeVsRow, ECOSYSTEM_VS_HISTORY, openVsRow } from './vs_history'
@@ -22,9 +22,9 @@ function ecosystemRecord(e: Json, live: Version | null): SeedRecord {
     active_version: Number(e.active_version),
     acceptance_deadline: timeOf(e.acceptance_deadline),
   }
-  // The export has neither: an ecosystem the index already holds keeps its deposit, and its archive time while the
-  // flag is the same; one archived in the genesis has none
-  if (live === null) Object.assign(fields, { archived_at: null, deposit: null })
+  // The export has neither: an ecosystem the index already holds keeps its creation fee, and its archive time while
+  // the flag is the same; one archived in the genesis has none
+  if (live === null) Object.assign(fields, { archived_at: null, creation_fee: null })
   else fields.archived_at = live.fields.archived === archived ? (live.fields.archived_at as bigint | null) : null
   return { entityType: ECOSYSTEM_TYPE, key: text(e.id), fields }
 }
@@ -55,7 +55,9 @@ export async function seedEcosystems(appState: unknown, ctx: SeedCtx): Promise<S
   const documents = listIn(appState, 'gf', 'documents')
     .filter((d) => own.has(text(d.gfv_id)))
     .map((d) => documentRecord(d, genesisTimeNs, atGenesis))
-  return [...ecosystems, ...versions, ...documents]
+  const records = [...ecosystems, ...versions, ...documents]
+  await nullFrameworkExtras(records, ctx)
+  return records
 }
 
 interface Exported {

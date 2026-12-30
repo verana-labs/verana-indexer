@@ -65,13 +65,12 @@ const acceptanceRoute: RouteHook = async (ctx, entry): Promise<Routing> => {
   }
 }
 
-// A version of a framework (both owners null for the network); never deleted; the deadline is a hidden column
+// A version of a framework (both owners null for the network); never deleted
 export const GOVERNANCE_FRAMEWORK_VERSION: EntityDef = {
   type: GOVERNANCE_FRAMEWORK_VERSION_TYPE,
   table: 'governance_framework_version',
   key: { kind: 'chain_id', parts: ['id'], reusable: false },
   deletable: false,
-  hidden: ['acceptance_deadline'],
   fields: [
     stored('id', 'int8', encoders.int64, { source: 'event gfv_id' }),
     stored('ecosystem_id', 'int8', encoders.int64, {
@@ -120,6 +119,10 @@ export const GOVERNANCE_FRAMEWORK_DOCUMENT: EntityDef = {
     stored('modified', 'time', encoders.time('sub'), {
       nullable: true,
       source: 'block time of the last add that set url and digest_sri; null for a create or genesis document',
+    }),
+    stored('creation_fee', 'jsonb', encoders.json, {
+      nullable: true,
+      source: 'creation_fee of the add that created the document; null for a first or genesis document',
     }),
   ],
   route: gfdRoute,

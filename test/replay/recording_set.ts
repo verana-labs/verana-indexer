@@ -32,6 +32,19 @@ export interface RecordingSet {
   exportMeta: ExportMeta
 }
 
+// the first genesis names the id, else it is the chain id without its -<n> ending (L5749)
+export async function vprIdOf(file: string): Promise<string> {
+  const { chain_id, genesis } = await readHeader(file)
+  const state = (genesis as { app_state?: { gf?: { network_governance?: { vpr_id?: string } } } }).app_state
+  return state?.gf?.network_governance?.vpr_id || chain_id.replace(/-\d+$/, '')
+}
+
+// an export of the latest state names no height: it is the last signed one
+function exportMetaOf(file: string): ExportMeta {
+  const meta = JSON.parse(readFileSync(file, 'utf8')) as ExportMeta
+  return { ...meta, requested_height: meta.requested_height ?? meta.last_signed_height }
+}
+
 const attr = (ev: ChainEvent, key: string): string | undefined => ev.attributes.find((a) => a.key === key)?.value
 
 const cache = new Map<string, Promise<SegmentInfo>>()
@@ -92,7 +105,7 @@ export async function readRecordingSet(dir: string): Promise<RecordingSet> {
     seg1: await readSegment(path.join(dir, 'seg1.jsonl.gz')),
     seg2: await readSegment(path.join(dir, 'seg2.jsonl.gz')),
     exportFile,
-    exportMeta: JSON.parse(readFileSync(metaFile, 'utf8')) as ExportMeta,
+    exportMeta: exportMetaOf(metaFile),
   }
 }
 

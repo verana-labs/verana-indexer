@@ -23,17 +23,15 @@ export function seconds(text: string): string {
   return `${parts.reduce((sum, p) => sum + Number(p[1]) * UNIT_SECONDS[p[2]], 0)}s`
 }
 
-const DURATIONS = new Set([
-  'epoch_length',
-  'vid_rotation_max_transition',
-  'vs_account_fee_period',
-  'twap_window',
-  'unbonding_period',
-])
+const DURATIONS = new Set(['epoch_length', 'vid_rotation_max_transition', 'twap_window', 'unbonding_period'])
 
-function normalize(params: Record<string, unknown>): Record<string, unknown> {
+// the node gives them as uint64 text, the response as numbers
+const NUMBERS = new Set(['vs_max_published_credentials', 'vs_max_document_size'])
+
+export function normalize(params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(params)) out[name] = DURATIONS.has(name) ? seconds(String(value)) : value
+  for (const [name, value] of Object.entries(params))
+    out[name] = DURATIONS.has(name) ? seconds(String(value)) : NUMBERS.has(name) ? Number(value) : value
   return out
 }
 

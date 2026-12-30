@@ -16,6 +16,7 @@ export const MODULE_PARAMS = 'MODULE_PARAMS'
 const SQL: Record<ParamType, FieldDef['sql']> = {
   dec: 'text',
   uint64: 'text',
+  number: 'jsonb',
   uint32: 'int4',
   duration: 'text',
   bool: 'bool',
@@ -32,6 +33,7 @@ const duration: FieldEncoder = (v) => {
 const ENCODER: Record<ParamType, FieldEncoder> = {
   dec: encoders.dec18,
   uint64: encoders.int64,
+  number: encoders.json,
   uint32: encoders.int32,
   duration,
   bool: encoders.bool,
@@ -44,7 +46,7 @@ export const paramField = (p: ParamDef, source: string): FieldDef => ({
   ...(p.column ? { column: p.column } : {}),
   kind: 'stored',
   sql: SQL[p.type],
-  nullable: false,
+  nullable: p.type === 'number',
   encode: ENCODER[p.type],
   source,
 })

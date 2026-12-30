@@ -5,7 +5,8 @@ import https from 'node:https'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import type { FetchOptions, NameResolver } from '../../../../src/resolver/fetch/transport'
+import type { NameResolver } from '../../../../src/resolver/fetch/names'
+import type { FetchOptions } from '../../../../src/resolver/fetch/transport'
 
 export const PUBLIC_ADDRESS = '93.184.216.34'
 const NAMES = ['a.example', 'b.example', 'c.example', 'd.example', 'e.example', 'localhost']

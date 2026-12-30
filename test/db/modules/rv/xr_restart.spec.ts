@@ -3,7 +3,7 @@ import { buildRegistry } from '../../../../src/core/registry'
 import xr from '../../../../src/modules/xr'
 import { EXCHANGE_RATE, EXCHANGE_RATE_AUTHORIZATION } from '../../../../src/modules/xr/entities'
 import { XR_PARAMS_ENTITY } from '../../../../src/modules/xr/params'
-import { emptyBlocks, genesisDoc, MemorySource, SEC, T0 } from '../../../fixtures/core/apply/blocks'
+import { emptyBlocks, exportDoc, genesisDoc, MemorySource, SEC, T0 } from '../../../fixtures/core/apply/blocks'
 import { items, makeApplier, openStepDb } from '../../core/apply/helpers'
 import type { TestDb } from '../../core/harness'
 
@@ -42,12 +42,12 @@ const app = (rates: unknown[]) => ({
   },
 })
 const registry = () => buildRegistry([xr])
-const first = (state: unknown) =>
+const first = (state: object) =>
   makeApplier(t, new MemorySource(genesisDoc('test-1', 1, at(-5), state), emptyBlocks(1, 9, T0)), {
     registry: registry(),
   }).run()
-const restart = (state: unknown, time = at(60)) =>
-  makeApplier(t, new MemorySource(genesisDoc('test-2', 10, time, state), emptyBlocks(10, 3, time + SEC, 'test-2')), {
+const restart = (state: object, time = at(60)) =>
+  makeApplier(t, new MemorySource(exportDoc('test-2', 10, time, state), emptyBlocks(10, 3, time + SEC, 'test-2')), {
     registry: registry(),
   }).run()
 

@@ -6,7 +6,7 @@ import { genesisKind } from '../../../../src/core/genesis/kind'
 import { loadGenesis, parseGenesis } from '../../../../src/core/genesis/loader'
 import { continuityFailures } from '../../../../src/core/genesis/restart'
 import { collectRecords, genesisMsg, sameState, unseededKeys } from '../../../../src/core/genesis/seed'
-import { resolveVprId, vprIdOfAppState } from '../../../../src/core/genesis/vpr_id'
+import { resolveVprId, vprIdFromChainId, vprIdOfAppState } from '../../../../src/core/genesis/vpr_id'
 import { NUMERIC_ENTITY } from '../../../fixtures/entities'
 
 describe('genesis kind', () => {
@@ -20,17 +20,29 @@ describe('genesis kind', () => {
 })
 
 describe('vpr_id', () => {
-  test('D11 app_state value, else configured, else the fallback', () => {
-    expect(resolveVprId({ vpr_id: 'a' }, 'b', 'c')).toBe('a')
-    expect(resolveVprId({}, 'b', 'c')).toBe('b')
-    expect(resolveVprId({}, '', 'c')).toBe('c')
-    expect(resolveVprId({}, undefined, 'c')).toBe('c')
+  const gf = (id: unknown) => ({ gf: { network_governance: { vpr_id: id } } })
+
+  test('L5749 the app_state value is used whatever the chain id', () => {
+    expect(resolveVprId(gf('verana-main'), 'vna-1')).toBe('verana-main')
   })
 
-  test('read from the places a node could carry it', () => {
-    expect(vprIdOfAppState({ global_variables: { vpr_id: 'g' } })).toBe('g')
-    expect(vprIdOfAppState({ gf: { network_governance: { vpr_id: 'n' } } })).toBe('n')
+  test('L5749 it is read from gf.network_governance only', () => {
+    expect(vprIdOfAppState(gf('n'))).toBe('n')
+    expect(vprIdOfAppState({ vpr_id: 'a', global_variables: { vpr_id: 'g' } })).toBeNull()
+    expect(vprIdOfAppState(gf(''))).toBeNull()
     expect(vprIdOfAppState({ gf: {} })).toBeNull()
+  })
+
+  test.each([
+    ['vna-testnet-1', 'vna-testnet'],
+    ['x-12', 'x'],
+    ['x-01', 'x-01'],
+    ['x-0', 'x-0'],
+    ['x', 'x'],
+    ['a-1-2', 'a-1'],
+  ])('a first genesis without vpr_id derives it as the node does: %s', (chainId, expected) => {
+    expect(vprIdFromChainId(chainId)).toBe(expected)
+    expect(resolveVprId(gf(''), chainId)).toBe(expected)
   })
 })
 

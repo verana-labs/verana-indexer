@@ -19,7 +19,7 @@ export interface MsgUpdateParams {
   params?:
     | Params
     | undefined;
-  /** keys names the parameters to update; the module owns none, so any key aborts. */
+  /** keys names the parameters to update, by their field name in params. */
   keys: string[];
 }
 

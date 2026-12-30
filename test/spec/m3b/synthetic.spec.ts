@@ -291,6 +291,8 @@ describe('a restart whose genesis adds and changes governance framework rows', (
         'ECOSYSTEM_ACCEPTANCE/10/28',
         'GOVERNANCE_FRAMEWORK_DOCUMENT/6',
         `GOVERNANCE_FRAMEWORK_DOCUMENT/${NEW_DOC}`,
+        // the version in force whose subject deadline the export changes
+        'GOVERNANCE_FRAMEWORK_VERSION/1',
         `GOVERNANCE_FRAMEWORK_VERSION/${NEW_NGF}`,
         'NETWORK_GOVERNANCE/network',
       ].sort()

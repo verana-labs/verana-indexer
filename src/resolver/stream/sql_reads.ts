@@ -1,23 +1,33 @@
 // The recorder's reads over the versioned tables at one block
 
 import { countersAt } from '../../api/exchange/counters'
+import { encodeDec18 } from '../../core/encode'
 import { pgArray } from '../../core/pg_array'
 import type { Db } from '../../core/types'
 import { StateReads } from '../../modules/ac/derived'
-import { decimalOfText } from '../../modules/td/decimal'
 import { createResolver } from '../eval'
 import type { EvalContext } from '../eval/types'
+import { parseDidDocument } from '../material/did_document'
 import { inForce, type StatePoint } from '../state/loader'
 import { SqlStateReader } from '../state/reader'
 import { ns } from '../values'
 import type { ServiceTerms, StatMembers, StreamReads, StreamView } from './types'
 
 type Row = Record<string, unknown>
+type Framework = {
+  version: number
+  activeSince: string | null
+  acceptanceDeadline: string | null
+  documents: unknown[]
+}
 
 const idText = (v: unknown): string => String(v)
 const num = (v: unknown): number => Number(v)
-const dec = (v: unknown): string => decimalOfText(String(v))
+const dec = (v: unknown): string => encodeDec18(String(v))
 const nsText = (v: unknown): string | null => ns(v)?.toString() ?? null
+
+const active = (versions: Framework[] | undefined, owner: Row): Framework | undefined =>
+  versions?.find((v) => v.version === num(owner.active_version))
 
 const byId = (a: Row, b: Row): number => {
   const x = BigInt(idText(a.entry_id))
@@ -57,7 +67,7 @@ export class SqlStreamReads implements StreamReads {
 
   async corporationVsId(corporationId: string): Promise<string | null> {
     const r = (await this.rows('corporation_v').where('entry_id', corporationId).first('vs_id')) as Row | undefined
-    return r ? idText(r.vs_id) : null
+    return r && r.vs_id !== null ? idText(r.vs_id) : null
   }
 
   async accreditationVs(id: string): Promise<string | null> {
@@ -66,8 +76,11 @@ export class SqlStreamReads implements StreamReads {
   }
 
   // versions of a governance framework owner with their documents
-  private async frameworks(column: 'corporation_id' | 'ecosystem_id', ids: string[]): Promise<Map<string, unknown[]>> {
-    const out = new Map<string, unknown[]>(ids.map((i) => [i, []]))
+  private async frameworks(
+    column: 'corporation_id' | 'ecosystem_id',
+    ids: string[]
+  ): Promise<Map<string, Framework[]>> {
+    const out = new Map<string, Framework[]>(ids.map((i) => [i, []]))
     if (ids.length === 0) return out
     const versions = (await this.rows('governance_framework_version_v')
       .whereRaw(`${column} = ANY(?::int8[])`, [pgArray(ids)])
@@ -95,7 +108,7 @@ export class SqlStreamReads implements StreamReads {
     if (!c) return null
     if (deposit) {
       const d = (await this.rows('trust_deposit_v').where('entry_id', corporationId).first()) as Row | undefined
-      return d ? { tu: dec(d.tu), fiatCost: dec(d.fiat_cost) } : null
+      return { tu: dec(d?.tu ?? 0), fiatCost: dec(d?.fiat_cost ?? 0) }
     }
     const [frameworks, accepted, td] = await Promise.all([
       this.frameworks('corporation_id', [corporationId]),
@@ -106,19 +119,18 @@ export class SqlStreamReads implements StreamReads {
       this.rows('trust_deposit_v').where('entry_id', corporationId).first() as Promise<Row | undefined>,
     ])
     return {
-      vsId: idText(c.vs_id),
+      vsId: c.vs_id === null ? null : idText(c.vs_id),
       sponsorCorporationId: c.sponsor_corporation_id === null ? null : idText(c.sponsor_corporation_id),
       activeVersion: num(c.active_version),
       acceptedNgfVersion: num(c.accepted_ngf_version),
-      governanceFramework: frameworks.get(corporationId),
+      governanceFramework: active(frameworks.get(corporationId), c),
       acceptances: accepted.map((a) => ({ ecosystemId: idText(a.ecosystem_id), version: num(a.version) })),
-      deposit: td
-        ? {
-            unrepaidSlash: dec(td.unrepaid_slash),
-            slashCount: num(td.slash_count),
-            excluded: td.excluded === true,
-          }
-        : null,
+      // none before the first mint, which changes none of these
+      deposit: {
+        unrepaidSlash: dec(td?.unrepaid_slash ?? 0),
+        slashCount: num(td?.slash_count ?? 0),
+        excluded: td?.excluded === true,
+      },
     }
   }
 
@@ -251,10 +263,12 @@ export class SqlStreamReads implements StreamReads {
       vsId: idText(e.vs_id),
       archived: e.archived === true,
       activeVersion: num(e.active_version),
-      governanceFramework: frameworks.get(idText(e.entry_id)),
+      governanceFramework: active(frameworks.get(idText(e.entry_id)), e),
       schemas: schemas
         .filter((s) => idText(s.ecosystem_id) === idText(e.entry_id))
-        .map(({ valid_from: _f, valid_to: _t, modified: _m, ...rest }) => JSON.parse(JSON.stringify(rest))),
+        .map(({ valid_from: _f, valid_to: _t, modified: _m, root_accreditation_ids: _r, ...rest }) =>
+          JSON.parse(JSON.stringify(rest))
+        ),
     }))
   }
 
@@ -325,6 +339,20 @@ export class SqlStreamReads implements StreamReads {
       spendLimit: (r.spend_limit as ServiceTerms['spendLimit']) ?? [],
       feeSpendLimit: (r.fee_spend_limit as ServiceTerms['feeSpendLimit']) ?? [],
     }
+  }
+
+  async verificationMethods(did: string): Promise<{ id: string; digestSri: string | null }[]> {
+    const { rows } = (await this.db.raw(
+      `SELECT b.bytes FROM did_evaluation_v e
+       JOIN resolver_artifact a ON a.id = e.did_document_artifact_id
+       JOIN resolver_blob b ON b.sha256 = a.blob_sha256
+       WHERE e.did = ? AND ${this.live('e')}`,
+      [did]
+    )) as { rows: Row[] }
+    const doc = rows.length > 0 ? parseDidDocument(rows[0].bytes as Uint8Array, did) : null
+    return [...(doc?.methods.values() ?? [])]
+      .map((m) => ({ id: m.id, digestSri: m.digestSri ?? null }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   }
 
   async digestDids(digest: string): Promise<string[]> {

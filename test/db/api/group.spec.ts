@@ -294,6 +294,18 @@ describe('council scenario', () => {
       expect(closed?.decision).toBeNull()
     })
 
+    test('an accepted proposal whose execution failed is final: no earliest execution', async () => {
+      const result = (value: string) =>
+        s.t.db('group_proposal_v').where('entry_id', '1').update({ executor_result: value })
+      await result('PROPOSAL_EXECUTOR_RESULT_FAILURE')
+      try {
+        const closed = (await list('?council=true')).find((p) => p.id === '1')
+        expect(closed).toMatchObject({ status: 'PROPOSAL_STATUS_ACCEPTED', earliest_execution: null })
+      } finally {
+        await result('PROPOSAL_EXECUTOR_RESULT_NOT_RUN')
+      }
+    })
+
     test('pagination: limit, min_id, max_id, empty range', async () => {
       expect(ids(await list('?limit=2'))).toEqual(['11', '10'])
       expect(ids(await list('?max_id=10'))).toEqual(['3', '1'])

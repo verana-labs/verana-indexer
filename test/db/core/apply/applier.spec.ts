@@ -51,10 +51,10 @@ describe('genesis seeding', () => {
       kind: 'FIRST',
       initial_height: '1',
       last_height: null,
-      vpr_id: 'test-1',
+      vpr_id: 'test',
     })
     expect(await state(t.db)).toMatchObject({
-      vpr_id: 'test-1',
+      vpr_id: 'test',
       history_complete: true,
       processed_height: '3',
       chain_applied_height: '3',
@@ -62,9 +62,13 @@ describe('genesis seeding', () => {
   })
 
   test('R161 a first sync from an exported genesis reports history_complete false', async () => {
-    const exported = { fx: { single: 'x' }, td: { network_gas_price_native: '0.25' } }
+    const exported = {
+      fx: { single: 'x' },
+      td: { network_gas_price_native: '0.25' },
+      gf: { network_governance: { vpr_id: 'vpr-a' } },
+    }
     const source = new MemorySource(genesisDoc('test-2', 10, G_TIME, exported), emptyBlocks(10, 2, T0, 'test-2'))
-    await makeApplier(t, source, { vprId: 'vpr-a' }).run()
+    await makeApplier(t, source).run()
     expect(await t.db('segments').first()).toMatchObject({ kind: 'EXPORTED', vpr_id: 'vpr-a' })
     expect(await state(t.db)).toMatchObject({ history_complete: false, vpr_id: 'vpr-a' })
   })

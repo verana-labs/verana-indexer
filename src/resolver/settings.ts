@@ -33,7 +33,7 @@ export function resolverSettings(env: NodeJS.ProcessEnv = process.env): Resolver
       .split(/[\s,]+/)
       .filter((h) => h !== '')
       .map((h) => h.toLowerCase()),
-    fetchConcurrency: int(env.RESOLVER_FETCH_CONCURRENCY, 32),
-    fetchPerHost: int(env.RESOLVER_FETCH_PER_HOST, 4),
+    fetchConcurrency: int(env.RESOLVER_FETCH_CONCURRENCY, 64),
+    fetchPerHost: int(env.RESOLVER_FETCH_PER_HOST, 16),
   }
 }

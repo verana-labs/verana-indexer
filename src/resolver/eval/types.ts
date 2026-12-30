@@ -47,6 +47,7 @@ export type FailureCode =
   | 'IDENTITY_CREDENTIAL_NOT_ALLOWED'
   | 'CORPORATION_MISMATCH'
   | 'DID_DOCUMENT_NOT_FETCHED'
+  | 'DID_METHOD_NOT_ALLOWED'
   | 'NOT_A_DID'
 
 export interface Failure {
@@ -118,6 +119,8 @@ export interface EcosystemRow {
 export interface ProofKey {
   verificationMethod: string
   digestSri: string
+  expires: string | null
+  revoked: string | null
 }
 
 // What a proof checked at the re-evaluation left: ok true or false, null when it could not be checked.
@@ -150,8 +153,9 @@ export interface VtjscListing {
   schemaId: string
   digestSriMatches: boolean
   issuer: string
-  proofFailure: 'VTJSC_SIGNATURE_INVALID' | 'DID_DOCUMENT_NOT_FETCHED' | null
-  verificationMethod: VerificationMethodRef | null
+  proofFailure: 'VTJSC_SIGNATURE_INVALID' | 'DID_DOCUMENT_NOT_FETCHED' | 'DID_METHOD_NOT_ALLOWED' | null
+  // one per proof; null when a proof did not verify
+  verificationMethods: VerificationMethodRef[] | null
   error: FetchError | null
 }
 
@@ -163,24 +167,30 @@ export interface PresentationRow {
   fetchedAtBlock: number | null
   fetchedAtTime: Ns | null
   signatureValid: boolean | null
+  // the verification methods its proofs verified with; null when it was not fetched or did not verify
+  proofKeys: ProofKey[] | null
   error: FetchError | null
   // the credentials of the evaluation it carries (those disregarded are not among them)
   credentialKeys: string[]
-  // the ids of every credential it carries, those disregarded included; empty when it is not signed
+  // the ids of every credential it carries, those disregarded included; empty when it was not fetched
   credentialIds: (string | null)[]
   // the credentials it carries that are disregarded for a `validFrom` later than its fetch
-  notYetValid: { id: string | null; validFrom: Ns }[]
+  notYetValid: { id: string | null; digestSri: string; validFrom: Ns; vtjscUrl: string | null }[]
 }
 
+// A service entry of a DID Document with every member it has
 export interface ServiceEntry {
   id: string
   type: string | string[]
   serviceEndpoint: unknown
+  [member: string]: unknown
 }
 
 export interface CredentialRow {
   // JCS canonical identity of the credential
   key: string
+  // SHA-384 of the JCS form as carried, as `sha384-<base64>`
+  digestSri: string
   id: string | null
   container: 'W3C_VTC' | 'OTHER'
   // null when the credential has no issuer
@@ -285,6 +295,8 @@ export interface StateReader {
   schema(id: string): Promise<SchemaRow | null>
   // the stored `json_schema` of a schema at H; null when there is none
   jsonSchema(id: string): Promise<string | null>
+  // the kept result of check 3 of a credential under a `json_schema`; null when there is none
+  conformance(credentialKey: string, jsonSchema: string): Promise<boolean | null>
   ecosystem(id: string): Promise<EcosystemRow | null>
   vtjsc(url: string): Promise<VtjscRow | null>
   // the ids of the ecosystems the DID identifies at H, archived ones included, ascending

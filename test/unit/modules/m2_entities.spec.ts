@@ -90,7 +90,9 @@ describe('M2 entity definitions', () => {
       for (const row of registry.get(object) ?? []) {
         if (row.owner !== 'M2' || row.field.includes('.')) continue
         const f = def.fields.find((x) => x.name === row.field)
-        expect({ object, field: row.field, kind: f?.kind }).toEqual({ object, field: row.field, kind: row.kind })
+        // derived by the spec, kept as a column of the corporation
+        const kind = object === 'Corporation' && row.field === 'creation_fee' ? 'stored' : row.kind
+        expect({ object, field: row.field, kind: f?.kind }).toEqual({ object, field: row.field, kind })
       }
     }
     // derived by the spec, kept as columns so that a list page and its filter need no item scan
@@ -121,10 +123,11 @@ describe('modules of M2', () => {
     for (const name of ['co', 'vs', 'group', 'poa']) expect(byName.has(name)).toBe(true)
     expect(byName.get('group')?.entities.map((e) => e.type)).toEqual(['GROUP', 'GROUP_PROPOSAL'])
     expect(byName.get('poa')?.entities.map((e) => e.type)).toEqual(['VALIDATOR'])
-    expect(byName.get('co')?.entities.map((e) => e.type)).toEqual(['CORPORATION'])
+    expect(byName.get('co')?.entities.map((e) => e.type)).toEqual(['MODULE_PARAMS', 'CORPORATION'])
     expect(Object.keys(byName.get('co')?.handlers ?? {}).sort()).toEqual([
       'co/create_corporation',
       'co/update_corporation',
+      'co/update_module_parameters',
     ])
     expect(Object.keys(byName.get('poa')?.handlers ?? {}).sort()).toEqual([
       'poa/add_validator',

@@ -162,3 +162,51 @@ describe('fetches written ahead of the commit', () => {
     expect(await snapshot(crashed.db)).toEqual(await snapshot(clean.db))
   })
 })
+
+describe('vs_max_document_size at the block of the fetch (IDX-VT-FETCH-5)', () => {
+  const version = (t: Db, validFrom: string, validTo: string | null, size: number | null) =>
+    t.db('module_params_vs_v').insert({
+      entry_id: '1',
+      valid_from: validFrom,
+      valid_to: validTo,
+      vid_rotation_max_transition: '0s',
+      vs_creation_fee: '0',
+      vs_max_document_size: size === null ? null : JSON.stringify(size),
+    })
+  const errors = async (t: Db) => {
+    const trx = await t.db.transaction()
+    const runner = new ResolverRunner(t.db, hooks(world.fetchFn(), Number.MAX_SAFE_INTEGER))
+    const prepared = await runner.prepare(10)
+    await runner.commit(trx, 10, prepared)
+    await trx.commit()
+    const rows = await t.db('resolver_artifact').where('kind', 'LINKED_VP').select('error')
+    return [...new Set(rows.map((r) => r.error))]
+  }
+  // each presentation is about 100 KiB
+  type Version = [from: string, to: string | null, size: number | null]
+  test.each<[string, Version[], (string | null)[]]>([
+    ['null is 1,048,576', [['1', null, null]], [null]],
+    ['the genesis value', [['1', null, 50 * KIB]], ['TOO_LARGE']],
+    [
+      'another value from initial_height after a restart',
+      [
+        ['1', '10', 50 * KIB],
+        ['10', null, 300 * KIB],
+      ],
+      [null],
+    ],
+    [
+      'a change after the block does not apply',
+      [
+        ['1', '11', 300 * KIB],
+        ['11', null, 50 * KIB],
+      ],
+      [null],
+    ],
+  ])('%s', async (_, versions, expected) => {
+    const a = publish()
+    await prepare(clean, a.did)
+    for (const [from, to, size] of versions) await version(clean, from, to, size)
+    expect(await errors(clean)).toEqual(expected)
+  })
+})

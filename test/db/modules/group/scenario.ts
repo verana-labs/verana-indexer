@@ -114,7 +114,10 @@ export async function baseState(over: Record<string, unknown> = {}): Promise<Rec
   }
   state.co = { ...((state.co as Record<string, unknown>) ?? {}), corporations: [] }
   state.vs = { ...((state.vs as Record<string, unknown>) ?? {}), verifiable_services: [] }
-  return { ...state, ...over }
+  // an override replaces the state of a module, not its params
+  for (const [module, next] of Object.entries(over))
+    state[module] = { ...(state[module] as object), ...(next as object) }
+  return state
 }
 
 export interface Scenario {

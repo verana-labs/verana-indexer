@@ -274,8 +274,8 @@ describe('EVAL-6: the holder relationship', () => {
     expect(p.evidence.holderAccreditationId).toBe('20')
   })
 
-  // L5868, L5920: only the entries check 10 does not exclude enter expiresAtTime; when none is left, the credential
-  // has no passing entry and the past date of an entry that passed check 9 until then applies
+  // L5940, L6035: only the entries check 10 does not exclude enter expiresAtTime, and an exclusion gives no date; the
+  // past date of an entry that passed check 9 until then applies only when none passes it
   describe('expiresAtTime: the entries check 10 does not exclude', () => {
     const excluded = (s: State, id: string): void => {
       ;(s.accreditations.find((a) => a.id === id) as any).excludedAbove = true
@@ -307,7 +307,7 @@ describe('EVAL-6: the holder relationship', () => {
       at((await probe(s)).expiresAtTime, null)
     })
 
-    it('every passing entry excluded: none passes, so no future date, and the past end of an entry that ended', async () => {
+    it('every passing entry excluded: no date, whatever another entry that ended says', async () => {
       const s = holderWorld({ effectiveUntil: T(400) })
       second(s, { effectiveUntil: T(300) })
       excluded(s, '20')
@@ -318,7 +318,7 @@ describe('EVAL-6: the holder relationship', () => {
       s.accreditations.push(
         mkAccreditation('22', '4', '3', 'HOLDER', { validatorAccreditationId: '10', effectiveUntil: T(95) })
       )
-      at((await probe(s)).expiresAtTime, T(95))
+      at((await probe(s)).expiresAtTime, null)
     })
   })
 
@@ -349,6 +349,15 @@ describe('EVAL-6: the holder relationship', () => {
     const out = await probe(t)
     expect(out.failure.code).toBe('HOLDER_NOT_RECOGNIZED')
     at(out.expiresAtTime, T(90))
+  })
+
+  it('an entry that ended at or before the issuance never passed check 9: it gives no date', async () => {
+    for (const deletedHeight of [45, 50]) {
+      const p = await probe(holderWorld({ deleted: true, deletedHeight, endReason: 'REVOKED' }))
+      expect(p.failure.code).toBe('HOLDER_NOT_RECOGNIZED')
+      at(p.expiresAtTime, null)
+    }
+    at((await probe(holderWorld({ deleted: true, deletedHeight: 51, endReason: 'REVOKED' }))).expiresAtTime, T(51))
   })
 
   it('any other holder_onboarding_mode: holderAccreditationId null and the check passes', async () => {

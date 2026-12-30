@@ -116,9 +116,9 @@ describe('Get Entity History (L5420-5460)', () => {
       attributes: {},
       previous: {},
     })
-    expect(r.json.activity[0].changes).toMatchObject({ vs_registration_deposit: '0' })
+    expect(r.json.activity[0].changes).toMatchObject({ vs_creation_fee: '0' })
     expect(r.json.activity[1]).toMatchObject({ origin: 'PROPOSAL', height: '37' })
-    expect(r.json.activity[1].previous).toEqual({ vs_registration_deposit: '0' })
+    expect(r.json.activity[1].previous).toEqual({ vs_creation_fee: '0' })
   })
 
   test('P12 items of other keys and other types are not in the timeline', async () => {
@@ -236,7 +236,7 @@ describe('Get Entity History errors (B46, A16)', () => {
       ['VALIDATOR', '7'],
       ['EPOCH', '-1'],
       ['EPOCH', '00'],
-      ['MODULE_PARAMS', 'co'],
+      ['MODULE_PARAMS', 'poa'],
       ['MODULE_PARAMS', 'VS'],
       ['NETWORK_GOVERNANCE', 'net'],
       ['DIGEST', 'abc'],
