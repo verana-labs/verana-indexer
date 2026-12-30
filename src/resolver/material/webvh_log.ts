@@ -1,11 +1,11 @@
 // Verification of a did:webvh 1.0 log and its witness file, in one pass whose cost grows with their size
 
 import { Buffer } from 'node:buffer'
-import { createHash, type KeyObject, verify } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { parseBody } from './body'
 import { isObject, jcs, parseDateTimeStamp } from './canonical'
 import { pace } from './pacer'
-import { base58Decode, ed25519KeyObject, publicKeyOf } from './proof'
+import { base58Decode, type Ed25519Key, ed25519KeyOf, publicKeyOf, verifyEd25519 } from './proof'
 import { parseWebvhDid, SCID } from './webvh_did'
 
 const METHOD = 'did:webvh:1.0'
@@ -72,14 +72,14 @@ function multihash(text: string): string {
   return out
 }
 
-type Keys = Map<string, KeyObject | null>
+type Keys = Map<string, Ed25519Key | null>
 
 // The Ed25519 key of a Multikey, null for anything else
-function ed25519Key(multikey: string, keys: Keys): KeyObject | null {
+function ed25519Key(multikey: string, keys: Keys): Ed25519Key | null {
   let key = keys.get(multikey)
   if (key === undefined) {
     const raw = publicKeyOf({ id: '', type: 'Multikey', publicKeyMultibase: multikey })
-    key = raw?.type === 'Ed25519' ? ed25519KeyObject(raw.bytes) : null
+    key = raw?.type === 'Ed25519' ? ed25519KeyOf(raw.bytes) : null
     keys.set(multikey, key)
   }
   return key
@@ -97,7 +97,16 @@ function signedBy(proof: Record<string, unknown>, documentHash: Buffer, multikey
     const key = ed25519Key(multikey, keys)
     if (!key) return false
     const data = Buffer.concat([sha256(jcs(options)), documentHash])
-    return verify(null, data, key, base58Decode(proofValue.slice(1)))
+    return verifyEd25519(base58Decode(proofValue.slice(1)), data, key)
+  } catch {
+    return false
+  }
+}
+
+// URL.canParse of Node 22 can refuse a valid URL with characters outside ASCII
+function isUrl(text: string): boolean {
+  try {
+    return Boolean(new URL(text))
   } catch {
     return false
   }
@@ -154,7 +163,7 @@ async function parametersOf(raw: unknown, first: boolean, keys: Keys): Promise<S
   if (updateKeys !== undefined) out.updateKeys = new Set(await strings(updateKeys, (k) => UPDATE_KEY.test(k)))
   if (nextKeyHashes !== undefined) out.nextKeyHashes = new Set(await strings(nextKeyHashes, () => true))
   if (witness !== undefined) out.witness = await witnessList(witness, keys)
-  if (watchers !== undefined) await strings(watchers, (url) => URL.canParse(url))
+  if (watchers !== undefined) await strings(watchers, isUrl)
   if (portable !== undefined) {
     check(portable === null || typeof portable === 'boolean')
     check(first || portable !== true)

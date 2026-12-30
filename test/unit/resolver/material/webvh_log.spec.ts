@@ -147,6 +147,11 @@ describe('parameters', () => {
     await ok(firstEntry({ ttl: 0, watchers: ['https://w.example/x'] }))
     await ok(firstEntry({ ttl: 2 ** 31 }))
   })
+
+  test('watchers with characters outside ASCII', async () => {
+    const watchers = Array.from({ length: 20_000 }, (_, i) => `https://wächter.example/${i}`)
+    await ok(firstEntry({ watchers }))
+  })
 })
 
 describe('proofs', () => {
@@ -190,6 +195,18 @@ describe('proofs', () => {
     await bad(nextEntry(rotated, {}, { by: [log.key] }))
     await bad(nextEntry(log, { updateKeys: [next.multibase] }, { by: [next] }))
     await bad(nextEntry(nextEntry(log, { updateKeys: [] }), {}))
+  })
+
+  test('an update key of small order signs nothing', async () => {
+    const point = Buffer.from(`01${'00'.repeat(31)}`, 'hex')
+    const multibase = `z${b58encode(Buffer.concat([Buffer.from([0xed, 1]), point]))}`
+    const { entries } = firstEntry({ updateKeys: [multibase] })
+    const forged = {
+      ...entries[0].proof[0],
+      verificationMethod: `did:key:${multibase}#${multibase}`,
+      proofValue: `z${b58encode(Buffer.concat([point, Buffer.alloc(32)]))}`,
+    }
+    await bad([{ ...entries[0], proof: [forged] }])
   })
 })
 

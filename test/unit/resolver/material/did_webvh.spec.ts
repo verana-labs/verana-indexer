@@ -282,7 +282,7 @@ describe('the fetch limits of a did:webvh', () => {
     }
     expect(await slow(2000)).toBe('TIMEOUT')
     expect(await slow(6000)).toBe('ok')
-  })
+  }, 20_000)
 })
 
 describe('a did:webvh in the material', () => {

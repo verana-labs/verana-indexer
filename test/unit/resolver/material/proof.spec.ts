@@ -591,24 +591,70 @@ describe('key forms', () => {
   })
 })
 
-// RFC 8032, 5.1.3 and 5.1.7: R and S that verify under these keys need no private key
-describe('an Ed25519 key of small order or in another encoding', () => {
-  const identity = Buffer.from(`01${'00'.repeat(31)}`, 'hex')
-  const above = Buffer.from(`ee${'ff'.repeat(30)}7f`, 'hex')
-  const signed = Buffer.from(`01${'00'.repeat(30)}80`, 'hex')
+// RFC 8032, 5.1.3 and 5.1.7: with such a key, R and S that verify need no private key
+describe('an Ed25519 point of small order', () => {
+  // every encoding of the eight points: seven values of y, each without and with the sign bit
+  const points = [
+    '00'.repeat(32),
+    `01${'00'.repeat(31)}`,
+    '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+    'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+    `ec${'ff'.repeat(30)}7f`,
+    `ed${'ff'.repeat(30)}7f`,
+    `ee${'ff'.repeat(30)}7f`,
+  ].flatMap((hex) => {
+    const [bare, signed] = [Buffer.from(hex, 'hex'), Buffer.from(hex, 'hex')]
+    signed[31] |= 0x80
+    return [bare, signed]
+  })
+  // the base point plus each of the eight: R of a forged signature with S = 1
+  const shifted = [
+    '5866666666666666666666666666666666666666666666666666666666666666',
+    'da99e28ba529cdde35a25fba9059e78ecaee239f99755b9b1aa4f65df00803e2',
+    '5252cc0a7f208133b620acbd4537eba2a4123bf0a8c2e4f980c3b31bb69765ea',
+    '98519eadf35b995233b51b5cd23e9cc5a28b639b5a4af0ec903cb960d81b7819',
+    '9599999999999999999999999999999999999999999999999999999999999999',
+    '13661d745ad63221ca5da0456fa618713511dc60668aa464e55b09a20ff7fc1d',
+    '9bad33f580df7ecc49df5342bac8145d5bedc40f573d1b067f3c4ce449689a15',
+    '55ae61520ca466adcc4ae4a32dc1633a5d749c64a5b50f136fc3469f27e487e6',
+  ].map((hex) => Buffer.from(hex, 'hex'))
+  const verdict = async (raw: Uint8Array, options: Json, signature: Uint8Array) => {
+    const vm = { id: VM, type: 'Multikey', publicKeyMultibase: mbEncode(Buffer.concat([Buffer.from([0xed, 1]), raw])) }
+    const proof = { ...options, proofValue: mbEncode(signature) }
+    return (await verifyDocument({ ...UNSECURED, proof }, listing(vm), CREDENTIAL)).code
+  }
 
-  test.each([
-    ['the identity', identity, identity],
-    ['the identity as p + 1', above, identity],
-    ['the identity with a sign', signed, identity],
-    ['R as p + 1', identity, above],
-  ])('%s verifies nothing', async (_name, key, r) => {
-    const vm = { id: VM, type: 'Multikey', publicKeyMultibase: mbEncode(Buffer.concat([Buffer.from([0xed, 1]), key])) }
-    const proof = {
-      ...optionsOf('eddsa-jcs-2022'),
-      proofValue: mbEncode(Buffer.concat([r, Buffer.alloc(32)])),
+  test('as the key verifies nothing', async () => {
+    const [zero, one] = [Buffer.alloc(32), Buffer.alloc(32)]
+    one[0] = 1
+    const forged = [...points.map((r) => Buffer.concat([r, zero])), ...shifted.map((r) => Buffer.concat([r, one]))]
+    const codes = new Set<string>()
+    for (const key of points) {
+      for (const signature of forged) {
+        for (let nonce = 0; nonce < 16; nonce++) {
+          codes.add(await verdict(key, { ...optionsOf('eddsa-jcs-2022'), nonce: `${nonce}` }, signature))
+        }
+      }
     }
-    expect((await verifyDocument({ ...UNSECURED, proof }, listing(vm), CREDENTIAL)).code).toBe('SIGNATURE_INVALID')
+    expect([...codes]).toEqual(['SIGNATURE_INVALID'])
+  })
+
+  test('as the R of a signature by the key itself verifies nothing', async () => {
+    const key = createKey('ed25519', 'small')
+    const raw = base58Decode(key.multibase.slice(1)).slice(2)
+    const options = optionsOf('eddsa-jcs-2022')
+    const data = hashData('sha256', options)
+    expect(await verdict(raw, options, nodeSign(null, data, key.privateKey))).toBe('OK')
+
+    const number = (bytes: Uint8Array) => BigInt(`0x${Buffer.from(bytes).reverse().toString('hex')}`)
+    const sha512 = (...parts: Uint8Array[]) => createHash('sha512').update(Buffer.concat(parts)).digest()
+    const secret = sha512(createHash('sha256').update('small').digest()).subarray(0, 32)
+    secret[0] &= 0xf8
+    secret[31] = (secret[31] & 0x7f) | 0x40
+    const r = Buffer.from(`01${'00'.repeat(31)}`, 'hex')
+    const s = (number(sha512(r, raw, data)) * number(secret)) % (2n ** 252n + 27742317777372353535851937790883648493n)
+    const ofS = Buffer.from(s.toString(16).padStart(64, '0'), 'hex').reverse()
+    expect(await verdict(raw, options, Buffer.concat([r, ofS]))).toBe('SIGNATURE_INVALID')
   })
 })
 

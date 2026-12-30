@@ -62,8 +62,39 @@ interface Algorithm {
   verify: (signature: Uint8Array, data: Uint8Array, publicKey: Uint8Array) => boolean
 }
 
-export const ed25519KeyObject = (raw: Uint8Array): KeyObject =>
-  createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(raw).toString('base64url') }, format: 'jwk' })
+// The y of the points of small order, in each encoding without its sign bit
+const SMALL_ORDER = new Set([
+  '00'.repeat(32),
+  `01${'00'.repeat(31)}`,
+  '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05',
+  'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a',
+  `ec${'ff'.repeat(30)}7f`,
+  `ed${'ff'.repeat(30)}7f`,
+  `ee${'ff'.repeat(30)}7f`,
+])
+
+function hasSmallOrder(point: Uint8Array): boolean {
+  const y = Buffer.from(point)
+  y[31] &= 0x7f
+  return SMALL_ORDER.has(y.toString('hex'))
+}
+
+export interface Ed25519Key {
+  object: KeyObject
+  smallOrder: boolean
+}
+
+export const ed25519KeyOf = (raw: Uint8Array): Ed25519Key => ({
+  object: createPublicKey({
+    key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(raw).toString('base64url') },
+    format: 'jwk',
+  }),
+  smallOrder: hasSmallOrder(raw),
+})
+
+// A key or an R of small order verifies nothing: under such a key anyone can sign, and some Node versions accept both
+export const verifyEd25519 = (signature: Uint8Array, data: Uint8Array, key: Ed25519Key): boolean =>
+  !key.smallOrder && !hasSmallOrder(signature.subarray(0, 32)) && verify(null, data, key.object, signature)
 
 const ALGORITHMS: Record<KeyType, Algorithm> = {
   Ed25519: {
@@ -72,7 +103,7 @@ const ALGORITHMS: Record<KeyType, Algorithm> = {
     base: 'z',
     signatureLength: 64,
     hash: 'sha256',
-    verify: (s, d, k) => verify(null, d, ed25519KeyObject(k), s),
+    verify: (s, d, k) => verifyEd25519(s, d, ed25519KeyOf(k)),
   },
   // ML-DSA.Verify of FIPS 204 with an empty context
   'ML-DSA-44': {

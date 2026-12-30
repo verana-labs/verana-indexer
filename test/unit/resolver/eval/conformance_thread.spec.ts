@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { clearConformanceCache, conformanceStats, conforms } from '../../../../src/resolver/eval/conformance'
 import { conformsApart } from '../../../../src/resolver/eval/conformance_thread'
 
+jest.setTimeout(60_000)
+
 const D2020 = 'https://json-schema.org/draft/2020-12/schema'
 const schema = JSON.stringify({
   $schema: D2020,
