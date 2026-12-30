@@ -252,6 +252,16 @@ describe('decodeBlock', () => {
     ])
   })
 
+  it('reads the marker of the SDK, the last mode, over a mode of the event itself', () => {
+    const own = (value: string) => ({ type: 'a', attributes: [attr('mode', value), attr('mode', 'EndBlock')] })
+    const b = decodeBlock(rawBlock(7, { finalize: [own('FAST'), own('BeginBlock')] }), 'test-1', codecs)
+    expect(b.endBlock.map((e) => [e.seq, e.mode, e.attrs.mode])).toEqual([
+      [0, 'EndBlock', 'EndBlock'],
+      [1, 'EndBlock', 'EndBlock'],
+    ])
+    expect(b.beginBlock).toEqual([])
+  })
+
   it('throws on an unknown event mode', () => {
     expect(() =>
       decodeBlock(rawBlock(7, { finalize: [{ type: 'a', attributes: [attr('mode', 'Other')] }] }), 'test-1', codecs)

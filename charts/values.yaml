@@ -116,7 +116,8 @@ ingress:
   host: "{{ .Values.name }}.{{ .Values.global.domain }}"
   tlsSecret: public.{{ .Values.name }}.{{ .Values.global.domain }}-cert
   public:
-    enableCors: true
+    # true: ingress-nginx answers CORS in place of the indexer, for every origin whatever `cors.origins` says
+    enableCors: false
   private:
     enableCors: true
     whitelistSourceRange: "" # e.g. "xxx.xx.xxx.xxx/32"

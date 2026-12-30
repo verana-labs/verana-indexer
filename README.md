@@ -48,6 +48,17 @@ Requires Node 22 or newer, pnpm 10 and Docker (for PostgreSQL and Redis in devel
 ```bash
 pnpm i
 cp .env.example .env
+```
+
+`.env.example` holds the settings of a build. To run the sources, set these three in `.env`:
+
+```bash
+NODE_ENV=development
+SERVICEDIR=src/services/
+SERVICES=**/*.service.ts
+```
+
+```bash
 pnpm run docker:dev
 ```
 
@@ -113,7 +124,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 | `WS_MAX_BUFFERED_BYTES`, `WS_BACKPRESSURE_WINDOW_MS` | a subscriber whose send buffer stays over the byte limit for the window is closed with 1011 | `8388608`, `10000` |
 | `WS_MAX_MESSAGE_BYTES` | WebSocket frames larger than this close the connection with 1009 | `8388608` |
 | `WS_MAX_CONNECTIONS` | subscription connections; new peers over the limit are closed with 1013 | `10000` |
-| `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` | CORS answered by the gateway; set `CORS_ENABLED=false` when a proxy in front adds the headers | `true`, `*`, `GET,POST,OPTIONS` |
+| `CORS_ENABLED`, `CORS_ORIGINS`, `CORS_METHODS` | CORS answered by the gateway; an origin can hold `*`, as in `https://*.verana.network`; set `CORS_ENABLED=false` when a proxy in front adds the headers | `true`, `*`, `GET,POST,OPTIONS` |
 
 **Database and Redis**
 
@@ -132,7 +143,7 @@ Everything is set through environment variables. `.env.example` lists them all w
 
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
-| `NODE_ENV` | `production`, `development` or `test` | none |
+| `NODE_ENV` | `production` for a build, which starts with no other value; `development` or `test` run the sources | `production` |
 | `SERVICEDIR`, `SERVICES` | service files Moleculer loads (`dist/src/services` and `**/*.service.js` in production, `src/services/` and `**/*.service.ts` in development) | none |
 | `NAMESPACE`, `NODEID` | Moleculer namespace and node id prefix; give each indexer on a shared Redis its own namespace | none |
 | `LOGLEVEL`, `LOGGERTYPE`, `LOGGERCOLORS`, `LOGGERMODULECOLORS`, `LOGGERFORMATTER`, `LOGGERAUTOPADDING` | console logging | `info`, `Console`, `true`, `false`, `full`, `false` |

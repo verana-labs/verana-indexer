@@ -1,7 +1,8 @@
 import type { ChainProxy } from '../core/proxy'
+import { LAYOUT_HINT } from '../core/registry'
 import type { Db, Logger } from '../core/types'
 import { type ApiConfig, apiConfig } from './config'
-import { loadRoutes } from './framework/registry'
+import { defaultRouteLayout, loadRoutes } from './framework/registry'
 import { createChainProxy, warmEarliest } from './proxy'
 import { type ApiServer, createApiServer } from './server'
 
@@ -20,9 +21,13 @@ export async function startApi(opts: {
   log?: Logger
 }): Promise<StartedApi> {
   const env = opts.env ?? process.env
+  const routes = await loadRoutes()
+  if (routes.length === 0) {
+    throw new Error(`no routes in ${defaultRouteLayout().root}: ${LAYOUT_HINT}`)
+  }
   const api = createApiServer({
     db: opts.db,
-    routes: await loadRoutes(),
+    routes,
     proxyFor: (state) => createChainProxy(state, env),
     config: apiConfig(env, opts.config),
     log: opts.log,

@@ -130,7 +130,7 @@ See [Storage sizing](#storage-sizing) for how to pick `database.storage.size`.
 
 | Parameter                      | Description                                 | Default       |
 | ------------------------------ | ------------------------------------------- | ------------- |
-| `ingress.public.enableCors`    | Enable CORS for public ingress              | `true`        |
+| `ingress.public.enableCors`    | Let ingress-nginx answer CORS in place of the indexer: for every origin, whatever `cors.origins` says, and without the `At-Block-Height` header | `false` |
 | `ingress.type`                 | `ingress` for ingress-nginx, `gateway` for an HTTPRoute | `ingress` |
 | `ingress.gateway.name`         | Gateway that accepts the route (type `gateway`) | `""`      |
 | `ingress.gateway.namespace`    | Namespace of the Gateway, when it is another one | `""`     |
@@ -145,7 +145,7 @@ The indexer answers CORS itself, so it works behind an Ingress, an HTTPRoute or 
 | Parameter       | Description                                                            | Default            |
 | --------------- | ---------------------------------------------------------------------- | ------------------ |
 | `cors.enabled`  | Let the indexer send CORS headers and answer preflight requests        | `true`             |
-| `cors.origins`  | Allowed origins, comma separated. `*` allows every origin              | `*`                |
+| `cors.origins`  | Allowed origins, comma separated. `*` allows every origin, `https://*.verana.network` every subdomain | `*` |
 | `cors.methods`  | Allowed methods, comma separated                                       | `GET,POST,OPTIONS` |
 
 Set `cors.enabled: false` when the proxy in front already adds the CORS headers, so they are not sent twice.

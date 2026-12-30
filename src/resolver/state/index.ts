@@ -1,4 +1,5 @@
 import { readApiState } from '../../api/framework/state'
+import { historyCompleteAt } from '../../core/genesis/kind'
 import { blockTimeNs } from '../../core/store/block_time'
 import type { Db } from '../../core/types'
 import type { EvalContext } from '../eval/types'
@@ -38,12 +39,14 @@ export async function statePointAt(db: Db, height?: number, options: StatePointO
 export async function evalContextAt(db: Db, point: StatePoint): Promise<EvalContext> {
   const state = await readApiState(db)
   const ecs = await ecsInForce(db, point.height)
+  // `vpr_id` is null while the first commit records its stream: the first segment holds both values already
+  const first = state.vprId === null ? state.segments[0] : undefined
   return {
-    vprId: state.vprId ?? '',
+    vprId: state.vprId ?? first?.vprId ?? '',
     height: point.height,
     time: point.timeNs,
     ecsWhitelist: ecs.ids,
-    historyComplete: state.historyComplete,
+    historyComplete: first ? historyCompleteAt(first.kind) : state.historyComplete,
   }
 }
 

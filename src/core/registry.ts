@@ -26,6 +26,10 @@ export interface Registry {
   defFor(entityType: string, key: string): EntityDef | undefined
 }
 
+// what to do when a layout finds nothing
+export const LAYOUT_HINT =
+  'from the root of the repository, run a build with NODE_ENV=production and the sources with NODE_ENV=development'
+
 export function defaultLayout(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): ModuleLayout {
   if (env.NODE_ENV === 'production') return { dir: path.join(cwd, 'dist', 'src', 'modules'), ext: '.js' }
   return { dir: path.join(cwd, 'src', 'modules'), ext: '.ts' }

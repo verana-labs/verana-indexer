@@ -158,6 +158,7 @@ export class Applier {
   // inside the sync pass of the cycle, where the loop reads the node only once per pass
   private syncing = false
   private reading = false
+  private writingBeat = false
   // the start bootstrap has run: every block fetches at its triggers from then on
   private bootstrapped = false
   private materialStored = false
@@ -211,14 +212,25 @@ export class Applier {
       this.reading = true
       try {
         const latest = await this.opts.source.latestHeight()
-        if (this.syncing) return await noteNodeHeight(this.db, latest, new Date(this.now()))
+        if (this.syncing) return await this.writeBeat(() => noteNodeHeight(this.db, latest, new Date(this.now())))
       } catch {
         // a failed read leaves the stored height to the loop
       } finally {
         this.reading = false
       }
     }
-    await beat(this.db, new Date(this.now()))
+    await this.writeBeat(() => beat(this.db, new Date(this.now())))
+  }
+
+  // One at a time: a beat that waits for the row holds a connection
+  private async writeBeat(write: () => Promise<void>): Promise<void> {
+    if (this.writingBeat) return
+    this.writingBeat = true
+    try {
+      await write()
+    } finally {
+      this.writingBeat = false
+    }
   }
 
   private async loop(startedAt: number): Promise<RunResult> {
@@ -547,7 +559,8 @@ export class Applier {
         await run.trx.raw(NO_IDLE_LIMIT)
         await this.opts.phase2?.recordStream?.(run.trx, run.streams)
       }
-      // after the stream, so that the heartbeat does not wait for this row meanwhile
+      const first = this.pending?.previous === null ? run.newSegment : null
+      // after the genesis and the stream, so that the heartbeat does not wait for this row meanwhile
       await run
         .trx('indexer_state')
         .where('id', 1)
@@ -560,6 +573,7 @@ export class Applier {
                 processed_time_ns: timeNs.toString(),
                 processed_at_ns: processedAt(this.now()),
               }),
+          ...(first ? { vpr_id: first.vprId, history_complete: historyCompleteAt(first.kind) } : {}),
           heartbeat_at_ns: processedAt(this.now()),
           ...runningStatus,
         })
@@ -695,12 +709,6 @@ export class Applier {
     }
     if (previous) await closeSegment(run.trx, previous.seq, this.state.processedHeight)
     await insertSegment(run.trx, segment)
-    if (previous === null) {
-      await run
-        .trx('indexer_state')
-        .where('id', 1)
-        .update({ vpr_id: segment.vprId, history_complete: historyCompleteAt(segment.kind) })
-    }
     const env = {
       registry: this.registry,
       ctx,

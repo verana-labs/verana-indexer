@@ -13,7 +13,7 @@ async function service() {
   }
   const exit = jest.fn<(code: number) => void>()
   created.exit = exit
-  return { created, exit }
+  return { created, exit, broker }
 }
 
 describe('applier service', () => {
@@ -21,6 +21,21 @@ describe('applier service', () => {
     const { created, exit } = await service()
     await created.follow(Promise.reject(new Error('Connection terminated unexpectedly')))
     expect(exit).toHaveBeenCalledWith(1)
+  })
+
+  test('a layout that finds no module fails the start', async () => {
+    const { broker } = await service()
+    const rpc = process.env.CHAIN_RPC
+    process.env.CHAIN_RPC = 'http://127.0.0.1:1'
+    const cwd = jest.spyOn(process, 'cwd').mockReturnValue('/nonexistent')
+    try {
+      await expect(broker.start()).rejects.toThrow(/no modules in \/nonexistent\/src\/modules: .*NODE_ENV/)
+    } finally {
+      cwd.mockRestore()
+      if (rpc === undefined) delete process.env.CHAIN_RPC
+      else process.env.CHAIN_RPC = rpc
+    }
+    await broker.stop()
   })
 
   test('a recorded stop keeps the process up', async () => {

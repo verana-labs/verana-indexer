@@ -699,9 +699,17 @@ describe.each([
       await t.db('ecosystem_v').whereIn('entry_id', ['9001', '9002']).delete()
     }
     await t.db('ecs_whitelist_version').delete()
+    await t.db('indexer_state').update({ vpr_id: '7', history_complete: false })
+    const stored = (await openState(t.db)).context
+    expect([stored.vprId, stored.ecsWhitelist, stored.historyComplete]).toEqual(['7', [], false])
+    // null only before the first commit is written: the first segment says both
     await t.db('indexer_state').update({ vpr_id: null, history_complete: false })
-    const bare = (await openState(t.db)).context
-    expect([bare.vprId, bare.ecsWhitelist, bare.historyComplete]).toEqual(['', [], false])
+    const [segment] = await t.db('segments').orderBy('seq')
+    for (const kind of ['EXPORTED', 'FIRST']) {
+      await t.db('segments').where('seq', segment.seq).update({ kind })
+      const bare = (await openState(t.db)).context
+      expect([bare.vprId, bare.historyComplete]).toEqual([segment.vpr_id, kind === 'FIRST'])
+    }
   })
 
   test('the evaluator resolves an identifier over the reader, at the head and at a past block', async () => {

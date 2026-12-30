@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Knex } from 'knex'
 import { createDeadline } from '../../core/proxy'
 import type { Db, Logger } from '../../core/types'
-import type { CorsSettings } from '../../services/api/cors_settings'
+import { type CorsSettings, originAllowed } from '../../services/api/cors_settings'
 import type { ApiConfig } from '../config'
 import { finalizeBody, serialize } from './envelope'
 import {
@@ -47,9 +47,9 @@ export function corsHeaders(settings: CorsSettings | undefined, origin: string |
   if (!settings) return {}
   const headers: Record<string, string> = { 'Access-Control-Expose-Headers': EXPOSED }
   if (settings.origin === '*') headers['Access-Control-Allow-Origin'] = '*'
-  else if (origin && settings.origin.includes(origin)) {
-    headers['Access-Control-Allow-Origin'] = origin
+  else {
     headers.Vary = 'Origin'
+    if (origin && originAllowed(settings, origin)) headers['Access-Control-Allow-Origin'] = origin
   }
   return headers
 }

@@ -5,7 +5,7 @@ import knex, { closeDb } from '../../common/utils/db_connection'
 import { Applier, type RunResult } from '../../core/apply/applier'
 import { applierSettings } from '../../core/apply/settings'
 import { RpcSource } from '../../core/fetch/rpc_source'
-import { loadRegistry } from '../../core/registry'
+import { defaultLayout, LAYOUT_HINT, loadRegistry } from '../../core/registry'
 import type { Logger } from '../../core/types'
 import { materialHooks, materialSettings } from '../../resolver/hooks'
 import { ResolverRunner } from '../../resolver/runner'
@@ -29,6 +29,10 @@ export default class ApplierService extends BaseService {
       this.logger.warn('CHAIN_RPC is not set: the applier does not start')
       return
     }
+    const registry = await loadRegistry()
+    if (registry.modules.length === 0) {
+      throw new Error(`no modules in ${defaultLayout().dir}: ${LAYOUT_HINT}`)
+    }
     const log: Logger = {
       debug: (m, d) => this.logger.debug(m, d),
       info: (m, d) => this.logger.info(m, d),
@@ -37,7 +41,7 @@ export default class ApplierService extends BaseService {
     }
     this.applier = new Applier({
       db: knex,
-      registry: await loadRegistry(),
+      registry,
       source: new RpcSource(settings.chainRpc),
       previousSource: settings.previousChainRpc ? new RpcSource(settings.previousChainRpc) : undefined,
       genesisFile: settings.genesisFile || undefined,

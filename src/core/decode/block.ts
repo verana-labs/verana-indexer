@@ -55,7 +55,8 @@ export function toChainEvent(e: RpcEvent, seq: number, mode: Mode | null): Chain
 function blockEvents(list: RpcEvent[] | null | undefined, height: number) {
   const buckets: Record<Mode, ChainEvent[]> = { PreBlock: [], BeginBlock: [], EndBlock: [] }
   for (const e of list ?? []) {
-    const mode = e.attributes?.find((a) => a.key === 'mode')?.value ?? 'PreBlock'
+    // the SDK appends its marker, so the last one counts
+    const mode = e.attributes?.filter((a) => a.key === 'mode').at(-1)?.value ?? 'PreBlock'
     if (!MODES.has(mode)) throw new DecodeError(`unknown event mode ${mode}`, height)
     const bucket = buckets[mode as Mode]
     bucket.push(toChainEvent(e, bucket.length, mode as Mode))
