@@ -65,4 +65,38 @@ describe('the scheduler', () => {
     await Promise.all(Array.from({ length: 50_000 }, (_, i) => s.run(`h${i % 5000}`, async () => {})))
     expect(performance.now() - started).toBeLessThan(5000)
   })
+
+  test('each runs a task for every item, the hosts taking turns with the tasks of other callers', async () => {
+    const s = new Scheduler(1, 1)
+    const order: string[] = []
+    const task = async (item: string) => void order.push(item)
+    const host = (item: string) => item[0]
+    await Promise.all([
+      s.each(['a1', 'a2', 'a3', 'b1'], host, task),
+      s.run('a', () => task('a4')),
+      s.each(['c1', 'a5'], host, task),
+      s.each([], host, task),
+    ])
+    expect(order.filter((o) => o[0] === 'a')).toEqual(['a1', 'a2', 'a3', 'a4', 'a5'])
+    expect(order.slice(0, 4).sort()).toEqual(['a1', 'a2', 'b1', 'c1'])
+    expect(order).toHaveLength(7)
+  })
+
+  test('each makes the task of an item only when it starts, and none once one has failed', async () => {
+    const s = new Scheduler(2, 2)
+    let made = 0
+    const failed = s.each(
+      Array.from({ length: 1000 }, (_, i) => `${i}`),
+      () => 'a',
+      async () => {
+        if (++made === 5) throw new Error('no')
+        await sleep(1)
+      }
+    )
+    expect(made).toBe(2)
+    await expect(failed).rejects.toThrow('no')
+    await sleep(20)
+    expect(made).toBeLessThan(10)
+    expect(await s.run('a', async () => 'yes')).toBe('yes')
+  })
 })

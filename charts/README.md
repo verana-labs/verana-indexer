@@ -222,6 +222,29 @@ helm upgrade --install idx ./verana-indexer-chart \
 
 The indexer keeps the full history and never prunes: every block with its transactions, every version of every entity, and an activity item for every change. The database grows with block production and with chain activity, so size `database.storage.size` from the chain you index and watch the volume after the first sync. Kubernetes can grow a PVC in place but never shrink it, so start modest and expand.
 
+## Upgrading from v4
+
+v5 cannot read a v4 database: it starts from an empty one. An upgrade keeps the PostgreSQL volume, so the indexer container then restarts in a loop with `this database holds a v4 indexer`.
+
+To keep the v4 data, create an empty database next to it and set `database.db` to its name:
+
+```bash
+kubectl -n your-namespace exec idx-0 -c postgres -- createdb -U verana_testnet1 verana_v5
+helm upgrade idx ./verana-indexer-chart -n your-namespace -f values.yaml
+```
+
+If the pod was already restarting in a loop, delete it once after the upgrade (`kubectl -n your-namespace delete pod idx-0`): Kubernetes does not replace a pod that never became ready.
+
+To delete the v4 data instead, delete the volume and let the upgrade create a new one:
+
+```bash
+kubectl -n your-namespace delete statefulset idx --cascade=foreground
+kubectl -n your-namespace delete pvc idx-pg-pv-main
+helm upgrade idx ./verana-indexer-chart -n your-namespace -f values.yaml
+```
+
+`idx` is the release name and the value of `name`, and `verana_testnet1` is the value of `database.user`. With an external database (`database.enabled: false`), create an empty one there and set `database.db` to its name. Do not upgrade with `--reuse-values`: the v5 templates need values that a v4 release does not have.
+
 ## Usage
 
 1. Update values in your `values.yaml` file as needed.

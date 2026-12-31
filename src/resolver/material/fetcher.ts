@@ -30,6 +30,8 @@ export const transportFetch =
 
 // Fetched bytes held in memory before they are written to the store
 export const FLUSH_BYTES = 32 * 1024 * 1024
+// What a fetch held in memory takes besides its bodies
+export const RECORD_BYTES = 1024
 
 export interface FetcherOptions {
   // the block whose fetches these are
@@ -96,13 +98,15 @@ interface Entry {
 }
 
 // the bytes an entry keeps: its fetch and the earlier copy
-const bytesOf = (e: Entry): number => (e.record?.ok ? e.record.bytes.length : 0) + (e.before.copy?.bytes.length ?? 0)
+const bytesOf = (e: Entry): number =>
+  (e.record ? RECORD_BYTES : 0) + (e.record?.ok ? e.record.bytes.length : 0) + (e.before.copy?.bytes.length ?? 0)
 
 // Fetches the material of DIDs at one block. Each URL is fetched once per block and kind, whoever needs it.
 export class MaterialFetcher implements ResourceReader {
   private readonly scheduler: Scheduler
   private readonly book = new Map<string, Entry>()
   private readonly entries = new Map<string, Promise<Entry>>()
+  // the fetches under way, and those that left no record
   private readonly fetches = new Map<string, Promise<void>>()
   private readonly drained = new Set<string>()
   // the DIDs fetched at this block, by the URL of their DID Document
@@ -265,16 +269,13 @@ export class MaterialFetcher implements ResourceReader {
     const key = keyOf(url, kind)
     const known = this.fetches.get(key)
     if (known) return known
+    if (this.drained.has(key) || this.book.get(key)?.record) return Promise.resolve()
     const run = async (): Promise<void> => {
       const height = this.opts.height
-      // the earlier copy is read once the fetch has its slot, so that only the fetches in flight hold one
-      const { e, result } = await this.scheduler.run(hostOf(url), async () => {
-        const e = await this.entry(url, kind)
-        const result = await this.fetchBytes(url, kind)
-        // the bodies that arrive together are read one per turn of the event loop
-        await pace()
-        return { e, result }
-      })
+      const e = await this.entry(url, kind)
+      const result = await this.fetchBytes(url, kind)
+      // the bodies that arrive together are read one per turn of the event loop
+      await pace()
       let record: FetchRecord | undefined
       if (!result.ok) record = { ok: false, url, kind, height, error: result.code }
       else if (!valid(result.bytes, url)) record = { ok: false, url, kind, height, error: 'UNREACHABLE' }
@@ -295,20 +296,37 @@ export class MaterialFetcher implements ResourceReader {
       e.state = record ? applyFetch(e.before, record) : e.before
       if (this.book.get(key) === e) this.held += bytesOf(e) - held
       await this.relieve()
+      if (record) this.fetches.delete(key)
     }
     const p = run()
     this.fetches.set(key, p)
     return p
   }
 
-  // The resources of one level, in parallel
+  // The resources of one level, in parallel. The earlier copy is read once the fetch has its slot, and the slot is kept
+  // until the fetch is held or written: only the fetches in flight take memory. A URL already fetched, or under way for
+  // another DID, takes no slot
   private async level(
     urls: string[],
     kind: ResourceKind,
     valid: (b: Uint8Array, url: string) => boolean,
     keep: (bytes: Uint8Array, url: string, state: ResourceState) => boolean = () => true
   ): Promise<void> {
-    await Promise.all(urls.map((url) => this.fetchOnce(url, kind, valid, keep)))
+    const joined: Promise<void>[] = []
+    const join = (url: string): boolean => {
+      const known = this.fetches.get(keyOf(url, kind))
+      if (known) joined.push(known)
+      return known !== undefined
+    }
+    const left = urls.filter((url) => {
+      const key = keyOf(url, kind)
+      return !join(url) && !this.drained.has(key) && !this.book.get(key)?.record
+    })
+    const own = this.scheduler.each(left, hostOf, async (url) => {
+      if (!join(url)) await this.fetchOnce(url, kind, valid, keep)
+    })
+    await Promise.all([own, ...joined])
+    await Promise.all(joined)
   }
 
   // The VTJSCs the credentials of a DID's presentations name, read once no other DID's are; the DID Document is parsed

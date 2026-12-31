@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
 import { ensureBlockPartitions } from '../../../src/core/store/partitions'
 import type { ChainEvent, DecodedMsg, Handler } from '../../../src/core/types'
 import { CORPORATION } from '../../../src/modules/co/entities'
+import { FEE_GRANT, SPONSORSHIP } from '../../../src/modules/de/entities'
 import { grantFeeAllowance, revokeFeeAllowance } from '../../../src/modules/de/fee_rows'
-import { sponsorUnit } from '../../../src/modules/de/sponsor'
+import { seedFeeGrants } from '../../../src/modules/de/fee_seed'
+import { seedSponsorships, sponsorUnit } from '../../../src/modules/de/sponsor'
 import { seedTdParams, TD_PARAMS_ENTITY } from '../../../src/modules/td/params'
 import { chainEvent, handlerCtx, openTestDb, type TestDb, txBatch } from '../core/harness'
 
@@ -413,6 +415,104 @@ describe('an expired delegate fee grant whose slot a sponsorship takes', () => {
     expect(await items('FEE_GRANT')).toHaveLength(written)
     await feeGrant(25)
     expect((await fgRows()).at(-1)).toMatchObject({ kind: 'DELEGATE', deleted: false, granted_height: '25' })
+  })
+
+  const lastRow = async () => (await fgRows()).at(-1)
+
+  test('an expired entry with no sponsorship is revoked as usual', async () => {
+    await feeGrant(2)
+    await feeRevoke(20)
+    expect(await lastRow()).toMatchObject({ kind: 'DELEGATE', end_reason: 'REVOKED' })
+  })
+
+  test('a sponsorship without covers_fees leaves the row, which the revoke ends', async () => {
+    await feeGrant(2)
+    await grant(10, terms())
+    await feeRevoke(20)
+    expect(await lastRow()).toMatchObject({ kind: 'DELEGATE', end_reason: 'REVOKED' })
+  })
+
+  test('several sponsorship rounds, the last one without covers_fees', async () => {
+    await feeGrant(2)
+    await covering()
+    await revoke(12, false)
+    await grant(13, terms({ coversFees: true, feeSpendLimit: uvna(3) }))
+    await revoke(15, false)
+    await grant(16, terms())
+    await revoke(17, false)
+    const before = await fgRows()
+    await feeRevoke(20)
+    expect(await fgRows()).toEqual(before)
+    expect(before.at(-1)).toMatchObject({ kind: 'SPONSORSHIP', end_reason: 'REVOKED' })
+  })
+
+  test('a new grant after the sponsorship is revoked as usual', async () => {
+    await feeGrant(2)
+    await covering()
+    await revoke(15, false)
+    await feeGrant(25)
+    await feeRevoke(30)
+    expect(await lastRow()).toMatchObject({ kind: 'DELEGATE', end_reason: 'REVOKED', granted_height: '25' })
+  })
+
+  describe('from an exported genesis', () => {
+    const G = 1
+    async function seed(sponsorships: Record<string, unknown>[]) {
+      const state = {
+        co: { corporations: [1, 2].map((id) => ({ id: String(id), policy_address: addr(id) })) },
+        de: {
+          delegate_authorizations: [{ corporation_id: '1', delegate: addr(2) }],
+          fee_grants: [
+            {
+              grantor_corporation_id: '1',
+              grantee: addr(2).toUpperCase(),
+              msg_types: [],
+              spend_limit: [],
+              expiration: iso(T0 - SEC),
+            },
+          ],
+          sponsorships,
+        },
+      }
+      await t.db.transaction(async (trx) => {
+        const ctx = {
+          trx,
+          store: t.store,
+          genesis: { genesisTimeNs: T0, initialHeight: G },
+          seeded: () => [1, 2].map((id) => ({ key: String(id), fields: { policy_address: addr(id) } })),
+        } as never
+        for (const r of [...(await seedFeeGrants(state, ctx)), ...(await seedSponsorships(state, ctx))]) {
+          const def = r.entityType === FEE_GRANT.type ? FEE_GRANT : SPONSORSHIP
+          const entry = await t.store.newEntry(trx, def, r.key)
+          await t.store.write(trx, def, entry, G, r.fields)
+        }
+      })
+    }
+    const covered = {
+      sponsor_corporation_id: '1',
+      sponsored_corporation_id: '2',
+      covers_fees: true,
+      created: iso(T0),
+    }
+
+    test('under a covering sponsorship the revoke leaves the row, before and after revoke_sponsorship', async () => {
+      await seed([covered])
+      await feeRevoke(10)
+      expect(await lastRow()).toMatchObject({ kind: 'SPONSORSHIP', deleted: false })
+      await revoke(15, false)
+      await feeRevoke(20)
+      expect(await lastRow()).toMatchObject({ kind: 'SPONSORSHIP', end_reason: 'REVOKED' })
+    })
+
+    test('with the sponsorship revoked before the export the entry is seeded and ends REVOKED', async () => {
+      await seed([])
+      await feeRevoke(20)
+      expect(await lastRow()).toMatchObject({ kind: 'DELEGATE', end_reason: 'REVOKED' })
+    })
+  })
+
+  test('a revoke for a grant the index never held halts', async () => {
+    await expect(feeRevoke(20)).rejects.toThrow('revoke_fee_allowance: no live fee grant')
   })
 })
 

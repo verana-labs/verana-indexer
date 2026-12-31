@@ -159,8 +159,8 @@ describe('grant_fee_allowance and revoke_fee_allowance', () => {
     expect(JSON.stringify(last?.changes)).toContain('REVOKED')
   })
 
-  test('F8 a revoke of a key that holds no live row writes nothing', async () => {
-    await revoke(2)
+  test('F8 a revoke of a key that never had a row halts', async () => {
+    await expect(revoke(2)).rejects.toThrow(`revoke_fee_allowance: no live fee grant 7/${GRANTEE}`)
     expect(await rows()).toHaveLength(0)
     expect(await items()).toHaveLength(0)
   })
@@ -193,6 +193,12 @@ describe('grant_fee_allowance and revoke_fee_allowance', () => {
     expect((await rows())[0].grantee).toBe(GRANTEE)
     await revoke(3, GRANTEE.toUpperCase())
     expect((await rows())[1].end_reason).toBe('REVOKED')
+  })
+
+  test('F8 a second revoke of an ended key halts', async () => {
+    await delegateGrant(2)
+    await revoke(3)
+    await expect(revoke(4)).rejects.toThrow('no live fee grant')
   })
 
   test('F5 a key reused after a revoke gets a new row', async () => {

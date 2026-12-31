@@ -1,4 +1,5 @@
 import { writeEntity } from '../../core/activity/write_entity'
+import { tableNames } from '../../core/store/entity_table'
 import type { BlockCtx, HandlerCtx, Version } from '../../core/types'
 import { messageOf, required, requiredId } from '../_attrs'
 import { FEE_GRANT, type FeeGrantKind } from './entities'
@@ -49,12 +50,25 @@ export async function grantFeeAllowance(ctx: HandlerCtx): Promise<void> {
   await start(ctx, grantor, grantee, terms)
 }
 
+// The newest row of the key, live or ended
+async function lastKind(ctx: HandlerCtx, key: string): Promise<unknown> {
+  const row = (await ctx
+    .trx(tableNames(FEE_GRANT).keys)
+    .where({ key })
+    .orderBy('entry_id', 'desc')
+    .first('entry_id')) as { entry_id: string } | undefined
+  if (!row) return null
+  const version = await ctx.store.get(ctx.trx, FEE_GRANT, Number(row.entry_id), ctx.block.height)
+  return version?.fields.kind ?? null
+}
+
 // The node also emits it for an expired entry that lost its slot to a sponsorship, which revoke_sponsorship ends
 export async function revokeFeeAllowance(ctx: HandlerCtx): Promise<void> {
   const grantor = requiredId(ctx.event, 'grantor_corporation_id')
   const grantee = canonicalAccount(required(ctx.event, 'grantee'))
   const key = compositeOf(grantor, grantee)
+  if ((await lastKind(ctx, key)) === 'SPONSORSHIP') return
   const live = await liveRow(ctx, key)
-  if (live === null || live.version.fields.kind === 'SPONSORSHIP') return
+  if (live === null) throw new Error(`revoke_fee_allowance: no live fee grant ${key}`)
   await writeEntity(ctx, FEE_GRANT, live.entryId, key, ended(ctx, 'REVOKED'))
 }
