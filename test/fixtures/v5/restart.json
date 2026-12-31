@@ -1,0 +1,8 @@
+{
+  "previous_chain_id": "vna-idx5-1",
+  "export_height": 918,
+  "initial_height": 919,
+  "chain_id": "vna-idx5-2",
+  "node_last_signed_height_at_export": 927,
+  "note": "segment 2 restarts from an export of segment 1 at height 918 under a new chain id; genesis_time is reset to the restart time"
+}

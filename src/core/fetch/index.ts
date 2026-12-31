@@ -1,0 +1,6 @@
+export * from './errors'
+export { BlockGuard } from './guard'
+export { prefetchBlocks } from './prefetch'
+export { RecordingSource } from './recording_source'
+export { RpcSource } from './rpc_source'
+export type { BlockSource, GenesisDoc, RawBlock } from './source'

@@ -1,0 +1,52 @@
+{
+  "source": "runs/m0/seg1.jsonl.gz (node 8c248077), messages by height; rest = app_state of runs/m0/export-918.json, the node LegacyDec JSON rendering",
+  "messages": [
+    {
+      "height": 363,
+      "typeUrl": "/verana.td.v1.MsgSlashTrustDeposit",
+      "value": "CkF2ZXJhbmExZjl1NWswcnpzZHF6a2E2dmttZmZxNG44bHZkbjhsMmhybWo2ZXp6aHl3MGVhbHJudDczcXZ2Y2o2MBAcGhI1MDAwMDAwMDAwMDAwMDAwMDA="
+    },
+    {
+      "height": 551,
+      "typeUrl": "/verana.ac.v1.MsgSlashParticipationTrustDeposit",
+      "value": "CkF2ZXJhbmExaHllM2FzanVsejg4czBmeHI2ZzJzZXQ3M3FqcjVsY3puNXBtNTB4N3o3azZqNGxueTZjcTlzMzRrbBJBdmVyYW5hMWh5ZTNhc2p1bHo4OHMwZnhyNmcyc2V0NzNxanI1bGN6bjVwbTUweDd6N2s2ajRsbnk2Y3E5czM0a2wYcSAUKAEyEjUwMDAwMDAwMDAwMDAwMDAwMA=="
+    },
+    {
+      "height": 624,
+      "typeUrl": "/verana.ac.v1.MsgStartOnboarding",
+      "value": "CkF2ZXJhbmExbms2OWN4dDk5OHcwODR1c2hxemZ6bGtuOTA3a3luZTB2bDI1Z3ZxeTJ0d2Q4NnQ3Mjh2cWVmcWhmYRItdmVyYW5hMWU5ZnJ4YWdxOTkzdm55MHpsbnBodjgyZnpqczZjdmswbHhjajM1GAEgC0h4"
+    },
+    {
+      "height": 625,
+      "typeUrl": "/verana.ac.v1.MsgValidateOnboarding",
+      "value": "CkF2ZXJhbmExdW5yZHg3ZTBqdGdyOGx4eXVnNDBtajA0cHB0YzBoZnJxeDJlNzZxbTQ0ZGt0NHlqeGVscTdmejlzdxItdmVyYW5hMTN0NXB6ZDN1MGg1d3pjMDBhZzZoZ2NwMmE1N21ubDN5Mmp1NW1rGAwoyAE4HkoBMFIBMA=="
+    },
+    {
+      "height": 665,
+      "typeUrl": "/verana.td.v1.MsgUpdateParams",
+      "value": "CkF2ZXJhbmExYWZrOXpyMmhuMmpzYWM2M2g0aG02MHZsOXozZTV1NjlnbmR6ZjdjOTljcWdlM3Z6d2p6c2gzejhmdhLbFQoRNTAwMDAwMDAwMDAwMDAwMDASA1VTRBoVMTAwMDAwMDAwMDAwMDAwMDAwMDAwIhAxMDAwMDAwMDAwMDAwMDAwKgIIPDIRNTAwMDAwMDAwMDAwMDAwMDA4wMuclNWQrvANQgwyNTAwMDAwMDAwMDBKHwoYL2Nvc21vcy5ncm91cC52MS5Nc2dFeGVjEJCFsAZKKQoiL2Nvc21vcy5ncm91cC52MS5Nc2dTdWJtaXRQcm9wb3NhbBCgveEGSiwKJi9jb3Ntb3MuZ3JvdXAudjEuTXNnVXBkYXRlR3JvdXBNZW1iZXJzEICmHUofChgvY29zbW9zLmdyb3VwLnYxLk1zZ1ZvdGUQoMS1BkoqCiQvY29zbW9zLmdyb3VwLnYxLk1zZ1dpdGhkcmF3UHJvcG9zYWwQkItASi4KKC92ZXJhbmEuYWMudjEuTXNnQ3JlYXRlUm9vdEFjY3JlZGl0YXRpb24QgJciSi8KKS92ZXJhbmEuYWMudjEuTXNnUmVjb3JkQ3JlZGVudGlhbElzc3VhbmNlEKC7SkozCi0vdmVyYW5hLmFjLnYxLk1zZ1JlY29yZENyZWRlbnRpYWxQcmVzZW50YXRpb24Q4LdgSiYKIC92ZXJhbmEuYWMudjEuTXNnUmVuZXdPbmJvYXJkaW5nEID5K0oqCiQvdmVyYW5hLmFjLnYxLk1zZ1Jldm9rZUFjY3JlZGl0YXRpb24Q4OslSi4KKC92ZXJhbmEuYWMudjEuTXNnU2VsZkNyZWF0ZUFjY3JlZGl0YXRpb24QsIEkSjUKLy92ZXJhbmEuYWMudjEuTXNnU2V0QWNjcmVkaXRhdGlvbkVmZmVjdGl2ZVVudGlsEKCzI0owCiovdmVyYW5hLmFjLnYxLk1zZ1NldFBhcnRpY2lwYXRpb25FeGNsdXNpb24QgJciSjUKLy92ZXJhbmEuYWMudjEuTXNnU2xhc2hQYXJ0aWNpcGF0aW9uVHJ1c3REZXBvc2l0EJDAWEomCiAvdmVyYW5hLmFjLnYxLk1zZ1N0YXJ0T25ib2FyZGluZxCglS1KJgogL3ZlcmFuYS5hYy52MS5Nc2dUcmlnZ2VyUmVzb2x2ZXIQgJciSiMKHS92ZXJhbmEuYWMudjEuTXNnVXBkYXRlUGFyYW1zEICmHUopCiMvdmVyYW5hLmFjLnYxLk1zZ1ZhbGlkYXRlT25ib2FyZGluZxCA6jBKMAoqL3ZlcmFuYS5hYy52MS5Nc2dXaXRoZHJhd09uYm9hcmRpbmdSZXF1ZXN0ELCBJEooCiIvdmVyYW5hLmNvLnYxLk1zZ0NyZWF0ZUNvcnBvcmF0aW9uENDSPUohChsvdmVyYW5hLmNvLnYxLk1zZ1NldFNwb25zb3IQgKYdSigKIi92ZXJhbmEuY28udjEuTXNnVXBkYXRlQ29ycG9yYXRpb24QwN4fSiMKHS92ZXJhbmEuY28udjEuTXNnVXBkYXRlUGFyYW1zEICmHUouCigvdmVyYW5hLmNzLnYxLk1zZ0FyY2hpdmVDcmVkZW50aWFsU2NoZW1hENCsIEouCicvdmVyYW5hLmNzLnYxLk1zZ0NyZWF0ZUNyZWRlbnRpYWxTY2hlbWEQwOC2BkotCicvdmVyYW5hLmNzLnYxLk1zZ1VwZGF0ZUNyZWRlbnRpYWxTY2hlbWEQ0KwgSiMKHS92ZXJhbmEuY3MudjEuTXNnVXBkYXRlUGFyYW1zEICmHUoxCisvdmVyYW5hLmRlLnYxLk1zZ0dyYW50RGVsZWdhdGVBdXRob3JpemF0aW9uEMDAKUonCiEvdmVyYW5hLmRlLnYxLk1zZ0dyYW50U3BvbnNvcnNoaXAQgKYdSjIKLC92ZXJhbmEuZGUudjEuTXNnUmV2b2tlRGVsZWdhdGVBdXRob3JpemF0aW9uEPDIIUooCiIvdmVyYW5hLmRlLnYxLk1zZ1Jldm9rZVNwb25zb3JzaGlwEJDlIkojCh0vdmVyYW5hLmRpLnYxLk1zZ1Jldm9rZURpZ2VzdBCA+StKIgocL3ZlcmFuYS5kaS52MS5Nc2dTdG9yZURpZ2VzdBDg+iBKIwodL3ZlcmFuYS5kcy52MS5Nc2dVcGRhdGVQYXJhbXMQgKYdSicKIS92ZXJhbmEuZWMudjEuTXNnQXJjaGl2ZUVjb3N5c3RlbRDA3h9KJgogL3ZlcmFuYS5lYy52MS5Nc2dDcmVhdGVFY29zeXN0ZW0Q4OslSiYKIC92ZXJhbmEuZWMudjEuTXNnVXBkYXRlRWNvc3lzdGVtENCsIEojCh0vdmVyYW5hLmVjLnYxLk1zZ1VwZGF0ZVBhcmFtcxCAph1KOwo1L3ZlcmFuYS5nZi52MS5Nc2dBY2NlcHRDb3Jwb3JhdGlvbkdvdmVybmFuY2VGcmFtZXdvcmsQwN4fSjcKMS92ZXJhbmEuZ2YudjEuTXNnQWNjZXB0R292ZXJuYW5jZUZyYW1ld29ya1ZlcnNpb24QwN4fSjUKLy92ZXJhbmEuZ2YudjEuTXNnQWRkR292ZXJuYW5jZUZyYW1ld29ya0RvY3VtZW50EJDlIko/CjkvdmVyYW5hLmdmLnYxLk1zZ0luY3JlYXNlQWN0aXZlR292ZXJuYW5jZUZyYW1ld29ya1ZlcnNpb24Q4PogSiMKHS92ZXJhbmEuZ2YudjEuTXNnVXBkYXRlUGFyYW1zEICmHUokCh4vdmVyYW5hLnBvYS52MS5Nc2dBZGRWYWxpZGF0b3IQgKYdSicKIS92ZXJhbmEucG9hLnYxLk1zZ1JlbW92ZVZhbGlkYXRvchCAph1KKwolL3ZlcmFuYS5wb2EudjEuTXNnU2VsZlJlbW92ZVZhbGlkYXRvchDA3h9KIQobL3ZlcmFuYS50ZC52MS5Nc2dSZXBheVNsYXNoEKCkKEouCigvdmVyYW5hLnRkLnYxLk1zZ1NldENvcnBvcmF0aW9uRXhjbHVzaW9uEICmHUooCiIvdmVyYW5hLnRkLnYxLk1zZ1NsYXNoVHJ1c3REZXBvc2l0EICmHUojCh0vdmVyYW5hLnRkLnYxLk1zZ1VwZGF0ZVBhcmFtcxCAph1KMAoqL3ZlcmFuYS52cy52MS5Nc2dSZWdpc3RlclZlcmlmaWFibGVTZXJ2aWNlEND/LkoxCisvdmVyYW5hLnZzLnYxLk1zZ1JvdGF0ZVZlcmlmaWFibGVJZGVudGlmaWVyEICmHUojCh0vdmVyYW5hLnZzLnYxLk1zZ1VwZGF0ZVBhcmFtcxCAph1KLgooL3ZlcmFuYS52cy52MS5Nc2dVcGRhdGVWZXJpZmlhYmxlU2VydmljZRDwqitKKQojL3ZlcmFuYS54ci52MS5Nc2dDcmVhdGVFeGNoYW5nZVJhdGUQgKYdSjUKLy92ZXJhbmEueHIudjEuTXNnR3JhbnRFeGNoYW5nZVJhdGVBdXRob3JpemF0aW9uEICmHUo2CjAvdmVyYW5hLnhyLnYxLk1zZ1Jldm9rZUV4Y2hhbmdlUmF0ZUF1dGhvcml6YXRpb24QgKYdSisKJS92ZXJhbmEueHIudjEuTXNnU2V0RXhjaGFuZ2VSYXRlU3RhdGUQgKYdSikKIy92ZXJhbmEueHIudjEuTXNnVXBkYXRlRXhjaGFuZ2VSYXRlEMDeH0ojCh0vdmVyYW5hLnhyLnYxLk1zZ1VwZGF0ZVBhcmFtcxCAph0iFG1heF9nYXNfcGVyX21zZ190eXBl"
+    },
+    {
+      "height": 693,
+      "typeUrl": "/verana.ds.v1.MsgUpdateParams",
+      "value": "CkF2ZXJhbmExYWZrOXpyMmhuMmpzYWM2M2g0aG02MHZsOXozZTV1NjlnbmR6ZjdjOTljcWdlM3Z6d2p6c2gzejhmdhKgAQoTMTAwMDAwMDAwMDAwMDAwMDAwMBISOTkwMDAwMDAwMDAwMDAwMDAwGhI5MDAwMDAwMDAwMDAwMDAwMDAiEzIwMDAwMDAwMDAwMDAwMDAwMDAqEzMwMDAwMDAwMDAwMDAwMDAwMDAyLXZlcmFuYTEzNmd2bmt1anhxYTA2eXlqOTlnZXJlcTZjOTlmM3I3dDVlemZueToBMEIFCIDUkwEaFXZhbGlkYXRvcl9ub2RlX2J1ZGdldBoXdmFsaWRhdG9yX3RhcmdldF91cHRpbWUaFHZhbGlkYXRvcl9taW5fdXB0aW1lGg5jb3VuY2lsX2J1ZGdldBoRZm91bmRhdGlvbl9idWRnZXQaEmZvdW5kYXRpb25fYWNjb3VudBoZdm5hX2hvbGRlcl9tYXhfeWllbGRfcmF0ZRoQdW5ib25kaW5nX3BlcmlvZBoPYm9uZGluZ19lbmFibGVk"
+    }
+  ],
+  "rest": {
+    "td": {
+      "trust_deposit_rate": "0.050000000000000000",
+      "tu_peg_value_genesis": "100.000000000000000000",
+      "tu_decay_rate": "0.001000000000000000",
+      "vua_reward_rate": "0.050000000000000000",
+      "network_gas_price": "0.000000250000000000"
+    },
+    "ds": {
+      "validator_node_budget": "1.000000000000000000",
+      "validator_target_uptime": "0.990000000000000000",
+      "validator_min_uptime": "0.900000000000000000",
+      "council_budget": "2.000000000000000000",
+      "foundation_budget": "3.000000000000000000",
+      "vna_holder_max_yield_rate": "0.000000000000000000"
+    }
+  }
+}

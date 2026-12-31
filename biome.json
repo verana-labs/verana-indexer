@@ -7,7 +7,7 @@
   },
   "files": {
     "maxSize": 10000000,
-    "includes": ["**", "!docs/api/openapi.json", "!docs/favicon.svg"]
+    "includes": ["**", "!**/schemas/v5", "!**/test/fixtures/v5/ecs", "!**/test/fixtures/recordings", "!**/src/gen"]
   },
   "formatter": {
     "indentStyle": "space",

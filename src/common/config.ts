@@ -80,8 +80,6 @@ export default class ConfigClass {
 
   public static SERIALIZER = process.env.SERIALIZER || 'JSON' // "JSON", "Avro", "ProtoBuf", "MsgPack", "Notepack", "Thrift"
 
-  public static MAPPING_POLICY = process.env.MAPPING_POLICY || 'restrict'
-
   public static LOGLEVEL = (process.env.LOGLEVEL || 'info') as LogLevels
 
   public static LOG_TO_CONSOLE = getValue(process.env.LOG_TO_CONSOLE, true) as boolean
@@ -103,10 +101,6 @@ export default class ConfigClass {
   public static METRICS_PORT = +(process.env.METRICS_PORT || 3030)
 
   public static METRICS_PATH = process.env.METRICS_PATH || '/metrics'
-
-  public static RATE_LIMIT = +(process.env.RATE_LIMIT || 10)
-
-  public static RATE_LIMIT_WINDOW = +(process.env.RATE_LIMIT_WINDOW || 10000)
 
   public static STRATEGY = process.env.STRATEGY || 'RoundRobin'; // "RoundRobin", "Random", "CpuUsage", "Latency", "Shard"
 

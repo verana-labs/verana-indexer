@@ -1,0 +1,549 @@
+{
+  "note": "Check Acceptance cases from the m3b recording: rows of one block, the time judged at (ns) and the tuple of the kit inventory (ecosystem: accepted, in_grace, passes, version in force; network: pending, in_grace)",
+  "vectors": [
+    {
+      "name": "network corp 1 block 152",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797392728248321252",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"}],\"acceptanceDeadline\":\"1797392768000000000\"}",
+      "expect": "(True, True)"
+    },
+    {
+      "name": "network corp 4 block 154",
+      "kind": "network",
+      "corporation": 4,
+      "accepted": 2,
+      "t": "1797392730263904670",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"}],\"acceptanceDeadline\":\"1797392768000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 1 block 192",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797392768616854007",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"}],\"acceptanceDeadline\":\"1797392768000000000\"}",
+      "expect": "(True, False)"
+    },
+    {
+      "name": "network corp 6 block 195",
+      "kind": "network",
+      "corporation": 6,
+      "accepted": 2,
+      "t": "1797392771648470342",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"}],\"acceptanceDeadline\":\"1797392768000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 5 block 196",
+      "kind": "network",
+      "corporation": 5,
+      "accepted": 2,
+      "t": "1797392772660322343",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"}],\"acceptanceDeadline\":\"1797392768000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 1 block 211",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797392787794304002",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"}],\"acceptanceDeadline\":\"1797396387000000000\"}",
+      "expect": "(True, True)"
+    },
+    {
+      "name": "network corp 5 block 248",
+      "kind": "network",
+      "corporation": 5,
+      "accepted": 4,
+      "t": "1797392825131223672",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"}],\"acceptanceDeadline\":\"1797392827000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 1 block 250",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797392827149814923",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"}],\"acceptanceDeadline\":\"1797392827000000000\"}",
+      "expect": "(True, False)"
+    },
+    {
+      "name": "network corp 6 block 251",
+      "kind": "network",
+      "corporation": 6,
+      "accepted": 4,
+      "t": "1797392828157919174",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"}],\"acceptanceDeadline\":\"1797392827000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 4 block 254",
+      "kind": "network",
+      "corporation": 4,
+      "accepted": 4,
+      "t": "1797392831184526425",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"}],\"acceptanceDeadline\":\"1797392827000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 1 block 267",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797392844301449459",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"}],\"acceptanceDeadline\":\"1828928844000000000\"}",
+      "expect": "(True, True)"
+    },
+    {
+      "name": "ecosystem 7/10 block 375 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 10,
+      "t": "1797392953315764551",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":26,\"version\":1,\"activeSince\":\"1797392913000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":1,\"version\":1,\"accepted\":\"1797392953000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 7/11 block 376 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797392954325087760",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":26,\"version\":1,\"activeSince\":\"1797392913000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":2,\"version\":1,\"accepted\":\"1797392954000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 7/10 block 385",
+      "kind": "ecosystem",
+      "corporation": 10,
+      "t": "1797392963410379250",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797392993000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":31,\"version\":2,\"activeSince\":\"1797392963000000000\",\"acceptanceDeadline\":\"1797392993000000000\"},\"acceptance\":{\"id\":1,\"version\":1,\"accepted\":\"1797392959000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "ecosystem 7/11 block 415 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797392993812548167",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797392993000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":31,\"version\":2,\"activeSince\":\"1797392963000000000\",\"acceptanceDeadline\":\"1797392993000000000\"},\"acceptance\":{\"id\":2,\"version\":1,\"accepted\":\"1797392954000000000\"}}",
+      "expect": "(False, False, False, 2)"
+    },
+    {
+      "name": "ecosystem 7/11 block 414 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797392992803297583",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797392993000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":31,\"version\":2,\"activeSince\":\"1797392963000000000\",\"acceptanceDeadline\":\"1797392993000000000\"},\"acceptance\":{\"id\":2,\"version\":1,\"accepted\":\"1797392954000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "ecosystem 7/12 block 416 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797392994828600126",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797392993000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":31,\"version\":2,\"activeSince\":\"1797392963000000000\",\"acceptanceDeadline\":\"1797392993000000000\"},\"acceptance\":{\"id\":3,\"version\":2,\"accepted\":\"1797392994000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "ecosystem 7/11 block 417",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797392995862495709",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797392993000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":31,\"version\":2,\"activeSince\":\"1797392963000000000\",\"acceptanceDeadline\":\"1797392993000000000\"},\"acceptance\":{\"id\":2,\"version\":2,\"accepted\":\"1797392995000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "ecosystem 7/12 block 421",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797392999927580628",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393019000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":32,\"version\":3,\"activeSince\":\"1797392999000000000\",\"acceptanceDeadline\":\"1797393019000000000\"},\"acceptance\":{\"id\":3,\"version\":2,\"accepted\":\"1797392994000000000\"}}",
+      "expect": "(False, True, True, 3)"
+    },
+    {
+      "name": "ecosystem 7/12 block 440 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797393019262847846",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393019000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":32,\"version\":3,\"activeSince\":\"1797392999000000000\",\"acceptanceDeadline\":\"1797393019000000000\"},\"acceptance\":{\"id\":3,\"version\":2,\"accepted\":\"1797392994000000000\"}}",
+      "expect": "(False, False, False, 3)"
+    },
+    {
+      "name": "ecosystem 7/12 block 439 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797393018251328137",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393019000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":32,\"version\":3,\"activeSince\":\"1797392999000000000\",\"acceptanceDeadline\":\"1797393019000000000\"},\"acceptance\":{\"id\":3,\"version\":2,\"accepted\":\"1797392994000000000\"}}",
+      "expect": "(False, True, True, 3)"
+    },
+    {
+      "name": "ecosystem 7/12 block 441",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797393020278578013",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393019000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":32,\"version\":3,\"activeSince\":\"1797392999000000000\",\"acceptanceDeadline\":\"1797393019000000000\"},\"acceptance\":{\"id\":3,\"version\":3,\"accepted\":\"1797393020000000000\"}}",
+      "expect": "(True, False, True, 3)"
+    },
+    {
+      "name": "ecosystem 7/13 block 443 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 13,
+      "t": "1797393022303148430",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393019000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":32,\"version\":3,\"activeSince\":\"1797392999000000000\",\"acceptanceDeadline\":\"1797393019000000000\"},\"acceptance\":{\"id\":4,\"version\":3,\"accepted\":\"1797393022000000000\"}}",
+      "expect": "(True, False, True, 3)"
+    },
+    {
+      "name": "ecosystem 7/12 block 447",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797393026362449251",
+      "rows": "{\"activeVersion\":4,\"acceptanceDeadline\":\"1797396626000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":33,\"version\":4,\"activeSince\":\"1797393026000000000\",\"acceptanceDeadline\":\"1797396626000000000\"},\"acceptance\":{\"id\":3,\"version\":3,\"accepted\":\"1797393020000000000\"}}",
+      "expect": "(False, True, True, 4)"
+    },
+    {
+      "name": "ecosystem 7/11 block 451",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797393030431265628",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":2,\"version\":3,\"accepted\":\"1797393019000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 7/12 block 454",
+      "kind": "ecosystem",
+      "corporation": 12,
+      "t": "1797393033475699088",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":3,\"version\":5,\"accepted\":\"1797393033000000000\"}}",
+      "expect": "(True, False, True, 5)"
+    },
+    {
+      "name": "ecosystem 7/10 block 471 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 10,
+      "t": "1797393050799005805",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":1,\"version\":3,\"accepted\":\"1797393017000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 7/10 block 470 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 10,
+      "t": "1797393049786935888",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":1,\"version\":3,\"accepted\":\"1797393017000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 7/11 block 471 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797393050799005805",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":2,\"version\":3,\"accepted\":\"1797393019000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 7/11 block 470 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 11,
+      "t": "1797393049786935888",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":2,\"version\":3,\"accepted\":\"1797393019000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 7/13 block 471 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 13,
+      "t": "1797393050799005805",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":4,\"version\":3,\"accepted\":\"1797393022000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 7/13 block 470 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 13,
+      "t": "1797393049786935888",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393050000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":34,\"version\":5,\"activeSince\":\"1797393030000000000\",\"acceptanceDeadline\":\"1797393050000000000\"},\"acceptance\":{\"id\":4,\"version\":3,\"accepted\":\"1797393022000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 10/16 block 608 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 16,
+      "t": "1797393189972487466",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":42,\"version\":1,\"activeSince\":\"1797393157000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":5,\"version\":1,\"accepted\":\"1797393189000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 10/18 block 609 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 18,
+      "t": "1797393190992139800",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":42,\"version\":1,\"activeSince\":\"1797393157000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":6,\"version\":1,\"accepted\":\"1797393190000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 10/18 block 629",
+      "kind": "ecosystem",
+      "corporation": 18,
+      "t": "1797393211345577045",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393361000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":47,\"version\":2,\"activeSince\":\"1797393211000000000\",\"acceptanceDeadline\":\"1797393361000000000\"},\"acceptance\":{\"id\":6,\"version\":1,\"accepted\":\"1797393190000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "ecosystem 11/16 block 638 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 16,
+      "t": "1797393223018427759",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393242000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":48,\"version\":2,\"activeSince\":\"1797393222000000000\",\"acceptanceDeadline\":\"1797393242000000000\"},\"acceptance\":{\"id\":7,\"version\":2,\"accepted\":\"1797393223000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "network corp 7 block 670",
+      "kind": "network",
+      "corporation": 7,
+      "accepted": 5,
+      "t": "1797393255376803427",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"},{\"gfvId\":50,\"version\":6,\"activeSince\":\"1797393255000000000\",\"acceptanceDeadline\":\"1797393295000000000\"}],\"acceptanceDeadline\":\"1797393295000000000\"}",
+      "expect": "(True, True)"
+    },
+    {
+      "name": "ecosystem 10/19 block 682 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 19,
+      "t": "1797393267512751960",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393361000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":47,\"version\":2,\"activeSince\":\"1797393211000000000\",\"acceptanceDeadline\":\"1797393361000000000\"},\"acceptance\":{\"id\":8,\"version\":2,\"accepted\":\"1797393267000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "network corp 16 block 683",
+      "kind": "network",
+      "corporation": 16,
+      "accepted": 6,
+      "t": "1797393268529055002",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"},{\"gfvId\":50,\"version\":6,\"activeSince\":\"1797393255000000000\",\"acceptanceDeadline\":\"1797393295000000000\"}],\"acceptanceDeadline\":\"1797393295000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "network corp 1 block 710",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797393295887829376",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"},{\"gfvId\":50,\"version\":6,\"activeSince\":\"1797393255000000000\",\"acceptanceDeadline\":\"1797393295000000000\"}],\"acceptanceDeadline\":\"1797393295000000000\"}",
+      "expect": "(True, False)"
+    },
+    {
+      "name": "ecosystem 10/18 block 775 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 18,
+      "t": "1797393361876332379",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393361000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":47,\"version\":2,\"activeSince\":\"1797393211000000000\",\"acceptanceDeadline\":\"1797393361000000000\"},\"acceptance\":{\"id\":6,\"version\":1,\"accepted\":\"1797393190000000000\"}}",
+      "expect": "(False, False, False, 2)"
+    },
+    {
+      "name": "ecosystem 10/18 block 774 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 18,
+      "t": "1797393360859359462",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393361000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":47,\"version\":2,\"activeSince\":\"1797393211000000000\",\"acceptanceDeadline\":\"1797393361000000000\"},\"acceptance\":{\"id\":6,\"version\":1,\"accepted\":\"1797393190000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "network corp 17 block 777",
+      "kind": "network",
+      "corporation": 17,
+      "accepted": 6,
+      "t": "1797393363931798838",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"},{\"gfvId\":50,\"version\":6,\"activeSince\":\"1797393255000000000\",\"acceptanceDeadline\":\"1797393295000000000\"}],\"acceptanceDeadline\":\"1797393295000000000\"}",
+      "expect": "(False, False)"
+    },
+    {
+      "name": "ecosystem 10/17 block 779 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 17,
+      "t": "1797393365951016964",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393361000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":47,\"version\":2,\"activeSince\":\"1797393211000000000\",\"acceptanceDeadline\":\"1797393361000000000\"},\"acceptance\":{\"id\":9,\"version\":2,\"accepted\":\"1797393365000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "network corp 1 block 792",
+      "kind": "network",
+      "corporation": 1,
+      "accepted": 1,
+      "t": "1797393379119467471",
+      "rows": "{\"versions\":[{\"gfvId\":1,\"version\":1,\"activeSince\":\"1\",\"acceptanceDeadline\":null},{\"gfvId\":8,\"version\":2,\"activeSince\":\"1797392728000000000\",\"acceptanceDeadline\":\"1797392768000000000\"},{\"gfvId\":11,\"version\":3,\"activeSince\":\"1797392787000000000\",\"acceptanceDeadline\":\"1797396387000000000\"},{\"gfvId\":13,\"version\":4,\"activeSince\":\"1797392802000000000\",\"acceptanceDeadline\":\"1797392827000000000\"},{\"gfvId\":14,\"version\":5,\"activeSince\":\"1797392844000000000\",\"acceptanceDeadline\":\"1828928844000000000\"},{\"gfvId\":50,\"version\":6,\"activeSince\":\"1797393255000000000\",\"acceptanceDeadline\":\"1797393295000000000\"},{\"gfvId\":52,\"version\":7,\"activeSince\":\"1797393379000000000\",\"acceptanceDeadline\":\"1828929379000000000\"}],\"acceptanceDeadline\":\"1828929379000000000\"}",
+      "expect": "(True, True)"
+    },
+    {
+      "name": "ecosystem 14/23 block 897 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393485444183297",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":63,\"version\":1,\"activeSince\":\"1797393445000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":10,\"version\":1,\"accepted\":\"1797393485000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 14/24 block 899 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393487474979423",
+      "rows": "{\"activeVersion\":1,\"acceptanceDeadline\":null,\"controller\":null,\"versionRow\":{\"gfvId\":63,\"version\":1,\"activeSince\":\"1797393445000000000\",\"acceptanceDeadline\":null},\"acceptance\":{\"id\":11,\"version\":1,\"accepted\":\"1797393487000000000\"}}",
+      "expect": "(True, False, True, 1)"
+    },
+    {
+      "name": "ecosystem 14/24 block 908",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393496594423594",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393526000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":68,\"version\":2,\"activeSince\":\"1797393496000000000\",\"acceptanceDeadline\":\"1797393526000000000\"},\"acceptance\":{\"id\":11,\"version\":1,\"accepted\":\"1797393487000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "ecosystem 14/24 block 938 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393527016001678",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393526000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":68,\"version\":2,\"activeSince\":\"1797393496000000000\",\"acceptanceDeadline\":\"1797393526000000000\"},\"acceptance\":{\"id\":11,\"version\":1,\"accepted\":\"1797393487000000000\"}}",
+      "expect": "(False, False, False, 2)"
+    },
+    {
+      "name": "ecosystem 14/24 block 937 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393525998361386",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393526000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":68,\"version\":2,\"activeSince\":\"1797393496000000000\",\"acceptanceDeadline\":\"1797393526000000000\"},\"acceptance\":{\"id\":11,\"version\":1,\"accepted\":\"1797393487000000000\"}}",
+      "expect": "(False, True, True, 2)"
+    },
+    {
+      "name": "ecosystem 14/25 block 939 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 25,
+      "t": "1797393528036293303",
+      "rows": "{\"activeVersion\":2,\"acceptanceDeadline\":\"1797393526000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":68,\"version\":2,\"activeSince\":\"1797393496000000000\",\"acceptanceDeadline\":\"1797393526000000000\"},\"acceptance\":{\"id\":12,\"version\":2,\"accepted\":\"1797393528000000000\"}}",
+      "expect": "(True, False, True, 2)"
+    },
+    {
+      "name": "ecosystem 14/23 block 944",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393533120172208",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393553000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":69,\"version\":3,\"activeSince\":\"1797393533000000000\",\"acceptanceDeadline\":\"1797393553000000000\"},\"acceptance\":{\"id\":10,\"version\":2,\"accepted\":\"1797393497000000000\"}}",
+      "expect": "(False, True, True, 3)"
+    },
+    {
+      "name": "ecosystem 14/23 block 962",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393551338677175",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393553000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":69,\"version\":3,\"activeSince\":\"1797393533000000000\",\"acceptanceDeadline\":\"1797393553000000000\"},\"acceptance\":{\"id\":10,\"version\":3,\"accepted\":\"1797393551000000000\"}}",
+      "expect": "(True, False, True, 3)"
+    },
+    {
+      "name": "ecosystem 14/25 block 964 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 25,
+      "t": "1797393553366602801",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393553000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":69,\"version\":3,\"activeSince\":\"1797393533000000000\",\"acceptanceDeadline\":\"1797393553000000000\"},\"acceptance\":{\"id\":12,\"version\":2,\"accepted\":\"1797393528000000000\"}}",
+      "expect": "(False, False, False, 3)"
+    },
+    {
+      "name": "ecosystem 14/25 block 963 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 25,
+      "t": "1797393552356271217",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393553000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":69,\"version\":3,\"activeSince\":\"1797393533000000000\",\"acceptanceDeadline\":\"1797393553000000000\"},\"acceptance\":{\"id\":12,\"version\":2,\"accepted\":\"1797393528000000000\"}}",
+      "expect": "(False, True, True, 3)"
+    },
+    {
+      "name": "ecosystem 14/26 block 967 first acceptance",
+      "kind": "ecosystem",
+      "corporation": 26,
+      "t": "1797393556399176428",
+      "rows": "{\"activeVersion\":3,\"acceptanceDeadline\":\"1797393553000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":69,\"version\":3,\"activeSince\":\"1797393533000000000\",\"acceptanceDeadline\":\"1797393553000000000\"},\"acceptance\":{\"id\":13,\"version\":3,\"accepted\":\"1797393556000000000\"}}",
+      "expect": "(True, False, True, 3)"
+    },
+    {
+      "name": "ecosystem 14/23 block 971",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393560449822263",
+      "rows": "{\"activeVersion\":4,\"acceptanceDeadline\":\"1797397160000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":70,\"version\":4,\"activeSince\":\"1797393560000000000\",\"acceptanceDeadline\":\"1797397160000000000\"},\"acceptance\":{\"id\":10,\"version\":3,\"accepted\":\"1797393551000000000\"}}",
+      "expect": "(False, True, True, 4)"
+    },
+    {
+      "name": "ecosystem 14/26 block 971",
+      "kind": "ecosystem",
+      "corporation": 26,
+      "t": "1797393560449822263",
+      "rows": "{\"activeVersion\":4,\"acceptanceDeadline\":\"1797397160000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":70,\"version\":4,\"activeSince\":\"1797393560000000000\",\"acceptanceDeadline\":\"1797397160000000000\"},\"acceptance\":{\"id\":13,\"version\":3,\"accepted\":\"1797393556000000000\"}}",
+      "expect": "(False, True, True, 4)"
+    },
+    {
+      "name": "ecosystem 14/25 block 975",
+      "kind": "ecosystem",
+      "corporation": 25,
+      "t": "1797393564505171667",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":12,\"version\":3,\"accepted\":\"1797393554000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 14/23 block 995 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393584808084093",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":10,\"version\":3,\"accepted\":\"1797393551000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 14/23 block 994 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393583789673676",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":10,\"version\":3,\"accepted\":\"1797393551000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 14/24 block 995 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393584808084093",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":11,\"version\":3,\"accepted\":\"1797393553000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 14/24 block 994 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 24,
+      "t": "1797393583789673676",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":11,\"version\":3,\"accepted\":\"1797393553000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 14/26 block 995 deadline passed by time",
+      "kind": "ecosystem",
+      "corporation": 26,
+      "t": "1797393584808084093",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":13,\"version\":3,\"accepted\":\"1797393556000000000\"}}",
+      "expect": "(False, False, False, 5)"
+    },
+    {
+      "name": "ecosystem 14/26 block 994 before the deadline passed",
+      "kind": "ecosystem",
+      "corporation": 26,
+      "t": "1797393583789673676",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":13,\"version\":3,\"accepted\":\"1797393556000000000\"}}",
+      "expect": "(False, True, True, 5)"
+    },
+    {
+      "name": "ecosystem 14/23 block 996",
+      "kind": "ecosystem",
+      "corporation": 23,
+      "t": "1797393585825822844",
+      "rows": "{\"activeVersion\":5,\"acceptanceDeadline\":\"1797393584000000000\",\"controller\":null,\"versionRow\":{\"gfvId\":71,\"version\":5,\"activeSince\":\"1797393564000000000\",\"acceptanceDeadline\":\"1797393584000000000\"},\"acceptance\":{\"id\":10,\"version\":5,\"accepted\":\"1797393585000000000\"}}",
+      "expect": "(True, False, True, 5)"
+    }
+  ]
+}

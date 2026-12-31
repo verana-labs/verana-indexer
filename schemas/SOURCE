@@ -1,0 +1,3 @@
+verana-labs/verana-spec commit 70385d7
+copied byte for byte from v5/verana-indexer/schemas/v5/vt:
+  git show 70385d7:v5/verana-indexer/schemas/v5/vt/<file>

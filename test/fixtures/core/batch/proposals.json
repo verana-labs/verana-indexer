@@ -1,0 +1,30 @@
+{
+  "50": [
+    {
+      "typeUrl": "/verana.td.v1.MsgSlashTrustDeposit",
+      "value": {
+        "signer": "verana1afk9zr2hn2jsac63h4hm60vl9z3e5u69gndzf7c99cqge3vzwjzsh3z8fv",
+        "corporation_id": "28",
+        "percent": "0.500000000000000000",
+        "exclude": false
+      },
+      "inner": null
+    }
+  ],
+  "38": [
+    {
+      "typeUrl": "/verana.vs.v1.MsgRegisterVerifiableService",
+      "value": {
+        "corporation": "verana1pn740xpvkvllwxlzjt2ff4knwdntdm4hrex08986hlvnfrgkcxgsv3qs6k",
+        "signer": "verana1pn740xpvkvllwxlzjt2ff4knwdntdm4hrex08986hlvnfrgkcxgsv3qs6k",
+        "vid": "did:example:18f18468bec69d004481fe5f9a761c98",
+        "vs_account": "",
+        "vs_account_msg_types": [],
+        "vs_account_spend_limit": [],
+        "vs_account_fee_spend_limit": [],
+        "vs_account_period": null
+      },
+      "inner": null
+    }
+  ]
+}

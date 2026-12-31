@@ -1,4 +1,4 @@
-import type { Duration } from '@verana-labs/verana-types/codec/google/protobuf/duration'
+import type { Duration } from '../../gen/google/protobuf/duration'
 
 // Protobuf JSON duration: integer seconds, at most nine fractional digits, no float rounding.
 export function serializeDuration(duration: Duration | undefined): string | null {

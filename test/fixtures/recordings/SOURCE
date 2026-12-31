@@ -1,0 +1,36 @@
+These files are edited recordings, not recordings of the current node.
+
+Recorded from verana-node 8c248077 (pin of every set): m0, m2, m3a, m3b, m4, m5a1, m5a2, m5b, m6, m7, m8, m9,
+their exported genesis files and synthetic files, ../v5/seg1-cut, seg1-gap and seg2 (cuts of an m0 run), and the
+decoded values in ../v5/module_params_events.json and ../core/batch.
+Then edited by upgrade.py to the shape of verana-node 463be6d0. Run it again after adding a file: it is idempotent.
+
+What the script changes:
+- genesis and exports: params of co, ec, de, di; vs params renamed (registration deposit to vs_creation_fee),
+  moved (ecosystem deposit to ec ecosystem_creation_fee, fee period to de) and new (vs_max_published_credentials 16,
+  vs_max_document_size 1048576); cs and gf creation fees; gf.network_governance.vpr_id vna-idx5-1; reserved_vid (in an
+  exported genesis, the former vid of the entry's last rotation);
+  anchor_rate and anchor_epoch of exchange rates; min_interval 1s on the authorization of the
+  genesis exchange rate where it had none, in exports and in the grant message and attribute that made it; ds seat_heights and seat_delay_blocks removed.
+- $id of credential schemas: always vpr:verana:vna-idx5-1:cs:<id>, also for those created after a restart.
+- events: deposit renamed creation_fee on create_corporation, create_ecosystem and register_verifiable_service;
+  funding_account on create_corporation with a fee; creation_fee "0" on create_credential_schema, store_digest and
+  add_governance_framework_document when it creates the document; anchors on create_exchange_rate and
+  update_exchange_rate; seat_delay_blocks removed from pay_validator; new default fields in msg attributes.
+- messages: vs MsgUpdateParams under the new keys (an ecosystem_creation_deposit update is an ec MsgUpdateParams);
+  rate_scale and rate_scale_set on MsgUpdateExchangeRate. The transaction hashes of these transactions change, and
+  with them header.data_hash of their blocks.
+
+Successful behaviour that 463be6d0 would refuse or do differently, kept as recorded:
+- VPR messages through x/authz MsgExec (refused now): MsgRecordCredentialIssuance x2, MsgStoreDigest x3
+- MsgRotateVerifiableIdentifier without an earlier reservation: 32
+- MsgUpdateVerifiableService that clears the VS account by omission: 8
+- MsgCreateExchangeRate with a rate under 10000: 2
+- an entry registered under a vid that another entry's rotation left in reserve: 7
+- a first genesis whose vpr_id is not its chain id without the -<n> ending.
+- m8 artifacts.jsonl.gz and ../v5/u2 are not edited. m8 expected.json.gz holds the answers of the replay itself: the recorded ones came from the
+  resolver of verana-spec 3ce1f15, and each kind of difference was checked against 70385d7.
+
+The set creation_fees was recorded from verana-node 463be6d0 and its recorded data is not edited. Blocks 1472 to 1522,
+produced between the end of seg1 and the export, were not recorded: the script appends them to seg1 as empty blocks
+with evenly spaced times, so that the export continues the indexed chain. node-answers holds the node's REST answers.

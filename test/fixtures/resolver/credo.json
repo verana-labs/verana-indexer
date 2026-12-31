@@ -1,0 +1,318 @@
+{
+  "ed25519": {
+    "did": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+    "vm": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+    "didDocument": {
+      "@context": [
+        "https://www.w3.org/ns/did/v1",
+        "https://w3id.org/security/suites/ed25519-2018/v1",
+        "https://w3id.org/security/suites/x25519-2019/v1"
+      ],
+      "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+      "verificationMethod": [
+        {
+          "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+          "type": "Ed25519VerificationKey2018",
+          "controller": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+          "publicKeyBase58": "7xQGZF3cp2Zm1VBy1TbDxNaoM7sAcm7aUVt4T91xYmsQ"
+        }
+      ],
+      "authentication": [
+        "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+      ],
+      "assertionMethod": [
+        "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+      ],
+      "keyAgreement": [
+        {
+          "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6LSoVwzb9nubtcLcV96Z9bgrMJvov93tK74SR6zNnXuWxFH",
+          "type": "X25519KeyAgreementKey2019",
+          "controller": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+          "publicKeyBase58": "Cpmq4qz3WRtbX6mL2W5jXm6SxmbwBhvuZSPJtKtNoaUX"
+        }
+      ],
+      "capabilityInvocation": [
+        "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+      ],
+      "capabilityDelegation": [
+        "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+      ]
+    },
+    "suite": "eddsa-jcs-2022",
+    "vc": {
+      "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+      "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#vtc-1",
+      "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+      "issuer": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+      "credentialSubject": {
+        "name": "Test Service",
+        "countryCode": "AR",
+        "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+      },
+      "validFrom": "2026-12-01T00:00:00Z",
+      "credentialSchema": {
+        "id": "https://example.org/vt/schemas-x-jsc.json",
+        "type": "JsonSchemaCredential"
+      },
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "verificationMethod": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+        "proofPurpose": "assertionMethod",
+        "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+        "proofValue": "z1mDzmzJ1NDJP7A15ex2rvR1EJPGrSXwumiN6dFxVjAZfAvLPhHBo9xSSbA9QtwS4U84eE4eEdni8rN4dVF7nrm2"
+      }
+    },
+    "vp": {
+      "id": "https://example.org/vt/vp.json",
+      "@context": ["https://www.w3.org/ns/credentials/v2"],
+      "type": ["VerifiablePresentation"],
+      "verifiableCredential": [
+        {
+          "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+          "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#vtc-1",
+          "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+          "issuer": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+          "credentialSubject": {
+            "name": "Test Service",
+            "countryCode": "AR",
+            "id": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen"
+          },
+          "validFrom": "2026-12-01T00:00:00Z",
+          "credentialSchema": {
+            "id": "https://example.org/vt/schemas-x-jsc.json",
+            "type": "JsonSchemaCredential"
+          },
+          "proof": {
+            "type": "DataIntegrityProof",
+            "cryptosuite": "eddsa-jcs-2022",
+            "verificationMethod": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+            "proofPurpose": "assertionMethod",
+            "@context": [
+              "https://www.w3.org/ns/credentials/v2",
+              "https://www.w3.org/ns/credentials/undefined-terms/v2"
+            ],
+            "proofValue": "z1mDzmzJ1NDJP7A15ex2rvR1EJPGrSXwumiN6dFxVjAZfAvLPhHBo9xSSbA9QtwS4U84eE4eEdni8rN4dVF7nrm2"
+          }
+        }
+      ],
+      "holder": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "verificationMethod": "did:key:z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen#z6MkmQfK9VJ49a4E7z2fh2Z4oU8oAh922eMwAWnzHQyyTzen",
+        "proofPurpose": "authentication",
+        "@context": ["https://www.w3.org/ns/credentials/v2"],
+        "proofValue": "zYJjH4sMimcqeSmgdyAdufPKXg3awbrD5A9stGSnnJ9sLL1C8MiQ8wMm3esCjKGjgwZ1SZQJU41U3a7Hqx45hnGr"
+      }
+    }
+  },
+  "p256": {
+    "did": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+    "vm": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+    "didDocument": {
+      "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/suites/jws-2020/v1"],
+      "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+      "verificationMethod": [
+        {
+          "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+          "type": "JsonWebKey2020",
+          "controller": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+          "publicKeyJwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "HeI3GcEY6jAr56BBed60-oJQMO0REdnq7c7pgdFD0zM",
+            "y": "LWX73vQjSrU_8MPpctuH_kwZnEPMvoKcZASXtPPzW-8"
+          }
+        }
+      ],
+      "authentication": [
+        "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      ],
+      "assertionMethod": [
+        "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      ],
+      "keyAgreement": [
+        "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      ],
+      "capabilityInvocation": [
+        "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      ],
+      "capabilityDelegation": [
+        "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      ]
+    },
+    "suite": "ecdsa-jcs-2019",
+    "vc": {
+      "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+      "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#vtc-1",
+      "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+      "issuer": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+      "credentialSubject": {
+        "name": "Test Service",
+        "countryCode": "AR",
+        "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+      },
+      "validFrom": "2026-12-01T00:00:00Z",
+      "credentialSchema": {
+        "id": "https://example.org/vt/schemas-x-jsc.json",
+        "type": "JsonSchemaCredential"
+      },
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "ecdsa-jcs-2019",
+        "verificationMethod": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+        "proofPurpose": "assertionMethod",
+        "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+        "proofValue": "z5gS9CaYHQMMR6vPhi5UzZqC963pWXaKFmrftb4Y3uxsoJh7kRHv3oDQuLz1bse97Nm8jtgTVRCf6WSgnEbdYUZe7"
+      }
+    },
+    "vp": {
+      "id": "https://example.org/vt/vp.json",
+      "@context": ["https://www.w3.org/ns/credentials/v2"],
+      "type": ["VerifiablePresentation"],
+      "verifiableCredential": [
+        {
+          "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+          "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#vtc-1",
+          "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+          "issuer": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+          "credentialSubject": {
+            "name": "Test Service",
+            "countryCode": "AR",
+            "id": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk"
+          },
+          "validFrom": "2026-12-01T00:00:00Z",
+          "credentialSchema": {
+            "id": "https://example.org/vt/schemas-x-jsc.json",
+            "type": "JsonSchemaCredential"
+          },
+          "proof": {
+            "type": "DataIntegrityProof",
+            "cryptosuite": "ecdsa-jcs-2019",
+            "verificationMethod": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+            "proofPurpose": "assertionMethod",
+            "@context": [
+              "https://www.w3.org/ns/credentials/v2",
+              "https://www.w3.org/ns/credentials/undefined-terms/v2"
+            ],
+            "proofValue": "z5gS9CaYHQMMR6vPhi5UzZqC963pWXaKFmrftb4Y3uxsoJh7kRHv3oDQuLz1bse97Nm8jtgTVRCf6WSgnEbdYUZe7"
+          }
+        }
+      ],
+      "holder": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "ecdsa-jcs-2019",
+        "verificationMethod": "did:key:zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk#zDnaejfwJhTR9uJuwT7chzsyRXS6FR4tDFxtssDVdsvSLNvwk",
+        "proofPurpose": "authentication",
+        "@context": ["https://www.w3.org/ns/credentials/v2"],
+        "proofValue": "z37kZ1hbsSkKbtRCSBC7tVUG9q3nYkYx6dkKKVWGum5LDD4qLCYy2SaL2WJMGXnTqAhimM9jZGrV5Uy9SmEJt6Gn2"
+      }
+    }
+  },
+  "p384": {
+    "did": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+    "vm": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+    "didDocument": {
+      "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/suites/jws-2020/v1"],
+      "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+      "verificationMethod": [
+        {
+          "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+          "type": "JsonWebKey2020",
+          "controller": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+          "publicKeyJwk": {
+            "kty": "EC",
+            "crv": "P-384",
+            "x": "-r49ADgFfRwxZRHGXompSrl2lCA5XoizMH7tS9B8Fl4v5EfitX62nConI5W83Het",
+            "y": "EVkts_OeJNjWctU3JJuq7ifAh5RHBbyNC8drhrvEc0dOOEtsT-Hw7NNWHWi3MRzN"
+          }
+        }
+      ],
+      "authentication": [
+        "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      ],
+      "assertionMethod": [
+        "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      ],
+      "keyAgreement": [
+        "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      ],
+      "capabilityInvocation": [
+        "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      ],
+      "capabilityDelegation": [
+        "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      ]
+    },
+    "suite": "ecdsa-jcs-2019",
+    "vc": {
+      "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+      "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#vtc-1",
+      "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+      "issuer": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+      "credentialSubject": {
+        "name": "Test Service",
+        "countryCode": "AR",
+        "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+      },
+      "validFrom": "2026-12-01T00:00:00Z",
+      "credentialSchema": {
+        "id": "https://example.org/vt/schemas-x-jsc.json",
+        "type": "JsonSchemaCredential"
+      },
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "ecdsa-jcs-2019",
+        "verificationMethod": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+        "proofPurpose": "assertionMethod",
+        "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+        "proofValue": "z2J5LtxsgCcTehQA3ZwqDcYkGk7NK17YFt8HHt4gk7jmQA8ZKg2j6Dzyxtxm3jmEytDCKdBExnNU9soUqdHyk1KeWDbYoyKKPBZuGFpjXnCXF2b4gvx4k4VZ8xTwQjxDbzwNa"
+      }
+    },
+    "vp": {
+      "id": "https://example.org/vt/vp.json",
+      "@context": ["https://www.w3.org/ns/credentials/v2"],
+      "type": ["VerifiablePresentation"],
+      "verifiableCredential": [
+        {
+          "@context": ["https://www.w3.org/ns/credentials/v2", "https://www.w3.org/ns/credentials/undefined-terms/v2"],
+          "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#vtc-1",
+          "type": ["VerifiableCredential", "VerifiableTrustCredential"],
+          "issuer": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+          "credentialSubject": {
+            "name": "Test Service",
+            "countryCode": "AR",
+            "id": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g"
+          },
+          "validFrom": "2026-12-01T00:00:00Z",
+          "credentialSchema": {
+            "id": "https://example.org/vt/schemas-x-jsc.json",
+            "type": "JsonSchemaCredential"
+          },
+          "proof": {
+            "type": "DataIntegrityProof",
+            "cryptosuite": "ecdsa-jcs-2019",
+            "verificationMethod": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+            "proofPurpose": "assertionMethod",
+            "@context": [
+              "https://www.w3.org/ns/credentials/v2",
+              "https://www.w3.org/ns/credentials/undefined-terms/v2"
+            ],
+            "proofValue": "z2J5LtxsgCcTehQA3ZwqDcYkGk7NK17YFt8HHt4gk7jmQA8ZKg2j6Dzyxtxm3jmEytDCKdBExnNU9soUqdHyk1KeWDbYoyKKPBZuGFpjXnCXF2b4gvx4k4VZ8xTwQjxDbzwNa"
+          }
+        }
+      ],
+      "holder": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "ecdsa-jcs-2019",
+        "verificationMethod": "did:key:z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g#z82Lm57GDoZioJiyf56yJaVhUWvBZiu7fZntjUpTGUszK1gTqGmqbsfT79hrjRptHe28S2g",
+        "proofPurpose": "authentication",
+        "@context": ["https://www.w3.org/ns/credentials/v2"],
+        "proofValue": "z28SQFqDgUNhzDLiNRUHCuH8aqZQkwkR89xt2zRpzFo9TG8WAxwu7BmFuc5Keq9dpyH1SwCB78AEjEhurjrNqjoCbuA9mpqLQUcBpP8skofDj1873opSuvezeMULqhKarcC34"
+      }
+    }
+  }
+}

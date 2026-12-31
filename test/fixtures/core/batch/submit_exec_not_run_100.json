@@ -1,0 +1,140 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 100,
+  "timeNs": "100000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000064",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "00000000000000000000000000000000000000000000000000000000000186A0",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "220205",
+      "gasUsed": "131970",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/cosmos.group.v1.MsgSubmitProposal",
+          "value": {
+            "group_policy_address": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+            "proposers": ["verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y"],
+            "exec": 1
+          },
+          "inner": [
+            {
+              "typeUrl": "/verana.de.v1.MsgGrantDelegateAuthorization",
+              "value": {
+                "corporation": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+                "signer": "verana1wfse3z8akyw3pmn8x0htzq6l5wwfgqmc2jgnhxtzm96h4ywhhr0qpua4w7",
+                "grantee": "verana1xfy6ws49ythlsjprymhygjvay4g64ukuc6uncs",
+                "msg_types": ["MSG_TYPE_REGISTER_VERIFIABLE_SERVICE", "MSG_TYPE_UPDATE_VERIFIABLE_SERVICE"],
+                "expiration": null,
+                "authz_spend_limit": [],
+                "authz_spend_limit_period": null,
+                "feegrant_spend_limit": [],
+                "feegrant_spend_limit_period": null
+              },
+              "inner": null
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y",
+            "amount": "55052uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "55052uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y",
+            "amount": "55052uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "55052uvna",
+            "fee_payer": "verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/cosmos.group.v1.MsgSubmitProposal",
+            "sender": "verana1yqlelyk3qqpfmdyr97p4gn392zs0vc4a5etc8y"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "group"
+        },
+        {
+          "type": "cosmos.group.v1.EventSubmitProposal",
+          "attrs": {
+            "proposal_id": "\"12\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventVote",
+          "attrs": {
+            "proposal_id": "\"12\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventExec",
+          "attrs": {
+            "logs": "\"\"",
+            "proposal_id": "\"12\"",
+            "result": "\"PROPOSAL_EXECUTOR_RESULT_NOT_RUN\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}

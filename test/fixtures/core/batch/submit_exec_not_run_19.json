@@ -1,0 +1,130 @@
+{
+  "chainId": "vna-idx5-1",
+  "height": 19,
+  "timeNs": "19000000000",
+  "hash": "0000000000000000000000000000000000000000000000000000000000000013",
+  "txs": [
+    {
+      "index": 0,
+      "hash": "0000000000000000000000000000000000000000000000000000000000004A38",
+      "code": 0,
+      "codespace": "",
+      "gasWanted": "220649",
+      "gasUsed": "132266",
+      "fee": [],
+      "feePayer": "",
+      "feeGranter": "",
+      "messages": [
+        {
+          "typeUrl": "/cosmos.group.v1.MsgSubmitProposal",
+          "value": {
+            "group_policy_address": "verana1f6fyc0ptxh7padqr3hnrw6sm8wjfr93w6cgv39jwm00nd6kh08esdak22l",
+            "proposers": ["verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj"],
+            "exec": 1
+          },
+          "inner": [
+            {
+              "typeUrl": "/verana.de.v1.MsgGrantDelegateAuthorization",
+              "value": {},
+              "inner": null
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "type": "coin_spent",
+          "attrs": {
+            "spender": "verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj",
+            "amount": "55163uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "coin_received",
+          "attrs": {
+            "receiver": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "amount": "55163uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "transfer",
+          "attrs": {
+            "recipient": "verana1l8r67l4uhuych86lxump6xck3wewtwvdrmde7t",
+            "sender": "verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj",
+            "amount": "55163uvna"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "sender": "verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "tx",
+          "attrs": {
+            "fee": "55163uvna",
+            "fee_payer": "verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj"
+          },
+          "msgIndex": null,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "message",
+          "attrs": {
+            "action": "/cosmos.group.v1.MsgSubmitProposal",
+            "sender": "verana1uvhc3pquqczn0d6hey8k0pjma2mfwdq40n0ehj"
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": "group"
+        },
+        {
+          "type": "cosmos.group.v1.EventSubmitProposal",
+          "attrs": {
+            "proposal_id": "\"1\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventVote",
+          "attrs": {
+            "proposal_id": "\"1\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        },
+        {
+          "type": "cosmos.group.v1.EventExec",
+          "attrs": {
+            "logs": "\"\"",
+            "proposal_id": "\"1\"",
+            "result": "\"PROPOSAL_EXECUTOR_RESULT_NOT_RUN\""
+          },
+          "msgIndex": 0,
+          "mode": null,
+          "module": null
+        }
+      ]
+    }
+  ],
+  "preBlock": [],
+  "beginBlock": [],
+  "endBlock": []
+}

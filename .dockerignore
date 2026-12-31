@@ -1,3 +1,5 @@
 genesis.json
 genesis.json.backup
-.reindex-checkpoint.json
+node_modules
+dist
+.git
