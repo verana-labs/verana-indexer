@@ -9,6 +9,21 @@ import { getConfigForEnv, migrationLayout } from '../knexfile'
 loadEnvFiles()
 dotenv.config()
 
+// the first migration of every v4 database
+const V4_MIGRATION = '20230301021633_init_horoscope_layer_1_model'
+
+async function assertNotV4(db: Knex): Promise<void> {
+  if (!(await db.schema.hasTable('knex_migrations'))) return
+  const v4 = await db('knex_migrations')
+    .whereIn('name', [`${V4_MIGRATION}.js`, `${V4_MIGRATION}.ts`])
+    .first()
+  if (v4) {
+    throw new Error(
+      'this database holds a v4 indexer, and v5 starts from an empty one; nothing was changed (see "Upgrading from v4" in charts/README.md)'
+    )
+  }
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 async function waitForDatabase(config: Knex.Config, maxRetries = 30, delayMs = 2000): Promise<void> {
@@ -47,6 +62,7 @@ async function waitForDatabase(config: Knex.Config, maxRetries = 30, delayMs = 2
   await waitForDatabase(config)
   const db = knex(config)
   try {
+    await assertNotV4(db)
     const [batch, applied] = await db.migrate.latest()
     console.log(`Migrations: batch ${batch}, ${applied.length} applied.`)
   } finally {

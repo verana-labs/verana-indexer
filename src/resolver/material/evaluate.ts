@@ -259,6 +259,9 @@ export async function evaluateDid(
   evaluation.services = own.services
 
   const signers = new Signers(reader)
+  // of an endpoint named twice, the first
+  const presentationsBefore = new Map([...(previous?.presentations ?? [])].reverse().map((p) => [p.endpoint, p]))
+  const credentialsBefore = new Map(previous?.credentials.map((c) => [c.identity, c]))
   const found = new Map<string, CredentialRecord>()
   // the signed presentations, with the verdict on each
   const signed: { record: PresentationRecord; verdict: ProofVerdict }[] = []
@@ -286,7 +289,7 @@ export async function evaluateDid(
       }
       evaluation.presentations.push(record)
       if (!vp) continue
-      const before = previous?.presentations.find((p) => p.endpoint === endpoint)
+      const before = presentationsBefore.get(endpoint)
       const known: ProofVerdict | undefined =
         before?.signature &&
         sameRef(before.artifact, record.artifact) &&
@@ -358,7 +361,7 @@ export async function evaluateDid(
 
   const fetchedNow = fetchedAnew(previous, evaluation)
   for (const record of found.values()) {
-    const earlier = previous?.credentials.find((c) => c.identity === record.identity) ?? null
+    const earlier = credentialsBefore.get(record.identity) ?? null
     if (record.format === 'W3C_VTC' && record.document) {
       record.proof = await proofOf(record, signers, earlier?.proof ?? null, counts)
     }
