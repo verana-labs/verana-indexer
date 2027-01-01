@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.0.0](https://github.com/verana-labs/verana-indexer/compare/v4.0.0...v5.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* the indexer implements the v5 specifications. The v4 API and the v4 database are not supported; start from an empty database.
+
+### Features
+
+* port the indexer to the v5 specification ([#494](https://github.com/verana-labs/verana-indexer/issues/494)) ([97f03ba](https://github.com/verana-labs/verana-indexer/commit/97f03ba1b51557d2a0d781a0eff0a741bf5c5772))
+
+
+### Bug Fixes
+
+* v4 database check, fetch memory and fee grant revocations ([#499](https://github.com/verana-labs/verana-indexer/issues/499)) ([91313a0](https://github.com/verana-labs/verana-indexer/commit/91313a0a60fdc01eb058d2cad1978d0c59d2dca4))
+
 ## [3.2.0](https://github.com/verana-labs/verana-indexer/compare/v3.1.0...v3.2.0) (2026-12-17)
 
 
